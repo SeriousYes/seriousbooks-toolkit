@@ -121,10 +121,11 @@ function nav() {
   const n = $("#nav");
   n.innerHTML = "";
   NAV.forEach(g => {
-    const h = document.createElement("div");
-    h.className = "nav-group";
-    h.textContent = g.label;
-    n.append(h);
+    const hid = "nav-label-" + g.label.toLowerCase().replace(/\s+/g, "-");
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `<div class="nav-section" role="group" aria-labelledby="${hid}"><h2 id="${hid}" class="nav-group">${esc(g.label)}</h2><div role="tablist" aria-labelledby="${hid}"></div></div>`;
+    const box = wrap.firstElementChild;
+    const tl = box.querySelector('[role="tablist"]');
     g.items.forEach(([id, l]) => {
       const b = document.createElement("button");
       b.type = "button";
@@ -140,8 +141,9 @@ function nav() {
         if (e.key === "Home") { e.preventDefault(); show(TABS[0][0], 1); }
         if (e.key === "End") { e.preventDefault(); show(TABS[TABS.length - 1][0], 1); }
       };
-      n.append(b);
+      tl.append(b);
     });
+    n.append(box);
   });
 }
 

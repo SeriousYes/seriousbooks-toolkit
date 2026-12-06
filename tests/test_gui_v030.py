@@ -97,6 +97,7 @@ def test_gui_browse_and_home_and_html(tmp_path, monkeypatch):
         import urllib.request
         html = urllib.request.urlopen(base + "/").read().decode()
         assert 'role="tablist"' in html and "aria-live" in html and token in html
+        assert 'role="group"' in html and "aria-labelledby" in html and 'class="nav-section"' in html
         assert "Browse" in html and "Change location" in html and "Go to Projects" in html
         assert "Master settings" in html and "Library" in html
         assert "Author profile" not in html  # merged into Master settings

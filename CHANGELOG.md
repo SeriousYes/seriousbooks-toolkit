@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.2
+
+- Sidebar group headings (Library, Book, Account) are clearly section labels: small uppercase, letter-spaced, a muted colour with contrast in light and dark mode, no hover or pointer, more space and a thin divider. They are headings in a `role="group"` with `aria-labelledby`, and are not focusable.
+
 ## 0.3.1
 
 - Book settings: front and back matter use a compact On / Off toggle. On means include the section when it has content (`auto`). Off turns it off. A section already set to `on` still shows as On and stays `on` if you save it unchanged. The "(no content yet)" hint stays next to On when there is nothing to include.
