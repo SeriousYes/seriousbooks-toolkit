@@ -382,6 +382,12 @@ def new_handler(token: str, port_getter):
                         raise ConfigError(f"unknown master action {act}")
                     return S(200, master_view(d))
                 return S(200, master_view(master_dir_for(q.get("dir", ""))))
+            if path == "/api/update":
+                from . import updates
+                if method == "POST" and "enabled" in (body or {}):
+                    updates.set_enabled(bool(body["enabled"]))
+                    return S(200, {"enabled": updates.enabled()})
+                return S(200, updates.status())
             if path == "/api/profile":
                 if method == "POST":
                     pr.save_profile(body)

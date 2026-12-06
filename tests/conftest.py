@@ -13,6 +13,7 @@ def _isolated_profile(tmp_path, monkeypatch):
     monkeypatch.setenv("SERIOUSBOOKS_CONFIG_DIR", str(tmp_path / "cfg"))
     monkeypatch.setenv("SERIOUSBOOKS_HOME", str(tmp_path / "home"))
     monkeypatch.delenv("XAI_API_KEY", raising=False)
+    monkeypatch.setenv("SERIOUSBOOKS_NO_UPDATE_CHECK", "1")  # tests never call GitHub
 
 
 @pytest.fixture

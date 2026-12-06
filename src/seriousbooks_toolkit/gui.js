@@ -1563,7 +1563,21 @@ const VIEWS = {
           <li>Ko-fi: <a href="https://ko-fi.com/SeriousYes">https://ko-fi.com/SeriousYes</a></li>
         </ul>
         <p>Other ways to help: report bugs, share it with another author, or send a pull request.</p>
+      </div>
+      <div class="card">
+        <h3>Updates</h3>
+        <p id="upd-ver"></p>
+        <label class="inline-check"><input type="checkbox" id="upd-on"> Tell me when a new version is out (checks GitHub once a day)</label>
       </div>`;
+    try {
+      const u = await api("/api/update");
+      $("#upd-on").checked = !!u.enabled;
+      $("#upd-ver").textContent = "You have version " + u.current + "." + (u.available ? " Version " + u.latest + " is ready. " + u.how : "");
+    } catch (_) {}
+    $("#upd-on").onchange = async e => {
+      try { await api("/api/update", { enabled: e.target.checked }); say(e.target.checked ? "Update notices are on." : "Update notices are off."); }
+      catch (er) { say("Error: " + er.message, "error"); }
+    };
   },
 };
 
@@ -1603,6 +1617,18 @@ $("#nav-backdrop").onclick = closeDrawer;
 $("#log-toggle").onclick = () => setLogOpen($("#logdock").classList.contains("collapsed"));
 setupBrowseModal();
 api("/api/schema").then(s => { SCH = s; }).catch(() => {});
+async function checkUpdate() {
+  try {
+    const u = await api("/api/update");
+    if (!u.available || localStorage.getItem("update-dismissed") === u.latest) return;
+    const b = $("#update-banner");
+    b.innerHTML = `<span><strong>Version ${esc(u.latest)} is ready</strong> (you have ${esc(u.current)}). ${esc(u.how)}</span>
+      <button type="button" class="btn ghost" id="update-dismiss" aria-label="Hide this notice">Not now</button>`;
+    b.hidden = false;
+    $("#update-dismiss").onclick = () => { localStorage.setItem("update-dismissed", u.latest); b.hidden = true; };
+  } catch (_) { /* offline or turned off: say nothing */ }
+}
+setTimeout(checkUpdate, 1500);
 (async () => {
   if (proj) { show("dashboard"); return; }
   try {

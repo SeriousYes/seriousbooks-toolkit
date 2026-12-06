@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.12.0
+
+- Update notice in the GUI: a small banner says when a newer version is on GitHub and how to get it (on Windows, Start menu > **Update SeriousBooks Toolkit**). It reads the version from the repo's `pyproject.toml` at most once a day, with a 3-second timeout, and says nothing when offline or blocked. "Not now" hides it until the next version. You can turn it off under **About** or with `SERIOUSBOOKS_NO_UPDATE_CHECK=1`. It never downloads or installs anything.
+
 ## 0.11.0
 
 - Advance Reader Copies: `seriousbooks build BOOK --arc` adds an "Advance Reader Copy — not for sale" notice page after the cover. `--reviewer NAME` puts the reviewer on the notice and in the file name (`Title_ARC_Name.epub`); repeat it or comma-separate names to get one copy each. `--watermark` adds a "not for sale" line under every chapter heading. Each ARC gets its own identifier, and ARC builds never bump the version or record a revision. `arc:` in `book.yaml` can set `release_date`, `notice` and `watermark`. The GUI's Build & tools page has a **Build ARC** card.

@@ -25,7 +25,7 @@ You do not need to type any commands, install Git, or know what a virtual enviro
 
 The installer puts the program in `C:\Users\YourName\seriousbooks` and creates a `_master` folder there for your shared author info, copyright, and Also By list. Your book projects can live in that same folder.
 
-To update later, open the Start menu and choose **Update SeriousBooks Toolkit**. To remove the program, choose **Uninstall SeriousBooks Toolkit**. Uninstall never deletes your books or the `_master` folder.
+To update later, open the Start menu and choose **Update SeriousBooks Toolkit**. The toolkit shows a small banner when a new version is out. It checks GitHub at most once a day with a short timeout, says nothing when you're offline, and you can turn it off under **About** (or set `SERIOUSBOOKS_NO_UPDATE_CHECK=1`). To remove the program, choose **Uninstall SeriousBooks Toolkit**. Uninstall never deletes your books or the `_master` folder.
 
 A future [GitHub Release](https://github.com/SeriousYes/seriousbooks-toolkit/releases) will also attach this installer as a file on the Releases page, so you can download it from there too. (No release has been published yet.)
 

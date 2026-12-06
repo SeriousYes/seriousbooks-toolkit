@@ -589,3 +589,6 @@ p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
 }
 .import-row { align-items: center; }
 .import-label { font-size: 0.9rem; color: var(--muted, #667); margin-right: 0.2rem; }
+.update-banner { display: flex; align-items: center; justify-content: space-between; gap: 0.8rem; margin: 0.8rem 1.25rem 0;
+  padding: 0.55rem 0.9rem; border-radius: 8px; border: 1px solid var(--accent, #1d5c57); background: var(--accent-soft, #e3efed); font-size: 0.95rem; }
+.update-banner[hidden] { display: none; }
