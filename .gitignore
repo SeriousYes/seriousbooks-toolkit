@@ -14,3 +14,5 @@ backups/
 review-report*.md
 snapshots/
 .seriousbooks-state.json
+.seriouswriter-state.json
+.epubbuilder-state.json

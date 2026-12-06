@@ -1,6 +1,11 @@
 # SeriousBooks Toolkit
 
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/SeriousYes/seriousbooks-toolkit/blob/master/LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+
 A universal open-source author toolkit: draft checks to KDP-ready EPUB and print.
+
+Source: [github.com/SeriousYes/seriousbooks-toolkit](https://github.com/SeriousYes/seriousbooks-toolkit).
 
 Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yaml`; it builds a valid **EPUB3** (passes epubcheck) with a visible Contents page, front and back matter, and a KDP compliance report. It also does the paperback interior PDF, covers, launch graphics, web-serial exports, revision history, backups, a draft reviewer and a local GUI.
 
@@ -11,6 +16,8 @@ v0.1.0. Install as `seriousbooks-toolkit` (`python -m seriousbooks_toolkit`, or 
 ## Install
 
 ```bash
+git clone https://github.com/SeriousYes/seriousbooks-toolkit.git
+cd seriousbooks-toolkit
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"      # dev adds pytest and the epubcheck jar wrapper (Java 11+ needed to run epubcheck)
 seriousbooks --help           # or: python -m seriousbooks_toolkit --help
@@ -168,7 +175,7 @@ Add a `typography:` block to `book.yaml` (or pick a theme in the GUI Typography 
 
 Built-in themes: **classic** (EB Garamond), **modern** (Source Sans 3, left-aligned, block paragraphs), **fantasy** (Crimson Pro body, EB Garamond headings, drop cap and small-caps first line, chapter words and an ornament), **thriller** (Merriweather, left-aligned, numeral chapter heads), **minimal** (Libre Baskerville, blank scene breaks). You can override any key, or drop a YAML file in the book's `themes/` folder or in `~/.config/seriousbooks-toolkit/themes/`.
 
-Bundled families are SIL Open Font License 1.1 (see `src/seriousbooks-toolkit/fonts/README.md` and each family's `OFL.txt`). They are embedded in the EPUB without obfuscation. Libre Baskerville ships Regular, Italic and Bold only (there is no official Bold Italic; italic or bold is used in its place). You may also point at your own `.ttf` or `.otf` files; the toolkit reminds you to confirm you have the right to embed them and to keep the license with the book.
+Bundled families are SIL Open Font License 1.1 (see `src/seriousbooks_toolkit/fonts/README.md` and each family's `OFL.txt`). They are embedded in the EPUB without obfuscation. Libre Baskerville ships Regular, Italic and Bold only (there is no official Bold Italic; italic or bold is used in its place). You may also point at your own `.ttf` or `.otf` files; the toolkit reminds you to confirm you have the right to embed them and to keep the license with the book.
 
 EPUB CSS uses only relative units (`em`, `rem`, `%`, unitless line-height). With `respect_reader: true` (the default), body font size and line height are left to the Kindle reader, as [KDP's reflowable text guidelines](https://kdp.amazon.com/en_US/help/topic/GH4DRT75GWWAGBTU) ask. Headings, scene breaks, block quotes, in-world letters (` ```letter ` or ` ```text ` fences) and LitRPG stat boxes (` ```stats `, ` ```sys `, ` ```sheet `) can still be styled. The print PDF uses the same theme with full typographic control (size in points, trim-based margins, hyphenation, widows and orphans disabled).
 
@@ -221,7 +228,7 @@ Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api
 
 ## Draft review
 
-`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/seriousbooks-toolkit/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests, cross-checked against your `reference/` notes. Toggle each check with `--only`, `--skip` or `review.checks`.
+`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/seriousbooks_toolkit/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests, cross-checked against your `reference/` notes. Toggle each check with `--only`, `--skip` or `review.checks`.
 
 ## Social launch kit
 
@@ -295,4 +302,4 @@ Edit `.github/FUNDING.yml` to switch on GitHub's Sponsor button.
 
 ## License
 
-MIT, copyright Yes Serious. See `LICENSE`.
+MIT, copyright Yes Serious. See [`LICENSE`](https://github.com/SeriousYes/seriousbooks-toolkit/blob/master/LICENSE).
