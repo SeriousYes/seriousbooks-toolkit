@@ -1,0 +1,267 @@
+# epubbuilder (placeholder name)
+
+A lean, open-source toolkit for indie authors publishing on **Amazon KDP**. Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yaml`; it builds a valid **EPUB3** (passes epubcheck) with a visible Contents page, front and back matter, and a KDP compliance report. It also does the paperback interior PDF, covers, launch graphics, web-serial exports, revision history, backups, a draft reviewer and a local GUI.
+
+Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
+
+> v0.1.0. The package name `epubbuilder` is a placeholder.
+
+## Install
+
+```bash
+python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"      # dev adds pytest and the epubcheck jar wrapper (Java 11+ needed to run epubcheck)
+epubbuilder --help           # or: python -m epubbuilder --help
+```
+
+Python 3.10+. Dependencies: PyYAML, Markdown, python-docx, Pillow, ReportLab, pypdf.
+
+## Quick start
+
+```bash
+epubbuilder init my-book --title "My Book" --author "Pen Name"   # scaffold + optional author-profile questions
+cd my-book    # put chapters in chapters/ (01-intro.md, 02-next.txt, 03-more.docx), edit book.yaml
+epubbuilder build book.yaml          # EPUB in output/, KDP report printed
+epubbuilder check book.yaml --epubcheck
+```
+
+Try the bundled example: `epubbuilder build examples/sample-book/book.yaml` (a pre-built copy is `examples/sample-book.epub`, all invented content).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `init DIR` | Scaffold `chapters/ front/ back/ reference/ images/ cover/ output/ backups/ book.yaml`; runs the setup questions unless `--yes`/`--no-setup`. |
+| `setup` | Author profile wizard: legal name, pen name, license, website, newsletter, socials, AI usage defaults. Saved to `~/.config/epubbuilder/author.yaml` (override with `EPUBBUILDER_CONFIG_DIR`). New books inherit it; `book.yaml` always wins; `profile: false` or `--no-profile` ignores it. Non-interactive: `setup --yes --legal-name ... --social x=@handle`. |
+| `build book.yaml` | EPUB3 (`--edition author` adds reference sections, `--print` adds the paperback PDF, `--no-check`, `--no-version`, `--no-snapshot`, `--git-tag`). |
+| `check book.yaml\|file.epub` | KDP compliance report (`--epubcheck` also runs epubcheck). Exit 1 on errors. For a config it also prints KDP AI-disclosure guidance. |
+| `print book.yaml` | Paperback interior PDF only. |
+| `cover book.yaml` | Typographic eBook cover (`--kind ebook\|wrap\|both`, `--theme midnight\|ember\|forest\|paper\|noir`, `--art file`, `--grok-art`). |
+| `review book.yaml` | Draft report: repeated words and phrases, AI-isms; `--grok` adds timeline and plot checks. |
+| `grok book.yaml` | Grok drafts description, 7 keywords, tagline, short blurb, character list into `grok-suggestions.md`. |
+| `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
+| `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
+| `history`, `snapshot -m`, `diff A B`, `restore REV` | Revision history, word-count trend, readable diffs, safe restore. |
+| `bump major\|minor\|patch book.yaml` | Bump `version:` in the config. |
+| `backup book.yaml`, `export --to dropbox\|gdrive\|rclone` | Timestamped zip with retention; optional cloud upload. |
+| `status book.yaml --json` | Machine-readable project summary for dashboards. |
+| `gui [book-folder]` | Local browser GUI on 127.0.0.1. |
+
+## Project layout
+
+```
+my-book/
+  book.yaml          settings (see reference below)
+  chapters/          .md .txt .docx, natural sort order (2 before 10). Files with "interlude" in the name are interludes.
+  front/ back/       optional loose files named like the section: foreword.md, acknowledgments.docx, glossary.md ...
+  reference/         author-side notes: world-bible.md, outline.md, questions.md, author-dramatis.md, build-outs/ (folder or file)
+  images/ cover/     art, maps, cover.jpg
+  notes/             optional serial author notes: <chapter-file-stem>.pre.md / .post.md
+  output/ backups/ snapshots/   generated (git-ignored)
+```
+
+Chapter titles: Markdown first `# Heading`; `.txt` first line when followed by a blank line; `.docx` first Title/Heading 1; otherwise the file name. `***`, `---` or `* * *` on its own line becomes a scene break (set `scene_break:` to change the mark). Inline images in Markdown (`![alt](../images/x.png)`) are copied into the EPUB.
+
+## Sections: toggle and order
+
+Every section is on/off individually. Default is "on when there is content for it"; Contents, title page and copyright are always built unless you switch them off (the build then warns).
+
+```yaml
+sections:
+  dedication: false        # force off
+  glossary: true           # force on
+  interludes: true         # include chapter files named *interlude*
+  part_dividers: true
+order: [cover, title_page, copyright, contents, chapters, about_author, also_by]   # optional, must include chapters
+```
+
+| Zone | Section ids |
+|---|---|
+| Front | `cover`, `praise` (off unless enabled), `title_page`, `copyright`, `ai_disclosure` (off unless enabled), `dedication`, `epigraph`, `contents`, `foreword`, `preface`, `maps` |
+| Middle | `chapters` with `parts:` dividers, interludes, scene breaks |
+| Back | `afterword`, `authors_note`, `acknowledgments`, `dramatis_personae`, `glossary`, `about_author`, `also_by`, `sneak_peek`, `author_links` |
+| Author-side (reference/, off in reader builds) | `world_bible`, `outline`, `questions`, `author_dramatis`, `build_outs` |
+
+Author-side sections only appear with `build --edition author` (a separate EPUB with its own identifier, "Author Edition" on the title page and a not-for-distribution line), or when you set one to `true` explicitly. Default order is the table order above.
+
+## Config reference (`book.yaml`)
+
+```yaml
+title: "My Book"            # required
+subtitle: ""
+author: "Pen Name"          # required (or inherited from your profile)
+language: en                # BCP 47 code, validated
+identifier: "urn:isbn:..."  # optional; default is a stable id from title+author
+publisher: ""
+description: ""             # dc:description (KDP limit 4000 chars is checked)
+subjects: [Fiction]
+series: ""                  # used on generated covers
+version: 1.0.0              # enables versioned filenames, build numbers, CHANGELOG.md, revision per build
+cover: cover/cover.jpg      # jpg/png; PNG, CMYK or gray covers are converted to RGB JPEG
+chapters_dir: chapters
+scene_break: "* * *"
+extra_css: extra.css        # appended to the default stylesheet (checked by the KDP report)
+profile: true               # false = do not inherit ~/.config/epubbuilder/author.yaml
+
+copyright:
+  year: 2026
+  holder: Legal Name         # default: legal/pen name from profile, else author
+  license: all-rights-reserved   # cc-by | cc-by-sa | cc-by-nc | cc-by-nc-nd | cc0 | custom
+  license_text: ""           # wording when license: custom
+  lines: ["This is a work of fiction."]
+dedication: "For ..."        # or front/dedication.md
+epigraph: { quote: "...", attribution: "..." }   # or a plain string
+foreword: {file: front/foreword.md, title: "Foreword"}   # any text section: text:, file:, or a loose file
+dramatis_personae: [{name: A, description: "..."}]
+glossary: [{term: X, definition: "..."}]
+parts: [{title: "Part One", before: 1, subtitle: ""}]     # before = chapter number or file stem
+maps: [{image: images/map.jpg, caption: "...", alt: "..."}]
+about_author: "..."
+also_by: [{title: Other Book, description: "...", url: "https://..."}]   # this book is omitted automatically
+sneak_peek: {title: "Sneak Peek: Next Book", file: back/sneak.md}
+author_links: [{label: Website, url: "https://..."}]     # or {Label: url}; newsletter_url: adds a link
+quotes: [{text: "...", attribution: "...", source: "..."}]   # back cover + optional "Praise for" page
+tagline: ""
+blurb: ""                   # back cover
+image_alts: {map.jpg: "Alt text for this file"}
+images: {optimize: true, max_width: 1600, max_height: 2560, quality: 85}
+
+ai_disclosure:              # optional AI usage page, shown only with sections: {ai_disclosure: true}
+  level: assisted           # human | assisted | cowritten | mostly_ai | fully_ai
+  uses: [spellcheck, brainstorming]        # none cover_art illustrations spellcheck line_editing feedback continuity
+                                           # formatting blurb marketing translation research brainstorming names audiobook other
+  contributions: [concept, plot, drafting, approval]   # concept plot characters worldbuilding drafting revision editing approval cover other
+  tools: [Tool name]
+  note: "Free text"
+
+kdp: { print: false }       # true = `build` also writes the paperback interior PDF
+print: { trim: 6x9, paper: white, font_size: 11, chapters_start_recto: true, pages: 0, fonts: {regular: ..., bold: ..., italic: ..., bolditalic: ...} }
+grok: { model: grok-4.7 }
+review: { checks: {repeats: true, phrases: true, aiisms: true, timeline: false, plot: false}, ai_phrases_file: my-phrases.txt }
+backup: { keep: 20 }
+revisions: { auto: false }  # true = record a revision on every build even without `version`
+serial: {...}               # see Web serial
+```
+
+## Versioning and revision history
+
+With `version:` set, each `build` bumps a build number (`.epubbuilder-state.json`), names the file `Title_v1.2.0_b7.epub`, appends a `CHANGELOG.md` entry and records a **revision**. `snapshot -m "note"` records one by hand. A revision stores every project file's hash (content in `snapshots/objects`) and word counts per chapter, so `history`, `diff` and `restore` work without git. If git is installed, the book folder is also auto-initialised as a git repo (unless it sits inside another repo, which is never touched) and each revision is committed; `--git-tag` tags builds locally. Nothing is pushed.
+
+```bash
+epubbuilder history book.yaml                     # revisions with word-count change
+epubbuilder diff book.yaml r3 r5 -o diff.html     # file, word and line level (Markdown or HTML); b may be 'working'
+epubbuilder restore book.yaml r3 --file 04_      # one chapter; without --file restores the whole project
+```
+
+Restore always takes a safety snapshot first, so you can undo a restore with another restore.
+
+## KDP notes and checks
+
+`check` (and `build`) report problems against KDP's published rules:
+
+- **Cover** ([cover specs](https://kdp.amazon.com/en_US/help/topic/G200645690)): JPEG/TIFF, ideal 2,560 x 1,600 px (1.6:1), minimum 1,000 x 625, maximum 10,000 px, RGB, under 50 MB.
+- **Links** ([hyperlink guidelines](https://kdp.amazon.com/en_US/help/topic/GQ6JQ7FM6C72HE4X)): no links to other eBook stores or to web forms that collect customer info (newsletter sign-up links are flagged for this reason); descriptive link text; broken internal links.
+- **No JavaScript**, forms, iframes or external resources ([Kindle Publishing Guidelines](https://kdp.amazon.com/en_US/help/topic/GU72M65VRFPH43L6)).
+- **Text** ([reflowable text guidelines](https://kdp.amazon.com/en_US/help/topic/GH4DRT75GWWAGBTU)): the default CSS leaves body text at reader defaults; overrides of font size, line height, colour or background on `body`/`p` are warned about.
+- **Images** ([images](https://kdp.amazon.com/en_US/help/topic/G202169030), [file size](https://kdp.amazon.com/en_US/help/topic/G200735140)): JPEG preferred, auto-converted to RGB and resized by default; 650 MB limit; low-resolution warning.
+- **Navigation:** EPUB3 `nav.xhtml` plus NCX plus a visible HTML Contents page in the reading order; copyright page; valid language code; title/author present.
+- **AI content** ([Content Guidelines](https://kdp.amazon.com/en_US/help/topic/G200672390)): KDP asks you to disclose *AI-generated* text, images (cover and interior art) or translations when publishing; *AI-assisted* work (you created it; AI edited, checked or helped brainstorm) need not be disclosed. `check book.yaml` maps your `ai_disclosure` answers to those questions. The mapping is guidance, not legal advice; the final answers are yours. The reader-facing AI Usage page is separate from that KDP form.
+
+epubcheck (EPUBCheck 5.x via `pip install epubcheck` plus Java) is run by `check --epubcheck` and by the test-suite. These checks do not guarantee KDP acceptance; always preview in Kindle Previewer.
+
+## Paperback: interior PDF and wrap cover
+
+```yaml
+kdp: { print: true }
+print: { trim: 6x9, paper: white }
+```
+
+`build --print` (or `print`) writes `output/<title>_print.pdf` with ReportLab: embedded TrueType fonts, page numbers and running heads (author on left pages, title on right), chapters starting on right-hand pages, a Contents page with page numbers, the same toggleable sections as the EPUB, no bleed. Inside margins follow [KDP's margin table](https://kdp.amazon.com/en_US/help/topic/GVBQ3CMEQW3W2VL6) by page count (0.375 in up to 150 pages, 0.5 to 300, 0.625 to 500, 0.75 to 700, 0.875 to 828) and the book is padded to the 24-page minimum. Fonts: Liberation Serif or Crimson Text if found on the system, else the Vera family bundled with ReportLab; set `print.fonts` to use your own. Unused non-embedded font references that ReportLab adds are stripped so the PDF has only embedded fonts. The page count is saved and feeds the cover spine.
+
+`cover --kind wrap` builds back + spine + front at 300 DPI as PNG and PDF using [KDP's formulas](https://kdp.amazon.com/en_US/help/topic/G201953020): width = bleed + back + spine + front + bleed, height = bleed + trim height + bleed, bleed 0.125 in; spine = pages x 0.002252 in (white), 0.0025 (cream), 0.002347 (premium color), 0.002252 (standard color). Spine text only at 79+ pages. The back cover holds the blurb, quotes, tagline and a short bio; a 2 x 1.2 in white box at the lower right is left blank for the barcode (or let KDP add its own). The wrap is RGB; KDP prefers CMYK-friendly artwork, so check the preview in KDP's cover tool. Trim sizes: `5x8, 5.25x8, 5.5x8.5, 6x9, 6.14x9.21, 7x10, 8x10, 8.5x11`.
+
+## Covers and Grok art
+
+`cover` makes a typographic KDP-size cover (1600 x 2560 JPEG) from title, subtitle, author and `series`, in five themes. `--art file.png` uses your own artwork behind the text. `--grok-art` asks the xAI images API (`https://api.x.ai/v1/images/generations`, model `grok-imagine-image`) for artwork from your description. That call is billed by xAI, needs `XAI_API_KEY`, and the prompt asks for no text. You are responsible for rights and for KDP's AI disclosure when you use AI art.
+
+## Grok features (optional)
+
+Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api.x.ai/v1` (OpenAI-compatible chat completions); model via `grok.model`, `--model` or `XAI_MODEL` (default `grok-4.7`). Without a key every Grok command prints a clear message and exits; `social` falls back to template copy, `review` skips the Grok checks. Results go to a file for you to read; nothing is applied to your book. Manuscript text is chunked per chapter.
+
+## Draft review
+
+`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/epubbuilder/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests, cross-checked against your `reference/` notes. Toggle each check with `--only`, `--skip` or `review.checks`.
+
+## Social launch kit
+
+`social` writes `output/social/posts.md` (copy and hashtags per platform, X 280, Bluesky 300, Threads 500) plus PNG graphics: announcement and quote images at Instagram 1080x1080 and 1080x1350, story/TikTok 1080x1920 and X 1600x900, and TikTok/Reel script ideas. It never posts anything.
+
+## Web serial
+
+`serial export book.yaml --platform royalroad --chapters 1-5` writes paste-ready files per platform (clean HTML, or plain text where the editor has no HTML mode; author notes go into a separate file where the site has a notes box). `serial schedule` plans releases from config, tracks your buffer, writes `schedule.md` with a per-release checklist and `schedule.ics`.
+
+```yaml
+serial:
+  platforms: { royalroad: {url: "...", tags: [litrpg]}, wattpad: {url: "..."} }
+  schedule: { days: [mon, wed, fri], time: "09:00", timezone: America/Phoenix, start: 2026-12-07, per_release: 1 }
+  released: 12            # chapters already live
+  scheduled_on_site: 3    # chapters you already scheduled inside the site
+  buffer_warn: 3
+  default_pre_note: ""    default_post_note: ""   notes: {5: {post: "..."}}
+```
+
+**No auto-posting, no scraping.** Most of these sites have no public posting API and automation can break their rules. You paste, and use each site's own scheduler. Facts below were checked against each platform's help pages in Dec 2026 and can change; verify before relying on them.
+
+| Platform | Scheduler (per its help pages) | Export |
+|---|---|---|
+| Royal Road | Scheduled release in the chapter editor (not before story approval); "clean paste" option; HTML editor | HTML + separate author-note files |
+| Scribble Hub | Chapter scheduler with timezone; editor has no HTML source mode | plain text |
+| Wattpad | Web-only scheduler, up to 1 year ahead, 15 minutes minimum, device timezone | plain text |
+| Inkitt | Schedule Manager (interval, days, time); chapters must be added to a schedule | plain text |
+| AO3 | No chapter scheduler found in its docs; non-commercial site (no links to Patreon/Ko-fi/stores) | HTML + separate notes |
+| Webnovel | Not verified; check the creator portal | plain text |
+| Tapas | Reported to be closing March 31, 2027 (secondary source); confirm | plain text |
+| Substack | Web-only scheduling, up to 3 months ahead | HTML |
+| Patreon | Set publish date on a post | HTML |
+
+Kindle Vella is not included: Amazon closed it on 26 Feb 2025 ([KDP notice](https://kdp.amazon.com/en_US/help/topic/GR2L4AHPMQ44HNQ7)).
+
+## Backups and cloud export
+
+`backup` zips the project (not `output/`, `backups/`, `.git`, `.env`) into `backups/<title>_<timestamp>.zip` and keeps the newest 20 (`backup.keep` / `--keep`). `export --to dropbox|gdrive|rclone [--what backup|epub|both] [--remote ...]` uploads. Credentials come from the environment or your rclone config only:
+
+| Target | Environment |
+|---|---|
+| Dropbox | `DROPBOX_ACCESS_TOKEN`, or `DROPBOX_REFRESH_TOKEN` + `DROPBOX_APP_KEY` + `DROPBOX_APP_SECRET`; folder via `--remote` or `DROPBOX_FOLDER` (files up to 140 MB) |
+| Google Drive | `GDRIVE_ACCESS_TOKEN`, or `GDRIVE_REFRESH_TOKEN` + `GDRIVE_CLIENT_ID` + `GDRIVE_CLIENT_SECRET`; folder via `--remote` or `GDRIVE_FOLDER_ID` |
+| rclone | an installed, configured rclone; `--remote name:path` or `RCLONE_REMOTE` |
+
+**Scheduled backups.** Linux/macOS cron (`crontab -e`): `0 21 * * * cd /path/to/my-book && /path/to/.venv/bin/epubbuilder backup book.yaml && /path/to/.venv/bin/epubbuilder export book.yaml --to rclone --remote mydrive:books`. Windows Task Scheduler: create a daily task running `C:\path\.venv\Scripts\epubbuilder.exe backup C:\path\my-book\book.yaml` ("Start in" the book folder), add a second action for `export`. Put credential variables in the task/cron environment, not in the repo.
+
+## GUI and status
+
+`epubbuilder gui` serves a local page at `http://127.0.0.1:<port>/` (random free port unless `--port`) and opens your browser (`--no-browser` to skip). It binds to localhost only, requires a per-run token on every request and checks the Host header. Tabs: projects (add/new), dashboard, book settings (metadata, license, section toggles and order, AI usage), chapters with word counts, build/check/review/cover/social/serial/backup with output logs and download links, history with diff and restore, serial schedule, author profile, about. It calls the same code as the CLI. Keyboard-operable (tab roles with arrow keys, skip link), every control labeled, all status shown as text in a live region, no audio. Saving settings rewrites `book.yaml` (comments are lost; `book.yaml.bak` keeps the previous copy).
+
+`status book.yaml --json` prints version, build, last build with KDP status, word counts per chapter, serial buffer, last backup and revision info (add `--epubcheck` to include epubcheck).
+
+## Tests
+
+```bash
+pytest          # includes an epubcheck run when Java and the epubcheck jar are available
+```
+
+The Grok API, cloud APIs and image generation are mocked; no live calls, no money spent. Last verified: see the release notes in the repository history.
+
+## Support this project (optional)
+
+epubbuilder is free and MIT licensed, with no locked features and no nags. If it helps you, you can chip in. These links are placeholders until the accounts exist:
+
+- GitHub Sponsors: TODO
+- Ko-fi: TODO
+- Buy Me a Coffee: TODO
+
+Edit `.github/FUNDING.yml` to switch on GitHub's Sponsor button.
+
+## License
+
+MIT, copyright Yes Serious. See `LICENSE`.

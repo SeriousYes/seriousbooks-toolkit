@@ -43,8 +43,47 @@ def cmd_build(a) -> int:
         notes.append(f"print PDF: {pdf['pages']} pages")
     if label:
         print(f"changelog: {v.changelog_entry(book, build_no, a.edition, r.path, len(chs), words, notes)}")
-        if a.git_tag:
-            print(v.git_snapshot(book, f"v{ver}-b{build_no}" + ("-author" if a.edition == "author" else "")))
+    if not a.no_snapshot and (label or (book.data.get("revisions") or {}).get("auto")):
+        from . import revisions as rev
+        s = rev.snapshot(book, f"Build {label or 'unversioned'} ({a.edition})", ver, build_no)
+        print(f"revision r{s['id']} recorded ({s['total_words']:,} words{', git ' + s['git'] if s['git'] else ''})")
+        if a.git_tag and label:
+            print(rev.git_tag(book, f"v{ver}-b{build_no}" + ("-author" if a.edition == "author" else "")))
+    return 0
+
+
+def cmd_history(a) -> int:
+    from . import revisions as rev
+    print(rev.history_report(_book(a)))
+    return 0
+
+
+def cmd_snapshot(a) -> int:
+    from . import revisions as rev, versioning as v
+    book = _book(a)
+    s = rev.snapshot(book, a.message or "Manual snapshot", v.book_version(book), 0)
+    print(f"revision r{s['id']} recorded: {len(s['files'])} files, {s['total_words']:,} words" + (f", git {s['git']}" if s["git"] else ", built-in store only (git unavailable)"))
+    return 0
+
+
+def cmd_diff(a) -> int:
+    from . import revisions as rev
+    book = _book(a)
+    fmt = "html" if a.html or (a.output or "").endswith(".html") else "md"
+    text = rev.diff_report(book, a.a, a.b, fmt, a.file)
+    if a.output:
+        Path(a.output).write_text(text, encoding="utf-8")
+        print(f"wrote {a.output}")
+    else:
+        print(text)
+    return 0
+
+
+def cmd_restore(a) -> int:
+    from . import revisions as rev
+    book = _book(a)
+    target, safety = rev.restore(book, a.rev, a.file)
+    print(f"restored {a.file or 'whole project'} to r{target['id']}; safety snapshot r{safety['id']} (restore it to undo)")
     return 0
 
 
@@ -230,6 +269,26 @@ def cmd_print(a) -> int:
     return 0
 
 
+def cmd_status(a) -> int:
+    import json
+    from .status import project_status
+    s = project_status(_book(a), a.epubcheck)
+    if a.json:
+        print(json.dumps(s, indent=2))
+    else:
+        lb = s["last_build"]
+        print(f"{s['title']} by {s['author']}: v{s['version'] or '-'} build {s['build']}, {s['word_count']:,} words, {len(s['chapters'])} chapters")
+        print("last build:", f"{lb['file']} KDP {lb['kdp']['status']}" if lb else "none")
+        print("last backup:", s["last_backup"]["time"] if s["last_backup"] else "none", "| revisions:", s["revisions"]["count"])
+    return 0
+
+
+def cmd_gui(a) -> int:
+    from .gui import serve
+    serve(a.port, not a.no_browser, a.project)
+    return 0
+
+
 def cmd_bump(a) -> int:
     from .versioning import bump
     print(f"version is now {bump(a.config, a.level)}")
@@ -254,7 +313,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--print", action="store_true", help="also build the paperback interior PDF")
     p.add_argument("--no-check", action="store_true", help="skip the KDP report")
     p.add_argument("--no-version", action="store_true", help="do not bump the build number or version the filename")
-    p.add_argument("--git-tag", action="store_true", help="commit + tag the book folder (local git only)")
+    p.add_argument("--git-tag", action="store_true", help="tag the revision in the book's local git repo")
+    p.add_argument("--no-snapshot", action="store_true", help="do not record a revision for this build")
     p = sub.add_parser("check", help="KDP compliance report for an .epub or a config"); p.set_defaults(fn=cmd_check)
     p.add_argument("target", help="book.yaml or .epub")
     p.add_argument("--epubcheck", action="store_true"); p.add_argument("--edition", default="reader"); p.add_argument("--no-profile", action="store_true")
@@ -282,9 +342,19 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("-o", "--output", default="grok-suggestions.md"); p.add_argument("--model")
     p = add("social", cmd_social, "launch post copy, graphics and script ideas (never posts)")
     p.add_argument("--theme"); p.add_argument("--platforms"); p.add_argument("--no-grok", action="store_true"); p.add_argument("--model"); p.add_argument("-o", "--output")
-    p = add("serial", cmd_serial, "web-serial exports, release schedule, .ics")
-    p.add_argument("action", choices=["export", "schedule", "platforms"]); p.add_argument("--platform"); p.add_argument("--chapters"); p.add_argument("--format", choices=["html", "txt", "md"]); p.add_argument("-o", "--output")
+    p = sub.add_parser("serial", help="web-serial exports, release schedule, .ics"); p.set_defaults(fn=cmd_serial)
+    p.add_argument("action", choices=["export", "schedule", "platforms"]); p.add_argument("config"); p.add_argument("--no-profile", action="store_true")
+    p.add_argument("--platform"); p.add_argument("--chapters"); p.add_argument("--format", choices=["html", "txt", "md"]); p.add_argument("-o", "--output")
     p = add("print", cmd_print, "build only the paperback interior PDF"); p.add_argument("-o", "--output"); p.add_argument("--edition", default="reader")
+    p = add("history", cmd_history, "revision history with word counts")
+    p = add("snapshot", cmd_snapshot, "record a revision now"); p.add_argument("-m", "--message")
+    p = add("diff", cmd_diff, "chapter/word/line diff between revisions (r3, prev, head, working)")
+    p.add_argument("a", nargs="?", default="prev"); p.add_argument("b", nargs="?", default="working"); p.add_argument("--file"); p.add_argument("--html", action="store_true"); p.add_argument("-o", "--output")
+    p = add("restore", cmd_restore, "restore a file or the whole project (safety snapshot first)")
+    p.add_argument("rev"); p.add_argument("--file", help="only this file (path or unique part of it)")
+    p = add("status", cmd_status, "project summary (use --json for dashboards)"); p.add_argument("--json", action="store_true"); p.add_argument("--epubcheck", action="store_true")
+    p = sub.add_parser("gui", help="local browser GUI on 127.0.0.1"); p.set_defaults(fn=cmd_gui)
+    p.add_argument("project", nargs="?"); p.add_argument("--port", type=int, default=0, help="0 = pick a free port"); p.add_argument("--no-browser", action="store_true")
     p = sub.add_parser("bump", help="bump version in book.yaml"); p.set_defaults(fn=cmd_bump)
     p.add_argument("level", choices=["major", "minor", "patch"]); p.add_argument("config")
     a = ap.parse_args(argv)

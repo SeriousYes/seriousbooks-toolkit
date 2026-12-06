@@ -1,10 +1,9 @@
-"""Book version, auto-incrementing build numbers, changelog and optional git snapshot."""
+"""Book version, auto-incrementing build numbers, and changelog (revisions/git live in revisions.py)."""
 from __future__ import annotations
 
 import datetime
 import json
 import re
-import subprocess
 from pathlib import Path
 
 from .config import Book, ConfigError
@@ -57,19 +56,6 @@ def changelog_entry(book: Book, build: int, edition: str, out: Path, chapters: i
     return p
 
 
-def git_snapshot(book: Book, tag: str) -> str:
-    """Commit the project and tag it (local only; never pushes). Returns a status line."""
-    def git(*a):
-        return subprocess.run(["git", "-C", str(book.base), *a], capture_output=True, text=True)
-    if git("rev-parse", "--is-inside-work-tree").returncode != 0:
-        return "not a git repository; snapshot skipped (run `git init` in the book folder first)"
-    git("add", "-A", ".", ":!output", ":!backups")
-    c = git("-c", "user.name=epubbuilder", "-c", "user.email=epubbuilder@localhost", "commit", "-m", f"Build {tag}")
-    t = git("tag", "-f", tag)
-    return f"git: {'committed' if c.returncode == 0 else 'nothing new to commit'}, tagged {tag}" if t.returncode == 0 \
-        else f"git tag failed: {t.stderr.strip()}"
-
-
 def bump(config_path: str | Path, level: str) -> str:
     """Rewrite `version:` in a YAML config, keeping comments. Adds it if missing."""
     if level not in LEVELS:
@@ -83,7 +69,7 @@ def bump(config_path: str | Path, level: str) -> str:
         a, b, c = (int(x) for x in m.groups()[:3])
     else:
         a, b, c = 0, 1, 0
-    a, b, c = {"major": (a + 1, 0, 0), "minor": (a, b + 1, 0), "patch": (a, b, c + 1)}[level] if m else (a, b, c)
+    a, b, c = {"major": (a + 1, 0, 0), "minor": (a, b + 1, 0), "patch": (a, b, c + 1)}[level]
     new = f"{a}.{b}.{c}"
     line = f"version: {new}"
     if m:

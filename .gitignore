@@ -12,3 +12,5 @@ grok-suggestions.md
 output/
 backups/
 review-report*.md
+snapshots/
+.epubbuilder-state.json
