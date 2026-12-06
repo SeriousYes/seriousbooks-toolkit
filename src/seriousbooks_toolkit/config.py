@@ -37,6 +37,7 @@ class Book:
     scene_break: str = "* * *"
     output: Path | None = None
     grok_model: str = ""
+    store: str = "kdp"                 # store preset: kdp, apple, kobo, google, d2d, generic (see stores.py)
     master_dir: Path | None = None     # the shared master folder this book inherits from, if any
     master_source: str = ""            # 'book.yaml' | 'SERIOUSBOOKS_MASTER' | 'setup profile' | 'parent folder'
     raw: dict = None                   # type: ignore[assignment]  # what the book's own config file says
@@ -162,6 +163,8 @@ def load_config(path: str | Path, use_profile: bool = True) -> Book:
     if data.get("output"):
         b.output = base / str(data["output"])
     b.grok_model = str((data.get("grok") or {}).get("model") or "")
+    from .stores import normalize as _store
+    b.store = _store(data.get("store"))
     for k, v in (data.get("sections") or {}).items():
         if not isinstance(v, (bool, dict)):
             raise ConfigError(f"sections.{k} must be true/false or a mapping")

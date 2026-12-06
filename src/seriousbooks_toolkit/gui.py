@@ -204,6 +204,7 @@ def schema() -> dict:
             "typography_themes": list(THEMES), "typography_fonts": {k: v["name"] for k, v in BUNDLED.items()},
             "cover_presets": {k: v["label"] for k, v in cv.PRESETS.items()}, "cover_palettes": list(cv.PALETTES),
             "cover_fonts": {k: v["name"] for k, v in BUNDLED.items()},
+            "stores": {k: v["label"] for k, v in __import__("seriousbooks_toolkit.stores", fromlist=["STORES"]).STORES.items()},
             "has_xai_key": cv.has_xai_key(), "xai_image_model": cv.IMAGE_MODEL, "xai_image_docs": cv.IMAGE_DOCS,
             "home": str(pr.toolkit_home()), "sep": os.sep, "default_master": str(pr.toolkit_home() / "_master")}
 

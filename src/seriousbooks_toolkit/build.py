@@ -239,11 +239,13 @@ def also_by_entries(book: Book, raw=None) -> list[dict]:
     return [e for e in entries if not titles_match(e["title"], book.title, book.subtitle, unique)]
 
 
-def _also_by_html(others: list[dict]) -> str:
+def _also_by_html(others: list[dict], store: str = "kdp") -> str:
+    """`url_<store>` (url_apple, url_kobo...) on an entry wins over `url` for that store preset."""
     def item(e):
         t = f"<em>{esc(e['title'])}</em>"
-        if e.get("url"):
-            t = f'<a href="{esc(e["url"])}">{t}</a>'
+        url = e.get(f"url_{store}") or e.get("url")
+        if url:
+            t = f'<a href="{esc(url)}">{t}</a>'
         if e.get("description"):
             t += f"<br/>{_inline(e['description'])}"
         return f"<li>{t}</li>"
@@ -407,7 +409,7 @@ class Builder:
             others = also_by_entries(b)
             if not others:
                 return []
-            li = _also_by_html(others)
+            li = _also_by_html(others, b.store)
             t = title_override or f"Also by {b.author}"
             return [Page("alsoby", "alsoby.xhtml", t, self._back(t, li))]
         if sid == "author_links":
@@ -417,6 +419,13 @@ class Builder:
             if b.data.get("newsletter_url"):
                 items.append((str(b.data.get("newsletter_label") or "Join the newsletter"), str(b.data["newsletter_url"])))
             items = dedupe_links(items)
+            if b.store != "kdp":  # another store's page (an Amazon author page in an Apple build) gets the book rejected
+                from .stores import is_own, link_store, label
+                dropped = [l for l, u in items if link_store(u) and not is_own(b.store, u)]
+                if dropped and not any(f"author link(s) left out" in w for w in self.warnings):
+                    self.warnings.append(f"store {b.store}: author link(s) left out because they point to another store: "
+                                         + ", ".join(dropped) + f" ({label(b.store)} rejects links to other stores)")
+                items = [(l, u) for l, u in items if not (link_store(u) and not is_own(b.store, u))]
             if not items:
                 return []
             li = "".join(f'<li><a href="{esc(u)}">{esc(l)}</a></li>' for l, u in items)
@@ -572,7 +581,9 @@ class Builder:
                 if sid not in order and self.enabled(sid, bool(self.build_section(sid, self.book.spec(sid)))):
                     self.warnings.append(f"section '{sid}' has content but is not in 'order'; skipped")
         if not any(p.id == "contents" for p in P):
-            self.warnings.append("Contents page is disabled: KDP expects a linked table of contents")
+            from .stores import label
+            who = "KDP" if self.book.store == "kdp" else label(self.book.store)
+            self.warnings.append(f"Contents page is disabled: {who} expects a linked table of contents")
         if not any(p.id == "copyright" for p in P):
             self.warnings.append("Copyright page is disabled")
         toc = "".join(f'<li><a href="{p.fn}">{esc(p.title)}</a></li>' for p in P if p.in_toc)
@@ -627,6 +638,11 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
     md.append(f'<meta property="dcterms:modified">{now}</meta>')
     if version:
         md.append(f'<meta name="seriousbooks-toolkit:version" content="{esc(version)}"/>')
+    md.append(f'<meta name="seriousbooks-toolkit:store" content="{esc(book.store)}"/>')
+    prefix = ""
+    if book.store == "apple" and fonts:  # Apple Books ignores embedded fonts unless this is set
+        md.append('<meta property="ibooks:specified-fonts">true</meta>')
+        prefix = ' prefix="ibooks: http://vocabulary.itunes.apple.com/rdf/ibooks/vocabulary-extensions-1.0/"'
     man = ['<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
            '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
            '<item id="css" href="style.css" media-type="text/css"/>']
@@ -645,7 +661,7 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
              + ('<reference type="toc" title="Contents" href="contents.xhtml"/>' if any(p.id == "contents" for p in P) else "")
              + "</guide>")
     return ('<?xml version="1.0" encoding="utf-8"?>\n'
-            f'<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="{esc(book.language)}">'
+            f'<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="{esc(book.language)}"{prefix}>'
             f'<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">{"".join(md)}</metadata>'
             f'<manifest>{"".join(man)}</manifest><spine toc="ncx">{spine}</spine>{guide}</package>\n')
 
@@ -653,6 +669,7 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
 def default_output(book: Book, edition: str = "reader", version: str = "") -> Path:
     slug = re.sub(r"[^A-Za-z0-9]+", "-", book.title).strip("-") or "book"
     name = slug + (f"_v{version}" if version else "") + ("_author" if edition == "author" else "")
+    name += f"_{book.store}" if getattr(book, "store", "kdp") != "kdp" else ""
     return book.base / "output" / f"{name}.epub"
 
 

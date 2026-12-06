@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.0
+
+- Store presets: `store: kdp` (default), `apple`, `kobo`, `google`, `d2d` or `generic` in `book.yaml`, a **Store** picker in Book settings, and `build --store` / `check --store` for a one-off. The preset picks which links count as "another store" (errors for Apple, Kobo and Google; warnings for D2D and generic), leaves author links to other stores out of the book with a warning, gives per-store cover advice, applies KDP-only limits only to KDP, adds Apple's `ibooks:specified-fonts` when fonts are embedded, records the store in the EPUB so `check file.epub` uses the right rules, and adds the store to the file name for anything but KDP. Also By entries can carry `url_apple:`, `url_kobo:` and similar per-store links.
+- Fix: the New book wizard wrote Windows-style paths (`cover\cover.png`) into `book.yaml` on Windows.
+
 ## 0.7.0
 
 - Import chapters from Google Docs and Scrivener. `seriousbooks import SOURCE BOOK` reads a Google Docs export (`.docx`, zipped `.html`, `.md`, `.txt` or `.rtf`) and splits it into chapters at each Heading 1, keeping italics, bold and scene breaks. It also reads a Scrivener `.scriv` project: it follows the Draft binder order, joins a folder's scenes with scene breaks, skips items not included in compile, and converts RTF with the pure-Python `striprtf` package (a new dependency). It writes numbered Markdown chapter files, never overwrites anything, and never changes the original.

@@ -59,6 +59,28 @@ def image_info(data: bytes) -> dict | None:
     return None
 
 
+def check_cover_store(data: bytes, size: int, store: str) -> list[Finding]:
+    """Cover advice for a non-KDP store preset (see stores.py)."""
+    from .stores import STORES
+    st = STORES[store]
+    info = image_info(data)
+    if not info:
+        return [Finding("error", "cover: not a recognisable JPEG/PNG/GIF/TIFF image")]
+    out: list[Finding] = []
+    w, h = info["w"], info["h"]
+    if info["fmt"] not in ("jpeg", "png"):
+        out.append(Finding("warn", f"cover is {info['fmt'].upper()}; {st['label']} wants JPEG or PNG"))
+    if w and h:
+        if min(w, h) < st["cover_min_short"]:
+            out.append(Finding("warn", f"cover is {w}x{h}px; {st['label']} asks for at least {st['cover_min_short']} px on the short side"))
+        iw, ih = st["cover_ideal"]
+        if (w, h) != (iw, ih):
+            out.append(Finding("info", f"cover is {w}x{h}px; {iw}x{ih} is a good size for {st['label']}"))
+    if info["mode"] == "cmyk":
+        out.append(Finding("error", "cover is CMYK; ebook stores need RGB"))
+    return out
+
+
 def check_cover(data: bytes, size: int) -> list[Finding]:
     out: list[Finding] = []
     info = image_info(data)
@@ -93,7 +115,21 @@ def _opf(z: zipfile.ZipFile):
     return path, ET.fromstring(z.read(path))
 
 
-def check_epub(path: str) -> list[Finding]:
+def epub_store(root) -> str:
+    """The store preset recorded in the OPF by the build (kdp when absent)."""
+    from .stores import normalize
+    for m in root.findall(".//opf:metadata/opf:meta", NS):
+        if m.get("name") == "seriousbooks-toolkit:store":
+            try:
+                return normalize(m.get("content"))
+            except Exception:  # noqa: BLE001
+                return "kdp"
+    return "kdp"
+
+
+def check_epub(path: str, store: str | None = None) -> list[Finding]:
+    """Store-aware report. `store` defaults to what the build recorded in the EPUB (kdp if nothing)."""
+    from .stores import STORES, is_own, link_store, normalize
     F: list[Finding] = []
     try:
         z = zipfile.ZipFile(path)
@@ -106,6 +142,10 @@ def check_epub(path: str) -> list[Finding]:
         opf_path, root = _opf(z)
     except Exception as e:  # noqa: BLE001
         return F + [Finding("error", f"cannot read package document: {e}")]
+    store = normalize(store) if store else epub_store(root)
+    st = STORES[store]
+    kdp = store == "kdp"
+    who = "KDP" if kdp else st["label"]
     base = dirname(opf_path)
     ref = lambda href: normpath(join(base, href))  # noqa: E731
 
@@ -116,7 +156,7 @@ def check_epub(path: str) -> list[Finding]:
     title, lang = dc("title"), dc("language")
     if not title:
         F.append(Finding("error", "metadata: dc:title is empty"))
-    elif len(title) > 200:
+    elif len(title) > 200 and kdp:
         F.append(Finding("warn", "metadata: title is over KDP's 200 character limit"))
     if not dc("creator"):
         F.append(Finding("error", "metadata: dc:creator (author) is empty"))
@@ -126,9 +166,10 @@ def check_epub(path: str) -> list[Finding]:
         F.append(Finding("error", "metadata: dc:identifier is empty"))
     desc = dc("description")
     if not desc:
-        F.append(Finding("info", "metadata: no description in the EPUB (you enter it separately on KDP, max 4000 chars)"))
-    elif len(desc) > 4000:
-        F.append(Finding("warn", "metadata: description is over KDP's 4000 character limit"))
+        F.append(Finding("info", f"metadata: no description in the EPUB (you enter it separately on {st['label']}"
+                         + (f", max {st['desc_max']} chars)" if st["desc_max"] else ")")))
+    elif st["desc_max"] and len(desc) > st["desc_max"]:
+        F.append(Finding("warn", f"metadata: description is over {st['label']}'s {st['desc_max']} character limit"))
 
     # --- navigation
     items = {i.get("id"): i for i in root.findall(".//opf:manifest/opf:item", NS)}
@@ -144,14 +185,17 @@ def check_epub(path: str) -> list[Finding]:
         if t and t.group(1).strip().lower() in ("contents", "table of contents") and txt.count("<a ") >= 2:
             html_toc = True
     if not html_toc:
-        F.append(Finding("warn", "navigation: no visible Contents page in the reading order (KDP recommends a linked HTML TOC)"))
+        F.append(Finding("warn", "navigation: no visible Contents page in the reading order ("
+                         + ("KDP recommends a linked HTML TOC)" if kdp else "readers expect a linked Contents page)")))
     if not any(re.search(r"copyright", z.read(ref(h)).decode("utf-8", "replace"), re.I) for h in spine[:6]):
         F.append(Finding("warn", "front matter: no copyright page near the start"))
 
     # --- cover and images
     cov = next((i for i in items.values() if "cover-image" in (i.get("properties") or "").split()), None)
     if cov is None:
-        F.append(Finding("warn", "cover: no cover image in the EPUB (KDP still needs a cover upload)"))
+        F.append(Finding("warn", f"cover: no cover image in the EPUB ({st['label']} still needs a cover upload)"))
+    elif not kdp:
+        F += check_cover_store(z.read(ref(cov.get("href"))), z.getinfo(ref(cov.get("href"))).file_size, store)
     else:
         F += check_cover(z.read(ref(cov.get("href"))), z.getinfo(ref(cov.get("href"))).file_size)
     for it in items.values():
@@ -161,14 +205,14 @@ def check_epub(path: str) -> list[Finding]:
             if not info:
                 F.append(Finding("error", f"image {href}: unreadable"))
                 continue
-            if info["fmt"] != "jpeg":
+            if info["fmt"] != "jpeg" and kdp:
                 F.append(Finding("info", f"image {href}: {info['fmt'].upper()}; KDP recompresses non-JPEG images (JPEG preferred)"))
             if info["w"] and info["w"] < 300:
                 F.append(Finding("warn", f"image {href}: only {info['w']}px wide; may look blurry"))
             if info["mode"] == "cmyk":
                 F.append(Finding("error", f"image {href}: CMYK; convert to RGB"))
-    if os.path.getsize(path) > 650 * 1024 * 1024:
-        F.append(Finding("error", "file is over KDP's 650 MB limit"))
+    if st["max_mb"] and os.path.getsize(path) > st["max_mb"] * 1024 * 1024:
+        F.append(Finding("error", f"file is over {st['label']}'s {st['max_mb']} MB limit"))
 
     # --- content scan: scripts, external resources, links
     css_names = [n for n in names if n.endswith(".css")]
@@ -183,14 +227,21 @@ def check_epub(path: str) -> list[Finding]:
             F.append(Finding("error", f"{href}: external image/stylesheet (everything must be inside the EPUB)"))
         for url, label in re.findall(r'<a\b[^>]*href="([^"#][^"]*)"[^>]*>(.*?)</a>', txt, re.S):
             if url.startswith("mailto:"):
-                F.append(Finding("warn", f"{href}: mailto link; KDP may remove it"))
+                if kdp:
+                    F.append(Finding("warn", f"{href}: mailto link; KDP may remove it"))
             elif url.startswith("http"):
-                if any(s in url for s in OTHER_STORES):
+                shop = link_store(url)
+                if kdp and any(s in url for s in OTHER_STORES):
                     F.append(Finding("error", f"{href}: link to another eBook store ({url}); KDP prohibits it"))
-                elif FORMISH.search(url):
+                elif not kdp and shop and st["own"] and not is_own(store, url):
+                    F.append(Finding("error", f"{href}: link to another eBook store ({url}); {st['label']} rejects books that link to other stores"))
+                elif not kdp and shop and not st["own"]:
+                    F.append(Finding("warn", f"{href}: link to one store ({url}); other retailers may reject or strip it. "
+                                       "Use your own website or a universal book link instead"))
+                elif kdp and FORMISH.search(url):
                     F.append(Finding("warn", f"{href}: {url} looks like a sign-up form; KDP prohibits links to forms collecting customer info"))
                 if re.match(r"\s*(click here|see more|here|more)\s*$", re.sub(r"<[^>]+>", "", label), re.I):
-                    F.append(Finding("warn", f"{href}: non-descriptive link text; KDP wants self-describing link titles"))
+                    F.append(Finding("warn", f"{href}: non-descriptive link text; {who} wants self-describing link titles"))
             elif not url.startswith(("mailto:", "tel:")):
                 target = ref(join(dirname(href), url.split("#")[0]))
                 if url.split("#")[0] and target not in names:
@@ -201,7 +252,7 @@ def check_epub(path: str) -> list[Finding]:
             F.append(Finding("error", f"{n}: external CSS resources"))
         for m in re.finditer(r"font-size\s*:\s*[^;}]*?\b(\d+(?:\.\d+)?)(px|pt|cm|mm|in|pc)\b", css, re.I):
             F.append(Finding("warn", f"{n}: font-size uses fixed unit {m.group(2)} ({m.group(0).strip()}); "
-                               "KDP reflowable books should use relative units (em, rem, %)"))
+                               f"{who} reflowable books should use relative units (em, rem, %)"))
         embedded = set()
         for block in re.findall(r"@font-face\s*\{([^}]+)\}", css, re.I):
             fam = re.search(r"font-family\s*:\s*[\"']?([^;\"']+)", block, re.I)
@@ -223,7 +274,7 @@ def check_epub(path: str) -> list[Finding]:
             if re.fullmatch(r"\s*(body|html|p)\s*", sel):
                 for prop in ("color", "background", "background-color"):
                     if re.search(rf"(^|;|\s){prop}\s*:", body):
-                        F.append(Finding("warn", f"{n}: '{sel.strip()}' sets {prop}; KDP asks body text to keep reader defaults"))
+                        F.append(Finding("warn", f"{n}: '{sel.strip()}' sets {prop}; {who} asks body text to keep reader defaults"))
     return F
 
 
@@ -259,8 +310,10 @@ def run_epubcheck(path: str, required: bool = False) -> list[Finding]:
     return [Finding("error", "epubcheck: " + m) for m in msgs[:25]] or [Finding("error", "epubcheck failed:\n" + out[-500:])]
 
 
-def report(findings: list[Finding]) -> str:
+def report(findings: list[Finding], store: str = "kdp") -> str:
+    from .stores import STORES, normalize
+    name = "KDP" if normalize(store) == "kdp" else STORES[normalize(store)]["label"]
     n = {lv: sum(f.level == lv for f in findings) for lv in ("error", "warn", "info")}
     lines = [str(f) for f in sorted(findings, key=lambda f: ("error", "warn", "info").index(f.level))]
-    lines.append(f"KDP check: {n['error']} error(s), {n['warn']} warning(s), {n['info']} note(s)")
+    lines.append(f"{name} check: {n['error']} error(s), {n['warn']} warning(s), {n['info']} note(s)")
     return "\n".join(lines)

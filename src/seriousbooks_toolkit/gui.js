@@ -194,6 +194,7 @@ const FIELD_HELP = {
   author: "The name printed as the author, usually your pen name.",
   language: "A language code such as en or es.",
   version: "Your edition number, for example 1.0.0.",
+  store: "Where you'll upload this EPUB. It picks the checks, like links to other stores.",
   description: "The blurb for stores and, if you like, the back of the cover.",
   holder: "The name that appears as the copyright holder, often your legal name.",
   license: "How others may use the book. All rights reserved is the usual choice.",
@@ -1029,6 +1030,7 @@ const VIEWS = {
           ${field("language", "Language code", d.language || "en", { short: true })}
           ${field("version", "Version", d.version, { short: true, placeholder: "1.0.0" })}
           ${field("description", "Description", d.description, { area: true, rows: 4 })}
+          ${fieldSelect("store", "Store", sel("store", SCH.stores || { kdp: "Amazon KDP" }, d.store || "kdp"))}
         </fieldset>
         <fieldset><legend>Copyright and license</legend>
           ${field("holder", "Copyright holder", cr.holder)}
@@ -1066,6 +1068,7 @@ const VIEWS = {
       for (const k of ["title", "subtitle", "author", "language", "version", "description", "dedication", "about_author"]) {
         if (v(k)) o[k] = v(k); else delete o[k];
       }
+      if (v("store") && (v("store") !== "kdp" || o.store)) o.store = v("store"); else delete o.store;
       o.copyright = { ...(o.copyright || {}), holder: v("holder") || undefined, license: v("license"), license_text: v("license_text") || undefined };
       Object.keys(o.copyright).forEach(k => o.copyright[k] === undefined && delete o.copyright[k]);
       applySections(o);

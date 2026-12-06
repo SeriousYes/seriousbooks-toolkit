@@ -91,8 +91,8 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 |---|---|
 | `init DIR` | Scaffold `chapters/ front/ back/ reference/ images/ cover/ output/ backups/ book.yaml`; runs the setup questions unless `--yes`/`--no-setup`. |
 | `setup` | Author profile wizard: legal name, pen name, license, website, newsletter, socials, AI usage defaults. Saved to `~/.config/seriousbooks-toolkit/author.yaml` (override with `SERIOUSBOOKS_CONFIG_DIR`). New books inherit it; `book.yaml` always wins; `profile: false` or `--no-profile` ignores it. Non-interactive: `setup --yes --legal-name ... --social x=@handle`. |
-| `build DIR\|book.yaml` | EPUB3 (`--edition author` adds reference sections, `--print` adds the paperback PDF, `--no-check`, `--no-version`, `--no-snapshot`, `--git-tag`). |
-| `check DIR\|book.yaml\|file.epub` | KDP compliance report (`--epubcheck` also runs epubcheck and exits 1 if it is missing; `--strict` fails on warnings too). Exit 1 on errors. For a config it also prints KDP AI-disclosure guidance. |
+| `build DIR\|book.yaml` | EPUB3 (`--edition author` adds reference sections, `--print` adds the paperback PDF, `--no-check`, `--no-version`, `--no-snapshot`, `--git-tag`, `--store apple` for a one-off build for another store). |
+| `check DIR\|book.yaml\|file.epub` | Store compliance report (KDP unless `store:` or `--store` says otherwise) (`--epubcheck` also runs epubcheck and exits 1 if it is missing; `--strict` fails on warnings too). Exit 1 on errors. For a config it also prints KDP AI-disclosure guidance. |
 | `import SOURCE DIR` | Import chapters from a Google Docs export (`.docx`, `.html`, `.zip`, `.md`, `.txt`, `.rtf`) or a Scrivener `.scriv` project into `DIR`'s chapters folder (see [Importing](#importing-from-google-docs-or-scrivener)). `--no-split` keeps one chapter. |
 | `print book.yaml` | Paperback interior PDF only. |
 | `cover book.yaml` | Typographic eBook cover (`--kind ebook\|wrap\|both`, `--theme midnight\|ember\|forest\|paper\|noir`, `--art file`, `--no-art`, `--grok-art`, `-o path`). `cover generate book.yaml --template classic\|minimal\|bold\|sci-fi` (or `--grok --prompt ... --count N`) writes versioned files in `cover/generated/` (`--use` sets the first as the book cover and keeps the old file). |
@@ -272,6 +272,20 @@ Restore always takes a safety snapshot first, so you can undo a restore with ano
 - **AI content** ([Content Guidelines](https://kdp.amazon.com/en_US/help/topic/G200672390)): KDP asks you to disclose *AI-generated* text, images (cover and interior art) or translations when publishing; *AI-assisted* work (you created it; AI edited, checked or helped brainstorm) need not be disclosed. `check book.yaml` maps your `ai_disclosure` answers to those questions. The mapping is guidance, not legal advice; the final answers are yours. The reader-facing AI Usage page is separate from that KDP form.
 
 epubcheck (EPUBCheck 5.x; see Install) is run by `check --epubcheck` and by the test-suite. These checks do not guarantee KDP acceptance; always preview in Kindle Previewer.
+
+## Store presets (KDP, Apple, Kobo, Google, Draft2Digital)
+
+Set `store:` in `book.yaml` (or pick **Store** in Book settings; `build --store` and `check --store` override it once):
+
+| `store:` | For | What changes |
+|---|---|---|
+| `kdp` (default) | Amazon KDP | Every KDP rule above. |
+| `apple` | Apple Books | Links to other stores (Amazon too) are errors; author links that point to another store are left out of the book with a warning; cover advice is at least 1400 px on the short side; embedded fonts get Apple's `ibooks:specified-fonts` so they show. |
+| `kobo` | Kobo Writing Life | Kobo links are fine, other stores' links are errors; cover advice 1600x2400. |
+| `google` | Google Play Books | Google Play links are fine, other stores' are errors; cover at least 640 px on the short side. |
+| `d2d`, `generic` | Draft2Digital or any shop | Any single-store link is warned about and author links to a store are left out; use your website or a universal book link. |
+
+For anything other than KDP, the file name gets the store (`My-Book_apple.epub`), so builds for different stores sit side by side; the EPUB records the store, so `check file.epub` uses the right rules. KDP-only limits (title length, 4,000-character description, 650 MB, sign-up-form links, mailto links) apply only to `kdp`. An Also By entry can carry a per-store link: `url_apple:`, `url_kobo:` (and so on) win over `url:` for that store. Store rules change; check each store's current help pages before you upload ([Apple Books asset guide](https://help.apple.com/itc/booksassetguide/), [Kobo Writing Life](https://www.kobo.com/writinglife), [Google Play Books Partner Center help](https://support.google.com/books/partner/), [Draft2Digital](https://draft2digital.com/)).
 
 ## Copyright, title page and metadata
 

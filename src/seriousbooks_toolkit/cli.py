@@ -27,6 +27,9 @@ def cmd_build(a) -> int:
     from .build import build_epub, default_output
     from .wordcount import book_words
     book = _book(a)
+    if getattr(a, "store", None):
+        from .stores import normalize
+        book.store = normalize(a.store)
     _master_notice(book)
     ver = v.book_version(book)
     build_no = v.next_build(book) if ver and not a.no_version else 0
@@ -37,8 +40,8 @@ def cmd_build(a) -> int:
     for w in r.warnings:
         print(f"warning: {w}")
     if not a.no_check:
-        f = kdp.check_epub(str(r.path))
-        print(kdp.report([x for x in f if x.level != "info"] or f))
+        f = kdp.check_epub(str(r.path), book.store)
+        print(kdp.report([x for x in f if x.level != "info"] or f, book.store))
     words, chs = book_words(book)  # the shared counter (see README: How words are counted)
     notes = [f"warning: {w}" for w in r.warnings]
     pdf = None
@@ -105,10 +108,14 @@ def cmd_check(a) -> int:
     else:
         from .build import build_epub
         book = load_config(target, use_profile=not a.no_profile)  # target may be a project folder
+        if a.store:
+            from .stores import normalize
+            book.store = normalize(a.store)
         tmp = tempfile.mkdtemp()
         r = build_epub(book, Path(tmp) / "check.epub", a.edition)
         path, warnings = str(r.path), r.warnings
-    f = [kdp.Finding("warn", w) for w in warnings] + kdp.check_epub(path)
+    store = a.store or (None if is_epub else book.store)
+    f = [kdp.Finding("warn", w) for w in warnings] + kdp.check_epub(path, store)
     if not is_epub:
         from .aidisclosure import kdp_guidance
         guidance = kdp_guidance(book.data.get("ai_disclosure") or {})
@@ -116,8 +123,11 @@ def cmd_check(a) -> int:
         guidance = []
     if a.epubcheck:
         f += kdp.run_epubcheck(path, required=True)
-    print(kdp.report(f))
-    if guidance:
+    if is_epub and not store:
+        import zipfile
+        store = kdp.epub_store(kdp._opf(zipfile.ZipFile(path))[1])
+    print(kdp.report(f, store or "kdp"))
+    if guidance and (store or "kdp") == "kdp":
         print("\nKDP AI disclosure guidance:\n" + "\n".join(f"  - {g}" for g in guidance))
     if any(x.level == "error" for x in f):
         return 1
@@ -442,10 +452,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--no-version", action="store_true", help="do not bump the build number or version the filename")
     p.add_argument("--git-tag", action="store_true", help="tag the revision in the book's local git repo")
     p.add_argument("--no-snapshot", action="store_true", help="do not record a revision for this build")
+    p.add_argument("--store", help="store preset for this build: kdp (default), apple, kobo, google, d2d, generic")
     p = sub.add_parser("check", help="KDP compliance report for an .epub or a config"); p.set_defaults(fn=cmd_check)
     p.add_argument("target", help="project folder, book.yaml or .epub")
     p.add_argument("--epubcheck", action="store_true", help="also run epubcheck; exits 1 if epubcheck is not installed")
     p.add_argument("--strict", action="store_true", help="exit 1 on warnings too, not only errors")
+    p.add_argument("--store", help="check against this store preset (default: book.yaml store:, or what the EPUB records)")
     p.add_argument("--edition", default="reader"); p.add_argument("--no-profile", action="store_true")
     p = sub.add_parser("init", help="scaffold a book project"); p.set_defaults(fn=cmd_init)
     p.add_argument("folder"); p.add_argument("--title", default="My Book"); p.add_argument("--author", default="Author Name")
