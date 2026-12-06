@@ -273,6 +273,23 @@ Restore always takes a safety snapshot first, so you can undo a restore with ano
 
 epubcheck (EPUBCheck 5.x; see Install) is run by `check --epubcheck` and by the test-suite. These checks do not guarantee KDP acceptance; always preview in Kindle Previewer.
 
+## Accessibility
+
+Every EPUB carries accessibility metadata that stores show to readers who need it: `schema:accessMode` (textual, plus visual when there are images), `accessModeSufficient`, `accessibilityFeature` (structural navigation, reading order, resizable text, table of contents, and alternative text when every image has a description), `accessibilityHazard` (none), a plain `accessibilitySummary`, and a `dcterms:conformsTo` statement (EPUB Accessibility 1.1 - WCAG 2.1 Level AA, self-certified by the publisher or author). It passes epubcheck.
+
+Images need a description (alt text): `![A hand-drawn map of the bay](../images/map.jpg)` in Markdown, `alt:` on a map entry, or `image_alts: {map.jpg: "A hand-drawn map of the bay"}` in `book.yaml`. A missing description is a build warning and a `check` warning; `accessibility: {require_alt: true}` turns it into an error that stops the build. To change the defaults:
+
+```yaml
+accessibility:
+  hazards: [none]          # or flashing, motionSimulation, sound
+  summary: "Your own words for readers."
+  conforms_to: ""          # make no conformance claim
+  certified_by: "Pen Name" # who checked it
+# accessibility: false     # leave all of it out
+```
+
+The conformance line is your claim, so only keep it if the book really meets it (descriptions for every image, no colour-only meaning, and so on). [Ace by DAISY](https://daisy.github.io/ace/) can check the finished EPUB in more depth.
+
 ## Store presets (KDP, Apple, Kobo, Google, Draft2Digital)
 
 Set `store:` in `book.yaml` (or pick **Store** in Book settings; `build --store` and `check --store` override it once):

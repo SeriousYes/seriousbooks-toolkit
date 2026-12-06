@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- Accessibility metadata in every EPUB: schema.org `accessMode`, `accessModeSufficient`, `accessibilityFeature`, `accessibilityHazard`, `accessibilitySummary`, and a `dcterms:conformsTo` statement (EPUB Accessibility 1.1 - WCAG 2.1 Level AA) with `a11y:certifiedBy`. It passes epubcheck. You can change or turn it off with `accessibility:` in `book.yaml`.
+- Alt text check: images without a description are a build warning and a `check` warning. `accessibility: {require_alt: true}` turns that into an error that stops the build. The "alternative text" feature is only claimed when every image has one.
+
 ## 0.8.0
 
 - Store presets: `store: kdp` (default), `apple`, `kobo`, `google`, `d2d` or `generic` in `book.yaml`, a **Store** picker in Book settings, and `build --store` / `check --store` for a one-off. The preset picks which links count as "another store" (errors for Apple, Kobo and Google; warnings for D2D and generic), leaves author links to other stores out of the book with a warning, gives per-store cover advice, applies KDP-only limits only to KDP, adds Apple's `ibooks:specified-fonts` when fonts are embedded, records the store in the EPUB so `check file.epub` uses the right rules, and adds the store to the file name for anything but KDP. Also By entries can carry `url_apple:`, `url_kobo:` and similar per-store links.

@@ -636,6 +636,8 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
         md.append(f"<dc:description>{esc(book.description)}</dc:description>")
     md += [f"<dc:subject>{esc(s)}</dc:subject>" for s in book.subjects]
     md.append(f'<meta property="dcterms:modified">{now}</meta>')
+    from .accessibility import opf_meta
+    md += opf_meta(book, P, any(p.id == "contents" for p in P))
     if version:
         md.append(f'<meta name="seriousbooks-toolkit:version" content="{esc(version)}"/>')
     md.append(f'<meta name="seriousbooks-toolkit:store" content="{esc(book.store)}"/>')
@@ -679,6 +681,16 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
     P = bld.pages()
     if not any(p.id.startswith("ch") for p in P):
         raise ConfigError("no chapters found")
+    from .accessibility import missing_alt, settings as a11y_settings
+    gaps = missing_alt(P)
+    if gaps:
+        names = {href: path.name for path, href in bld.assets.files.items()}
+        where = "; ".join(f"{names.get(src, src.split('/')[-1])} in {title}" for title, src in gaps[:5]) + (" ..." if len(gaps) > 5 else "")
+        msg = (f"accessibility: {len(gaps)} image(s) have no alt text ({where}). Describe each one: "
+               "![a short description](../images/x.jpg) in Markdown, or image_alts: in book.yaml")
+        if a11y_settings(book).get("require_alt"):
+            raise ConfigError(msg + " (accessibility.require_alt is on)")
+        bld.warnings.append(msg)
     identifier = book.identifier
     if edition == "author":  # a separate edition needs its own id
         import uuid

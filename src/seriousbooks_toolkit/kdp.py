@@ -214,6 +214,22 @@ def check_epub(path: str, store: str | None = None) -> list[Finding]:
     if st["max_mb"] and os.path.getsize(path) > st["max_mb"] * 1024 * 1024:
         F.append(Finding("error", f"file is over {st['label']}'s {st['max_mb']} MB limit"))
 
+    # --- accessibility: image descriptions and schema.org metadata
+    no_alt = []
+    for href in spine:
+        for tag in re.findall(r"<img\b[^>]*>", z.read(ref(href)).decode("utf-8", "replace"), re.I):
+            alt = re.search(r'\balt="([^"]*)"', tag)
+            if not alt or not alt.group(1).strip():
+                no_alt.append(href)
+    if no_alt:
+        F.append(Finding("warn", f"accessibility: {len(no_alt)} image(s) have no alt text (in {', '.join(sorted(set(no_alt))[:5])}); "
+                                 "screen-reader users get nothing for them"))
+    props = {m.get("property") for m in root.findall(".//opf:metadata/opf:meta", NS)}
+    missing = [p for p in ("schema:accessMode", "schema:accessibilityFeature", "schema:accessibilityHazard",
+                           "schema:accessibilitySummary") if p not in props]
+    if missing:
+        F.append(Finding("info", "accessibility: no " + ", ".join(missing) + " metadata (stores show it to readers who need it)"))
+
     # --- content scan: scripts, external resources, links
     css_names = [n for n in names if n.endswith(".css")]
     for href in spine + [i.get("href") for i in items.values() if "nav" in (i.get("properties") or "").split()]:
