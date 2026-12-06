@@ -72,7 +72,7 @@ def _as_list(v, name):
     return v
 
 
-def load_config(path: str | Path) -> Book:
+def load_config(path: str | Path, use_profile: bool = True) -> Book:
     p = Path(path)
     if not p.is_file():
         raise ConfigError(f"config not found: {p}")
@@ -83,6 +83,9 @@ def load_config(path: str | Path) -> Book:
         raise ConfigError(f"could not parse {p}: {e}") from e
     if not isinstance(data, dict):
         raise ConfigError("config must be a mapping of keys to values")
+    if use_profile and data.get("profile", True) is not False:
+        from .profile import apply_profile, load_profile
+        data = apply_profile(data, load_profile())
     for key in ("title", "author"):
         if not str(data.get(key, "")).strip():
             raise ConfigError(f"'{key}' is required")

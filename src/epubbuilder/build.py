@@ -34,7 +34,7 @@ REFERENCE = {  # author-side sections, sourced from reference/
     "build_outs": "Build-Outs",
 }
 DEFAULT_ORDER = [
-    "cover", "title_page", "copyright", "dedication", "epigraph", "contents", "foreword", "preface", "maps",
+    "cover", "praise", "title_page", "copyright", "ai_disclosure", "dedication", "epigraph", "contents", "foreword", "preface", "maps",
     "chapters",
     "afterword", "authors_note", "acknowledgments", "dramatis_personae", "glossary", "about_author",
     "also_by", "sneak_peek", "author_links",
@@ -59,9 +59,11 @@ class BuildResult:
 
 
 class Assets:
-    """Images referenced from pages, copied into the EPUB as images/imgNNN.ext."""
+    """Images referenced from pages, copied into the EPUB as images/imgNNN.ext (optionally optimized to RGB JPEG)."""
 
-    def __init__(self):
+    def __init__(self, opts: dict | None = None, alts: dict | None = None):
+        self.opts = opts or {"optimize": False}
+        self.alts = alts or {}
         self.files: dict[Path, str] = {}
 
     def add(self, path: Path) -> str:
@@ -71,16 +73,31 @@ class Assets:
         if not path.is_file():
             raise ConfigError(f"image not found: {path}")
         if path not in self.files:
-            self.files[path] = f"images/img{len(self.files) + 1:03d}{path.suffix.lower()}"
+            ext = ".jpg" if self.opts.get("optimize") and path.suffix.lower() != ".gif" else path.suffix.lower().replace(".jpeg", ".jpg")
+            self.files[path] = f"images/img{len(self.files) + 1:03d}{ext}"
         return self.files[path]
+
+    def data(self, path: Path) -> bytes:
+        raw = path.read_bytes()
+        if self.files[path].endswith(".jpg") and self.opts.get("optimize"):
+            from .images import to_jpeg
+            return to_jpeg(raw, self.opts["max_width"], self.opts["max_height"], self.opts["quality"])
+        return raw
 
     def rewrite(self, body: str, base_dir: Path) -> str:
         def sub(m):
-            src = m.group(2)
+            tag, src = m.group(0), m.group(2)
             if re.match(r"^(https?:|data:)", src):
-                return m.group(0)
-            return f'{m.group(1)}{self.add(base_dir / src)}"'
-        return re.sub(r'(<img\b[^>]*?\bsrc=")([^"]+)"', sub, body)
+                return tag
+            p = base_dir / src
+            new = m.group(1) + self.add(p) + '"'
+            alt = self.alts.get(p.name)
+            if alt:
+                new = re.sub(r'\balt="[^"]*"', "", new)
+                tag = re.sub(r'\balt="[^"]*"', "", tag)
+                return new.replace("<img ", f'<img alt="{esc(str(alt))}" ', 1) + tag[m.end(2) - m.start(0) + 1:]
+            return new + tag[m.end(2) - m.start(0) + 1:]
+        return re.sub(r'(<img\b[^>]*?\bsrc=")([^"]+)"[^>]*', sub, body)
 
 
 def _page(title: str, body: str, lang: str) -> str:
@@ -120,7 +137,12 @@ class Builder:
         if edition not in ("reader", "author"):
             raise ConfigError("edition must be 'reader' or 'author'")
         self.book, self.edition = book, edition
-        self.assets = Assets()
+        from .images import settings
+        self.assets = Assets(settings(book), book.data.get("image_alts"))
+        self.cover_bytes, self.cover_ext = None, ""
+        if book.cover:
+            from .images import prepare_cover
+            self.cover_bytes, self.cover_ext = prepare_cover(book.cover, settings(book)["optimize"])
         self.warnings: list[str] = []
 
     # ---- content lookup ------------------------------------------------
@@ -150,7 +172,7 @@ class Builder:
             if not b.cover:
                 return []
             return [Page("cover", "cover.xhtml", "Cover",
-                         f'<div class="cover"><img src="cover{b.cover.suffix.lower()}" '
+                         f'<div class="cover"><img src="cover{self.cover_ext}" '
                          f'alt="{esc(b.title)} by {esc(b.author)}"/></div>', False)]
         if sid == "title_page":
             sub = f'<p class="subtitle">{esc(b.subtitle)}</p>' if b.subtitle else ""
@@ -161,7 +183,17 @@ class Builder:
         if sid == "copyright":
             cr = spec
             year = str(cr.get("year") or datetime.date.today().year)
-            lines = [f"Copyright &#169; {esc(year)} {esc(str(cr.get('holder') or b.author))}. All rights reserved."]
+            from .profile import LICENSES
+            lic = str(cr.get("license") or "all-rights-reserved")
+            if lic == "custom":
+                lic_line = str(cr.get("license_text") or "")
+            elif lic in LICENSES:
+                lic_line = LICENSES[lic][1]
+            else:
+                raise ConfigError(f"copyright.license must be one of {', '.join(LICENSES)} or custom")
+            lines = [f"Copyright &#169; {esc(year)} {esc(str(cr.get('holder') or b.author))}."]
+            if lic_line:
+                lines.append(esc(lic_line))
             lines += [_inline(str(x)) for x in cr.get("lines") or []]
             if cr.get("text"):
                 lines.append(_inline(str(cr["text"])))
@@ -170,6 +202,22 @@ class Builder:
             return [Page("copyright", "copyright.xhtml", "Copyright",
                          '<section epub:type="copyright-page" class="copyright">'
                          + "".join(f"<p>{x}</p>" for x in lines) + "</section>", False)]
+        if sid == "praise":
+            from .cover import quotes_of
+            qs = quotes_of(b)
+            if not qs:
+                return []
+            inner = "".join(f"<blockquote><p>&#8220;{esc(q['text'])}&#8221;</p><p class=\"attr\">&#8212; "
+                            f"{esc(' '.join(x for x in (q.get('attribution'), q.get('source')) if x))}</p></blockquote>" for q in qs)
+            t = title_override or f"Praise for {b.title}"
+            return [Page("praise", "praise.xhtml", t, f'<section epub:type="frontmatter" class="center"><h1>{esc(t)}</h1>{inner}</section>', False)]
+        if sid == "ai_disclosure":
+            from .aidisclosure import page_html
+            cfgd = {k: v for k, v in (b.data.get("ai_disclosure") or {}).items() if k not in ("enabled", "title")}
+            if not cfgd:
+                return []
+            t = title_override or (b.data.get("ai_disclosure") or {}).get("title") or "AI Usage"
+            return [Page("ai_disclosure", "ai_disclosure.xhtml", t, page_html(cfgd, t), False)]
         if sid == "contents":
             return [Page("contents", "contents.xhtml", "Contents", "", False)]  # filled in later
         if sid == "epigraph" and isinstance(b.data.get("epigraph"), dict) and b.data["epigraph"].get("quote"):
@@ -340,6 +388,8 @@ class Builder:
             return pages_exist
         if sid in REFERENCE and self.edition != "author":
             return False
+        if sid in ("praise", "ai_disclosure"):
+            return False  # only when switched on explicitly
         return pages_exist
 
     def order(self) -> list[str]:
@@ -405,7 +455,7 @@ def _ncx(book: Book, identifier: str, P: list[Page]) -> str:
             f'<docAuthor><text>{esc(book.author)}</text></docAuthor><navMap>{nav}</navMap></ncx>\n')
 
 
-def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: str = "") -> str:
+def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: str = "", cover_ext: str = "") -> str:
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     full_title = book.title + (f": {book.subtitle}" if book.subtitle else "")
     md = [f'<dc:identifier id="uid">{esc(identifier)}</dc:identifier>', f"<dc:title>{esc(full_title)}</dc:title>",
@@ -422,7 +472,7 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
            '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
            '<item id="css" href="style.css" media-type="text/css"/>']
     if book.cover and any(p.id == "cover" for p in P):
-        ext = book.cover.suffix.lower()
+        ext = cover_ext
         md.append('<meta name="cover" content="cover-img"/>')
         man.append(f'<item id="cover-img" href="cover{ext}" media-type="{MEDIA[ext]}" properties="cover-image"/>')
     man += [f'<item id="img{i}" href="{href}" media-type="{MEDIA[Path(href).suffix]}"/>'
@@ -450,7 +500,11 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
     P = bld.pages()
     if not any(p.id.startswith("ch") for p in P):
         raise ConfigError("no chapters found")
-    identifier = book.identifier + ("-author-edition" if edition == "author" else "")
+    identifier = book.identifier
+    if edition == "author":  # a separate edition needs its own id
+        import uuid
+        identifier = ("urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, identifier + ":author-edition"))
+                      if identifier.startswith("urn:uuid:") else identifier + "-author-edition")
     out = Path(output) if output else (book.output if book.output and edition == "reader" else default_output(book, edition, version))
     out.parent.mkdir(parents=True, exist_ok=True)
     css = resources.files("epubbuilder").joinpath("style.css").read_text(encoding="utf-8")
@@ -471,14 +525,14 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
             '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
             '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
             '</rootfiles></container>\n')
-        put(z, "OEBPS/content.opf", _opf(book, identifier, P, bld.assets, version))
+        put(z, "OEBPS/content.opf", _opf(book, identifier, P, bld.assets, version, bld.cover_ext))
         put(z, "OEBPS/toc.ncx", _ncx(book, identifier, P))
         put(z, "OEBPS/nav.xhtml", _nav(book, P))
         put(z, "OEBPS/style.css", css)
         if book.cover and any(p.id == "cover" for p in P):
-            put(z, f"OEBPS/cover{book.cover.suffix.lower()}", book.cover.read_bytes())
+            put(z, f"OEBPS/cover{bld.cover_ext}", bld.cover_bytes)
         for path, href in bld.assets.files.items():
-            put(z, f"OEBPS/{href}", path.read_bytes())
+            put(z, f"OEBPS/{href}", bld.assets.data(path))
         for p in P:
             put(z, f"OEBPS/{p.fn}", _page(p.title, xml_safe(p.body), book.language))
     return BuildResult(out, bld.warnings, P)

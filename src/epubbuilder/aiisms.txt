@@ -1,0 +1,50 @@
+# AI-ism phrase list: one phrase per line, case-insensitive. Lines starting with # are comments.
+# Edit freely, or add your own file via review.ai_phrases_file in book.yaml (adds to this list).
+a testament to
+tapestry
+delve
+delved into
+couldn't help but
+could not help but
+a mix of
+a mixture of
+a symphony of
+sent shivers down
+shiver down his spine
+shiver down her spine
+shivers down
+the air was thick with
+the weight of
+let out a breath she didn't know
+let out a breath he didn't know
+a breath he didn't know he was holding
+a breath she didn't know she was holding
+heart hammered
+heart pounded in his chest
+heart pounded in her chest
+barely above a whisper
+voice barely a whisper
+little did he know
+little did she know
+in that moment
+for what felt like an eternity
+time seemed to slow
+the world seemed to hold its breath
+it's worth noting
+it is important to note
+navigate the complexities
+a dance of
+a kaleidoscope of
+unspoken understanding
+eyes sparkled with
+a wave of emotion
+whirlwind of emotions
+rollercoaster of emotions
+palpable tension
+the silence stretched
+etched into
+bustling
+shrouded in
+beacon of hope
+ministrations
+orbs

@@ -3,6 +3,7 @@ title: The Lighthouse at Marrow Bay
 subtitle: A Short Tale
 author: Sam Example
 language: en
+profile: false   # do not inherit a personal author profile (sample only)
 publisher: Example Press
 description: >-
   When the lamp of Marrow Bay lighthouse goes dark, apprentice keeper Wren Tolliver
@@ -74,3 +75,44 @@ author_links:
 # To put one in the reader EPUB, set it explicitly: sections: { outline: true }
 sections:
   glossary: true
+  ai_disclosure: true
+
+# --- extras (all invented) -------------------------------------------------
+series: Marrow Bay Tales
+tagline: One night. One dark lamp. One very opinionated gull.
+blurb: |
+  When the lamp of Marrow Bay lighthouse goes dark, apprentice keeper Wren Tolliver has one
+  night to find out who, or what, put it out.
+
+  A short, invented story for demonstrating epubbuilder.
+quotes:
+  - text: "A cosy, salt-crusted delight."
+    attribution: A. Reviewer
+    source: The Invented Gazette
+  - text: "The gull steals every scene."
+    attribution: B. Critic
+# Put quotes in the EPUB front matter as a "Praise for" page: sections: { praise: true }
+
+kdp:
+  print: false          # true = `build` also writes the paperback interior PDF
+print:
+  trim: 6x9
+  paper: white
+  chapters_start_recto: true
+
+serial:
+  platforms:
+    royalroad: { url: "https://example.com/royalroad/marrow-bay", tags: [mystery, cozy] }
+    wattpad: { url: "https://example.com/wattpad/marrow-bay" }
+  schedule: { days: [mon, wed, fri], time: "09:00", timezone: America/Phoenix, start: 2026-12-07, per_release: 1 }
+  released: 0
+  buffer_warn: 3
+  default_post_note: "Thanks for reading! Comments make my day."
+
+# Optional AI usage page after the copyright page. Enable with sections: { ai_disclosure: true }.
+ai_disclosure:
+  level: assisted
+  uses: [spellcheck, brainstorming]
+  contributions: [concept, plot, characters, drafting, revision, approval]
+  tools: [A grammar checker]
+  note: "Every word in this sample was reviewed and approved by its author."

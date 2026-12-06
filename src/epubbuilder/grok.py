@@ -43,6 +43,8 @@ def build_messages(book: Book, excerpt: str) -> list[dict]:
             "Return JSON with exactly these keys:\n"
             '  "description": back-cover style book description, 120-200 words, no spoilers for the ending;\n'
             '  "keywords": exactly 7 KDP keyword phrases (each under 50 characters);\n'
+            '  "tagline": one punchy line under 12 words;\n'
+            '  "short_blurb": 40-60 word back-cover blurb;\n'
             '  "characters": list of {"name": str, "description": str} (one sentence each, '
             "major characters only).\n\nMANUSCRIPT:\n" + excerpt)
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
@@ -83,6 +85,8 @@ def render(book: Book, data: dict, model: str) -> str:
     out += [f"{i}. {k}" for i, k in enumerate(kws, 1)]
     if len(kws) != 7:
         out.append(f"\n(Note: the model returned {len(kws)} keywords, not 7.)")
+    out += ["", "## Tagline", "", str(data.get("tagline", "")).strip(), "",
+            "## Short blurb (back cover)", "", str(data.get("short_blurb", "")).strip()]
     out += ["", "## Characters", "", "Paste into `dramatis_personae:` in your config if you like it:", "", "```yaml",
             "dramatis_personae:"]
     for c in data.get("characters", []):

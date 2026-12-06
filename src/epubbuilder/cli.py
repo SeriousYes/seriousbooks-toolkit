@@ -1,41 +1,301 @@
-"""Command line: epubbuilder build book.yaml | epubbuilder grok book.yaml"""
+"""Command line interface. Run `epubbuilder --help`."""
 from __future__ import annotations
 
 import argparse
 import sys
+import tempfile
+from pathlib import Path
 
 from . import __version__
-from .build import build_epub
 from .config import ConfigError, load_config
-from .grok import DEFAULT_MODEL, GrokError
-from .grok import run as grok_run
+
+
+def _book(a):
+    return load_config(a.config, use_profile=not getattr(a, "no_profile", False))
+
+
+def cmd_build(a) -> int:
+    from . import kdp, versioning as v
+    from .build import build_epub, default_output
+    from .convert import load_chapters
+    book = _book(a)
+    ver = v.book_version(book)
+    build_no = v.next_build(book) if ver and not a.no_version else 0
+    label = f"{ver}_b{build_no}" if build_no else ""
+    out = a.output or (default_output(book, a.edition, label) if label else None)
+    r = build_epub(book, out, a.edition, label)
+    print(f"wrote {r.path}")
+    for w in r.warnings:
+        print(f"warning: {w}")
+    if not a.no_check:
+        f = kdp.check_epub(str(r.path))
+        print(kdp.report([x for x in f if x.level != "info"] or f))
+    chs = load_chapters(book.chapters_dir, book.scene_break)
+    words = sum(len(c.text.split()) for c in chs)
+    notes = [f"warning: {w}" for w in r.warnings]
+    pdf = None
+    if a.print or (book.data.get("kdp") or {}).get("print"):
+        from .print import build_print_pdf
+        pdf_out = r.path.with_name(r.path.stem + "_print.pdf") if label else None
+        pdf = build_print_pdf(book, pdf_out, a.edition)
+        v.set_state(book, print_pages=pdf["pages"])
+        print(f"wrote {pdf['path']}  ({pdf['pages']} pages, gutter {pdf['gutter_in']} in, fonts embedded)")
+        notes.append(f"print PDF: {pdf['pages']} pages")
+    if label:
+        print(f"changelog: {v.changelog_entry(book, build_no, a.edition, r.path, len(chs), words, notes)}")
+        if a.git_tag:
+            print(v.git_snapshot(book, f"v{ver}-b{build_no}" + ("-author" if a.edition == "author" else "")))
+    return 0
+
+
+def cmd_check(a) -> int:
+    from . import kdp
+    target = Path(a.target)
+    tmp = None
+    if target.suffix.lower() == ".epub":
+        path = str(target)
+    else:
+        from .build import build_epub
+        tmp = tempfile.mkdtemp()
+        path = str(build_epub(load_config(target, use_profile=not a.no_profile), Path(tmp) / "check.epub", a.edition).path)
+    f = kdp.check_epub(path)
+    if target.suffix.lower() != ".epub":
+        from .aidisclosure import kdp_guidance
+        ai = load_config(target, use_profile=not a.no_profile).data.get("ai_disclosure") or {}
+        guidance = kdp_guidance(ai)
+    else:
+        guidance = []
+    if a.epubcheck:
+        f += kdp.run_epubcheck(path)
+    print(kdp.report(f))
+    if guidance:
+        print("\nKDP AI disclosure guidance:\n" + "\n".join(f"  - {g}" for g in guidance))
+    return 1 if any(x.level == "error" for x in f) else 0
+
+
+def cmd_init(a) -> int:
+    from .init import init_project
+    root = init_project(a.folder, a.title, a.author)
+    print(f"created book project in {root}")
+    if not a.yes and not a.no_setup and sys.stdin.isatty():
+        _setup_interactive(None)
+    print(f"next: edit {root / 'book.yaml'}, add chapters to {root / 'chapters'}, then `epubbuilder build {root / 'book.yaml'}`")
+    return 0
+
+
+def _setup_interactive(a) -> int:
+    from . import profile as pr
+    data = pr.run_wizard(existing=pr.load_profile())
+    print(f"saved {pr.save_profile(data)}")
+    return 0
+
+
+def cmd_setup(a) -> int:
+    from . import profile as pr
+    flags = {"legal_name": a.legal_name, "pen_name": a.pen_name, "license": a.license, "website": a.website, "newsletter": a.newsletter}
+    if a.yes or any(flags.values()) or a.social:
+        p = pr.load_profile()
+        p.update({k: v for k, v in flags.items() if v})
+        if p.get("license") and p["license"] not in list(pr.LICENSES) + ["custom"]:
+            raise ConfigError(f"license must be one of {', '.join(pr.LICENSES)} or custom")
+        soc = dict(p.get("social") or {})
+        for item in a.social or []:
+            k, _, val = item.partition("=")
+            if k not in pr.PLATFORMS or not val:
+                raise ConfigError(f"--social needs platform=handle-or-url; platforms: {', '.join(pr.PLATFORMS)}")
+            soc[k] = val
+        if soc:
+            p["social"] = soc
+        p.setdefault("license", "all-rights-reserved")
+        print(f"saved {pr.save_profile(p)}")
+        return 0
+    return _setup_interactive(a)
+
+
+def cmd_cover(a) -> int:
+    from . import cover as cv, versioning as v
+    from PIL import Image
+    book = _book(a)
+    art = Image.open(a.art) if a.art else None
+    if a.grok_art:
+        print("Generating cover art with xAI (this is billed by xAI)...")
+        art = cv.generate_art(book)
+    theme = a.theme or str((book.data.get("cover_theme")) or "midnight")
+    if a.kind in ("ebook", "both"):
+        out = Path(a.output) if a.output and a.kind != "wrap" else book.base / "cover" / "cover.jpg"
+        print(f"wrote {cv.make_ebook_cover(book, out, theme, art)}")
+    if a.kind in ("wrap", "both"):
+        pr = book.data.get("print") or {}
+        pages = a.pages or pr.get("pages") or v.get_state(book).get("print_pages")
+        if not pages:
+            raise ConfigError("wrap cover needs a page count: build the print PDF first (`build --print`), or pass --pages N")
+        wrap_png = Path(a.output) if a.output and a.kind == "wrap" else book.base / "cover" / "wrap.png"
+        info = cv.make_wrap_cover(book, wrap_png, int(pages), None, a.paper or pr.get("paper") or "white", theme, art)
+        print(f"wrote {info['png']} and {info['pdf']}  (spine {info['spine_in']:.4f} in, "
+              f"{info['width_in']:.3f} x {info['height_in']:.3f} in, spine text: {'yes' if info['spine_text'] else 'no (under 79 pages)'})")
+    return 0
+
+
+def cmd_backup(a) -> int:
+    from .backup import make_backup
+    print(f"wrote {make_backup(_book(a), a.keep)}")
+    return 0
+
+
+def cmd_export(a) -> int:
+    from .backup import export, make_backup
+    book = _book(a)
+    files = []
+    if a.what in ("backup", "both"):
+        files.append(make_backup(book, a.keep))
+    if a.what in ("epub", "both"):
+        found = sorted((book.base / "output").glob("*.epub"), key=lambda p: p.stat().st_mtime)
+        if not found:
+            raise ConfigError("no EPUB in output/; run build first")
+        files.append(found[-1])
+    for line in export(book, a.to, files, a.remote or ""):
+        print("uploaded", line)
+    return 0
+
+
+def cmd_review(a) -> int:
+    from . import review as rv
+    book = _book(a)
+    cfgc = (book.data.get("review") or {}).get("checks") or {}
+    if a.only:
+        checks = set(a.only.split(","))
+    else:
+        checks = {c for c in rv.LOCAL if cfgc.get(c, True)} | ({c for c in rv.GROK if cfgc.get(c, False)} if not a.grok else set(rv.GROK))
+    if a.skip:
+        checks -= set(a.skip.split(","))
+    bad = checks - set(rv.ALL)
+    if bad:
+        raise ConfigError(f"unknown check(s): {', '.join(sorted(bad))}. Valid: {', '.join(rv.ALL)}")
+    text, notes = rv.run_review(book, checks, model=a.model)
+    out = Path(a.output or book.base / "output" / "review-report.md")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(text, encoding="utf-8")
+    print(f"wrote {out}")
+    for n in notes:
+        print("note:", n.splitlines()[0])
+    return 0
+
+
+def cmd_grok(a) -> int:
+    from .grok import run
+    print(f"wrote {run(_book(a), a.output, a.model)}  (review it, nothing was applied)")
+    return 0
+
+
+def cmd_social(a) -> int:
+    from .social import make_social
+    book = _book(a)
+    r = make_social(book, Path(a.output) if a.output else book.base / "output" / "social", a.theme or "midnight",
+                    a.platforms.split(",") if a.platforms else None, not a.no_grok, model=a.model)
+    if r["note"]:
+        print("note:", r["note"])
+    print(f"wrote {r['posts']} and {len(r['images'])} images ({r['source']}). Nothing was posted.")
+    return 0
+
+
+def cmd_serial(a) -> int:
+    from . import serial as sr
+    book = _book(a)
+    out = Path(a.output) if a.output else book.base / "output" / "serial"
+    if a.action == "export":
+        plats = a.platform.split(",") if a.platform else list((sr.cfg(book).get("platforms") or {})) or list(sr.PLATFORMS)
+        for p in plats:
+            files = sr.export_platform(book, p, out, a.chapters, a.format)
+            print(f"{p}: {len(files)} file(s) in {out / p}  [{sr.PLATFORMS[p]['scheduler']}]")
+    elif a.action == "schedule":
+        r = sr.write_schedule(book, out)
+        print(f"wrote {r['md']} and {r['ics']}")
+        for w in r["plan"]["warnings"]:
+            print("WARNING:", w)
+    else:
+        for k, s in sr.PLATFORMS.items():
+            print(f"{k:12} {s['name']:14} format={s['fmt']:5} {s['scheduler']}")
+    return 0
+
+
+def cmd_print(a) -> int:
+    from .print import build_print_pdf
+    from . import versioning as v
+    book = _book(a)
+    r = build_print_pdf(book, Path(a.output) if a.output else None, a.edition)
+    v.set_state(book, print_pages=r["pages"])
+    print(f"wrote {r['path']} ({r['pages']} pages, gutter {r['gutter_in']} in)")
+    for w in r["warnings"]:
+        print("warning:", w)
+    return 0
+
+
+def cmd_bump(a) -> int:
+    from .versioning import bump
+    print(f"version is now {bump(a.config, a.level)}")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="epubbuilder", description="Build a KDP-ready EPUB3 from a folder of chapters.")
+    ap = argparse.ArgumentParser(prog="epubbuilder", description="Build KDP-ready EPUB3 (and print PDF, covers, launch kit) from a folder of chapters.")
     ap.add_argument("--version", action="version", version=f"epubbuilder {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("build", help="build the EPUB")
-    b.add_argument("config")
-    b.add_argument("-o", "--output", help="output .epub path (default: out/<title>.epub next to the config)")
-    g = sub.add_parser("grok", help="draft description, 7 KDP keywords, character list (needs XAI_API_KEY)")
-    g.add_argument("config")
-    g.add_argument("-o", "--output", default="grok-suggestions.md")
-    g.add_argument("--model", help=f"xAI model id (default: config grok.model, $XAI_MODEL, or {DEFAULT_MODEL})")
+
+    def add(name, fn, help, config=True):
+        p = sub.add_parser(name, help=help)
+        if config:
+            p.add_argument("config", help="path to book.yaml")
+            p.add_argument("--no-profile", action="store_true", help="ignore the saved author profile")
+        p.set_defaults(fn=fn)
+        return p
+    p = add("build", cmd_build, "build the EPUB (and print PDF with --print)")
+    p.add_argument("-o", "--output")
+    p.add_argument("--edition", choices=["reader", "author"], default="reader", help="author edition includes reference/ sections")
+    p.add_argument("--print", action="store_true", help="also build the paperback interior PDF")
+    p.add_argument("--no-check", action="store_true", help="skip the KDP report")
+    p.add_argument("--no-version", action="store_true", help="do not bump the build number or version the filename")
+    p.add_argument("--git-tag", action="store_true", help="commit + tag the book folder (local git only)")
+    p = sub.add_parser("check", help="KDP compliance report for an .epub or a config"); p.set_defaults(fn=cmd_check)
+    p.add_argument("target", help="book.yaml or .epub")
+    p.add_argument("--epubcheck", action="store_true"); p.add_argument("--edition", default="reader"); p.add_argument("--no-profile", action="store_true")
+    p = sub.add_parser("init", help="scaffold a book project"); p.set_defaults(fn=cmd_init)
+    p.add_argument("folder"); p.add_argument("--title", default="My Book"); p.add_argument("--author", default="Author Name")
+    p.add_argument("--yes", action="store_true", help="no questions"); p.add_argument("--no-setup", action="store_true")
+    p = sub.add_parser("setup", help="author profile wizard (name, license, links)"); p.set_defaults(fn=cmd_setup)
+    p.add_argument("--yes", action="store_true", help="no questions; apply flags and defaults")
+    for f in ("legal-name", "pen-name", "license", "website", "newsletter"):
+        p.add_argument(f"--{f}")
+    p.add_argument("--social", action="append", metavar="PLATFORM=HANDLE")
+    p = add("cover", cmd_cover, "generate eBook cover and/or paperback wrap")
+    p.add_argument("--kind", choices=["ebook", "wrap", "both"], default="ebook")
+    p.add_argument("--theme"); p.add_argument("--art", help="image file to use as cover art"); p.add_argument("-o", "--output")
+    p.add_argument("--grok-art", action="store_true", help="generate art with the xAI images API (paid, needs XAI_API_KEY)")
+    p.add_argument("--pages", type=int); p.add_argument("--paper", choices=["white", "cream", "color", "standard_color"])
+    p = add("backup", cmd_backup, "timestamped zip of the project in backups/"); p.add_argument("--keep", type=int)
+    p = add("export", cmd_export, "upload a backup/EPUB to dropbox, gdrive or rclone")
+    p.add_argument("--to", required=True, choices=["dropbox", "gdrive", "rclone"]); p.add_argument("--what", default="backup", choices=["backup", "epub", "both"])
+    p.add_argument("--remote"); p.add_argument("--keep", type=int)
+    p = add("review", cmd_review, "draft-check report (repeats, phrases, AI-isms; Grok: timeline, plot)")
+    p.add_argument("--only"); p.add_argument("--skip"); p.add_argument("--grok", action="store_true", help="include the Grok checks")
+    p.add_argument("--model"); p.add_argument("-o", "--output")
+    p = add("grok", cmd_grok, "draft description, keywords, tagline, characters with the xAI API")
+    p.add_argument("-o", "--output", default="grok-suggestions.md"); p.add_argument("--model")
+    p = add("social", cmd_social, "launch post copy, graphics and script ideas (never posts)")
+    p.add_argument("--theme"); p.add_argument("--platforms"); p.add_argument("--no-grok", action="store_true"); p.add_argument("--model"); p.add_argument("-o", "--output")
+    p = add("serial", cmd_serial, "web-serial exports, release schedule, .ics")
+    p.add_argument("action", choices=["export", "schedule", "platforms"]); p.add_argument("--platform"); p.add_argument("--chapters"); p.add_argument("--format", choices=["html", "txt", "md"]); p.add_argument("-o", "--output")
+    p = add("print", cmd_print, "build only the paperback interior PDF"); p.add_argument("-o", "--output"); p.add_argument("--edition", default="reader")
+    p = sub.add_parser("bump", help="bump version in book.yaml"); p.set_defaults(fn=cmd_bump)
+    p.add_argument("level", choices=["major", "minor", "patch"]); p.add_argument("config")
     a = ap.parse_args(argv)
     try:
-        book = load_config(a.config)
-        if a.cmd == "build":
-            r = build_epub(book, a.output)
-            print(f"wrote {r.path}")
-            for w in r.warnings:
-                print(f"warning: {w}")
-        else:
-            print(f"wrote {grok_run(book, a.output, a.model)}  (review it, nothing was applied)")
-    except (ConfigError, FileNotFoundError) as e:
+        return a.fn(a)
+    except (ConfigError, FileNotFoundError, FileExistsError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 2
-    except GrokError as e:
-        print(f"grok: {e}", file=sys.stderr)
-        return 3
-    return 0
+    except Exception as e:  # GrokError and network errors print cleanly
+        from .grok import GrokError
+        if isinstance(e, GrokError):
+            print(f"grok: {e}", file=sys.stderr)
+            return 3
+        raise

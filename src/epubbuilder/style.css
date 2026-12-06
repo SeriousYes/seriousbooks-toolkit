@@ -36,3 +36,6 @@ ul.plain li p { text-indent: 0; }
 .ref pre, .ref code { white-space: pre-wrap; font-size: .85em; }
 .ref table { border-collapse: collapse; }
 .ref td, .ref th { border: 1px solid #999; padding: .2em .4em; }
+blockquote { margin: 1.2em 1em; }
+blockquote p { text-indent: 0; font-style: italic; }
+blockquote p.attr { font-style: normal; text-align: right; font-size: .9em; }
