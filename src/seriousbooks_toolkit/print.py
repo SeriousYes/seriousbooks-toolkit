@@ -15,8 +15,8 @@ from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
-from reportlab.platypus import (BaseDocTemplate, Flowable, Frame, Image, PageBreak, PageTemplate, Paragraph,
-                                Spacer)
+from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Flowable, Frame, Image, PageBreak, PageTemplate,
+                                Paragraph, Spacer)
 from reportlab.platypus.tableofcontents import TableOfContents
 
 from .build import Builder
@@ -30,6 +30,22 @@ FONT_SETS = [  # regular, bold, italic, bold-italic
     [f"/usr/share/fonts/truetype/liberation/LiberationSerif-{s}.ttf" for s in ("Regular", "Bold", "Italic", "BoldItalic")],
     [f"/usr/share/fonts/truetype/sand-box/google/Crimson Text/CrimsonText-{s}.ttf" for s in ("Regular", "Bold", "Italic", "BoldItalic")],
 ]
+
+
+def _flow_height(items: list, width: float) -> float:
+    """Total height of flowables at `width` (for CondPageBreak).
+
+    Includes spaceBefore/spaceAfter, which ReportLab applies around each flowable and which
+    wrap() alone does not. A small slack covers rounding so a block is not left one line short.
+    """
+    total, prev_after = 0.0, 0.0
+    for i, f in enumerate(items):
+        before = f.getSpaceBefore() if hasattr(f, "getSpaceBefore") else 0
+        after = f.getSpaceAfter() if hasattr(f, "getSpaceAfter") else 0
+        _aw, ah = f.wrap(width, 1e8)
+        total += (before if i == 0 else max(prev_after, before)) + ah
+        prev_after = after
+    return total + prev_after + 2  # 2 pt slack so a tight fit does not overflow by one line
 
 
 def gutter_for(pages: int) -> float:
@@ -422,10 +438,10 @@ def build_print_pdf(book: Book, out: Path | None = None, edition: str = "reader"
                  "contents", "foreword", "preface", "maps"}
         prev_id = None
         for p in P:
-            if p.id == "ai_disclosure" and prev_id == "copyright":
-                story.append(Spacer(1, lead * 1.5))  # same page as copyright when they fit
-            elif p.id == "copyright":
+            if p.id == "copyright":
                 story += [PageBreak(), Spacer(1, h * 0.12)]  # modest inset; the old 55% pushed text onto a new page
+            elif p.id == "ai_disclosure" and prev_id == "copyright":
+                pass  # no break; KeepTogether below keeps the block on this page or moves it whole
             elif story:
                 if p.id in FRONT:
                     story.append(PageBreak())
@@ -459,7 +475,13 @@ def build_print_pdf(book: Book, out: Path | None = None, edition: str = "reader"
                 hd = Heading(label, st["h1"])
                 hd.toc = (p.title, p.id.startswith("ch")) if p.in_toc else None
                 story.append(hd)
-            story += conv.convert(p.body, skip_h1=chapterish or (p.in_toc and p.id not in FRONT))
+            converted = conv.convert(p.body, skip_h1=chapterish or (p.in_toc and p.id not in FRONT))
+            if p.id == "ai_disclosure" and prev_id == "copyright":
+                block = [Spacer(1, lead * 1.5), *converted]
+                story.append(CondPageBreak(_flow_height(block, w)))
+                story += block
+            else:
+                story += converted
             prev_id = p.id
         story += [Spacer(1, 1)] + [x for _ in range(pad) for x in (PageBreak(), Spacer(1, 1))]
         doc.multiBuild(story)

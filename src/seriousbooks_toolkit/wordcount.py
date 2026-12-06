@@ -5,7 +5,7 @@ What it counts
 * Body text of the chapter files in ``chapters_dir`` only: front matter, back matter and reference/
   sections are never counted, and neither are chapter titles (the first ``# Heading`` of a file).
 * Markup is stripped first (Markdown, HTML tags, .docx formatting), then entities are decoded.
-* Scene-break markers (``* * *``, ``***``, a custom ``scene_break`` text) are not words.
+* Scene-break markers (``* * *``, ``***``, ``---``, a custom ``scene_break`` text) are not words, and neither is the ``#`` on a heading line.
 * A word is a run of letters or digits, optionally joined by apostrophes or hyphens inside the
   run, the same way Microsoft Word counts: ``don't``, ``well-known`` and ``state-of-the-art`` are
   one word each (ASCII hyphen, Unicode hyphen U+2010, or non-breaking hyphen U+2011). Soft hyphens

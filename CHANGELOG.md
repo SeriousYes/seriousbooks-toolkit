@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.2.1
+## 0.2.2
 
+- Print PDF: if the AI Usage page does not fit in the space left on the copyright page, the whole block moves to the next page instead of leaving a leftover sentence behind.
+- Word count: documented that chapter titles and scene-break markers are not counted (the 0.2.1 hyphen rule is unchanged; ASCII hyphenated words were already one word).
+
+## 0.2.1
 - Print PDF: the book title is back on page 1. Front-matter h1s (title, copyright, AI usage, dedication) no longer trigger chapter page breaks or forced right-hand blanks, so the copyright heading and the AI usage page stay together when they fit. Chapter starts still open on a recto page. EPUB CSS scopes `page-break-before` to chapter headings the same way.
 - Word counts treat hyphenated compounds as one word, matching Microsoft Word (`well-known`, `state-of-the-art`, Unicode and non-breaking hyphens; soft hyphens are ignored). Documented in the README.
 

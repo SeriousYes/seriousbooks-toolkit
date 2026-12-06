@@ -11,7 +11,7 @@ Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yam
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
 
-v0.2.1. Install as `seriousbooks-toolkit` (`python -m seriousbooks_toolkit`, or the `seriousbooks` command; `seriousbooks-toolkit` is an alias).
+v0.2.2. Install as `seriousbooks-toolkit` (`python -m seriousbooks_toolkit`, or the `seriousbooks` command; `seriousbooks-toolkit` is an alias).
 
 ## Install
 
@@ -239,7 +239,7 @@ Without any `series` it is the plain flat list. The current book leaves itself o
 
 ## How words are counted
 
-One function counts words for `status`, `review`, the build changelog, `history`/snapshots and `library`, so the numbers always agree. It counts **chapter body text only**: markup is stripped (Markdown, HTML, `.docx` formatting), chapter titles, front and back matter and `reference/` sections are not counted, scene-break marks (`* * *`) are not words, interlude files are skipped when `sections.interludes: false`, and the `init` placeholder chapter is skipped. A word is a run of letters or digits, with apostrophes and hyphens kept inside it, the same way Microsoft Word counts: `don't`, `well-known` and `state-of-the-art` are one word each (ASCII hyphen, Unicode hyphen, or non-breaking hyphen; soft hyphens are ignored). An em dash, en dash or a double hyphen (`yes--no`) still splits into two. Your word processor may still differ a little: it often counts titles, which this counter does not.
+One function counts words for `status`, `review`, the build changelog, `history`/snapshots and `library`, so the numbers always agree. It counts **chapter body text only**: markup is stripped (Markdown, HTML, `.docx` formatting), chapter titles, front and back matter and `reference/` sections are not counted, scene-break marks (`* * *`) are not words, interlude files are skipped when `sections.interludes: false`, and the `init` placeholder chapter is skipped. A word is a run of letters or digits, with apostrophes and hyphens kept inside it, the same way Microsoft Word counts: `don't`, `well-known` and `state-of-the-art` are one word each (ASCII hyphen, Unicode hyphen, or non-breaking hyphen; soft hyphens are ignored). An em dash, en dash or a double hyphen (`yes--no`) still splits into two. Chapter titles (the first `# Heading` of a file) and scene-break markers (`* * *`, `---`) are not words, so the total is lower than `wc -w` on the markdown files, which counts those markers and the `#` heading sigil too. Your word processor may also count titles.
 
 ## Library: many books
 

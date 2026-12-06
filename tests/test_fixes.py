@@ -549,16 +549,55 @@ def test_print_front_matter_title_and_page_count(tmp_path):
               print={"trim": "6x9", "paper": "white", "chapters_start_recto": True, "fonts": fonts})
     book = load_config(root / "book.yaml", use_profile=False)
     r = build_print_pdf(book, tmp_path / "harbour.pdf")
-    assert r["pages"] == 38
+    assert r["pages"] in (38, 39)  # 39 if AI Usage needs its own page after a tight copyright
     text = subprocess.check_output(["pdftotext", "-layout", str(tmp_path / "harbour.pdf"), "-"], text=True)
-    pages = text.split("\f")
-    page1 = " ".join(pages[0].split())
+    pages = [" ".join(p.split()) for p in text.split("\f")]
+    page1 = pages[0]
     assert "The Harbour Bell" in page1 and "An Invented Tale" in page1 and "Ann Invented" in page1
     # Title must not be missing (the v0.2.0 bug left only the subtitle and author on page 1)
     assert not page1.startswith("An Invented Tale")
-    same = next(p for p in pages if "COPYRIGHT" in p or "Copyright" in " ".join(p.split())[:20])
-    body = " ".join(same.split())
-    assert "COPYRIGHT" in body and "AI Usage" in body and "Copyright © 2026 Ann Invented" in body
-    # No blank page between copyright and the AI usage page
-    idx = next(i for i, p in enumerate(pages) if "COPYRIGHT" in " ".join(p.split()))
-    assert "AI Usage" in " ".join(pages[idx].split())
+    cr = next(i for i, p in enumerate(pages) if "COPYRIGHT" in p)
+    ai = next(i for i, p in enumerate(pages) if "AI Usage" in p)
+    assert "Copyright © 2026 Ann Invented" in pages[cr]
+    assert ai in (cr, cr + 1)
+    if ai == cr + 1:
+        assert "AI Usage" not in pages[cr] and len(pages[ai].split()) > 20
+
+
+def test_print_ai_usage_moves_whole_if_it_does_not_fit(tmp_path):
+    """If copyright + AI Usage do not fit on one page, the whole AI Usage block starts on the next page."""
+    import subprocess
+    import reportlab
+    from seriousbooks_toolkit.print import build_print_pdf
+
+    vera = Path(reportlab.__file__).parent / "fonts"
+    fonts = {k: str(vera / n) for k, n in (
+        ("regular", "Vera.ttf"), ("bold", "VeraBd.ttf"),
+        ("italic", "VeraIt.ttf"), ("bolditalic", "VeraBI.ttf"))}
+    # Enough copyright lines that a multi-paragraph AI Usage page cannot share the verso.
+    lines = [f"Invented publisher notice line {i} about rights, territory, and editions." for i in range(1, 8)]
+    note = " ".join(f"Invented disclosure sentence {i} describing how the author directed the work." for i in range(1, 16))
+    root = mk(tmp_path / "overflow", "The Overflow Example", chapters=("# One\n\n" + ("Invented body text. " * 80) + "\n",),
+              subtitle="A Long Front Matter",
+              copyright={"year": 2026, "holder": "Ann Invented", "lines": lines},
+              dedication="For the invented reader.",
+              sections={"ai_disclosure": True},
+              ai_disclosure={"level": "cowritten",
+                             "uses": ["brainstorming", "line_editing", "continuity", "formatting", "spellcheck"],
+                             "contributions": ["concept", "plot", "characters", "drafting", "revision", "approval"],
+                             "tools": ["An invented assistant"],
+                             "note": note},
+              print={"trim": "6x9", "paper": "white", "chapters_start_recto": True, "fonts": fonts})
+    r = build_print_pdf(load_config(root / "book.yaml", use_profile=False), tmp_path / "overflow.pdf")
+    assert r["pages"] >= 24
+    text = subprocess.check_output(["pdftotext", "-layout", str(tmp_path / "overflow.pdf"), "-"], text=True)
+    pages = [" ".join(p.split()) for p in text.split("\f")]
+    assert "The Overflow Example" in pages[0]
+    cr = next(i for i, p in enumerate(pages) if "COPYRIGHT" in p)
+    ai = next(i for i, p in enumerate(pages) if "AI Usage" in p)
+    # Copyright itself still fits on one page; AI Usage does not fit in the leftover space
+    assert "Invented publisher notice line 7" in pages[cr]
+    assert ai == cr + 1 and "AI Usage" not in pages[cr]
+    assert pages[ai].startswith("AI Usage") or "AI Usage" in pages[ai][:40]
+    assert "Invented disclosure sentence 1" in pages[ai] and "Invented disclosure sentence 15" in pages[ai]
+    assert len(pages[ai].split()) > 40  # the whole block, not one leftover sentence
