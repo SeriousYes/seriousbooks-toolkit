@@ -390,7 +390,9 @@ def new_handler(token: str, port_getter):
                 book = load_config(project_dir(q.get("path") or body.get("path") or ""))
                 return S(200, section_presence(book))
             if path == "/api/browse" and method == "POST":
-                kind = "file" if body.get("kind") == "file" else "directory"
+                kind = str(body.get("kind") or "directory")
+                if kind not in ("file", "files", "image", "directory"):
+                    kind = "directory"
                 start = str(body.get("start") or "")
                 if not native_picker_available():
                     return S(200, {"fallback": True, "listing": list_browse(start, kind)})
@@ -398,13 +400,41 @@ def new_handler(token: str, port_getter):
                     selected = native_pick(kind, start, str(body.get("title") or ""))
                 except ConfigError:
                     return S(200, {"fallback": True, "listing": list_browse(start, kind)})
+                if isinstance(selected, list) and selected:
+                    return S(200, {"path": selected[0], "paths": selected, "fallback": False})
                 if selected:
                     return S(200, {"path": selected, "fallback": False})
                 return S(200, {"path": "", "cancelled": True, "fallback": False})
             if path == "/api/browse/list":
-                kind = "file" if (q.get("kind") or (body or {}).get("kind")) == "file" else "directory"
+                kind = str(q.get("kind") or (body or {}).get("kind") or "directory")
+                if kind not in ("file", "files", "image", "directory"):
+                    kind = "directory"
                 start = q.get("path") or (body or {}).get("path") or ""
                 return S(200, list_browse(str(start), kind))
+            if path == "/api/wizard/defaults":
+                from . import wizard as wiz
+                return S(200, wiz.defaults())
+            if path == "/api/wizard/chapters" and method == "POST":
+                from . import wizard as wiz
+                rows = wiz.scan_chapters(str(body.get("folder") or ""), body.get("files") or [])
+                return S(200, {"chapters": rows})
+            if path == "/api/wizard/create" and method == "POST":
+                from . import wizard as wiz
+                r = wiz.create_book(
+                    title=str(body.get("title") or ""),
+                    author=str(body.get("author") or ""),
+                    subtitle=str(body.get("subtitle") or ""),
+                    series=str(body.get("series") or ""),
+                    number=body.get("number"),
+                    chapters=body.get("chapters") or [],
+                    sections=body.get("sections") or {},
+                    dedication=str(body.get("dedication") or ""),
+                    cover=body.get("cover") or None,
+                    dest=body.get("dest") or body.get("path") or None,
+                    build=body.get("build", True),
+                )
+                remember(r["path"])
+                return S(200, r)
             if path == "/api/cover":
                 from . import cover as cv
                 from PIL import Image

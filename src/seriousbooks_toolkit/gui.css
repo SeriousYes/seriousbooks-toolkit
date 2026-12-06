@@ -504,3 +504,86 @@ p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
   .device-frame.paperwhite, .device-frame.tablet { width: 100%; }
   .reader-toolbar label { font-weight: 500; }
 }
+
+/* Page headings with a primary action */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; margin: 0 0 0.8rem; }
+.page-head h2 { margin: 0; }
+
+/* Field help (?) — visible on hover or focus, not hover-only */
+.field > label { position: relative; }
+.help {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.15rem; height: 1.15rem; margin-left: 0.15rem; padding: 0;
+  border-radius: 50%; border: 1px solid var(--border-strong);
+  background: var(--surface-2); color: var(--muted);
+  font-size: 0.7rem; font-weight: 700; line-height: 1;
+  cursor: help; vertical-align: middle;
+}
+.help:hover, .help:focus { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.help-tip {
+  position: absolute; left: 100%; top: -0.15rem; margin-left: 0.4rem;
+  display: none; width: max-content; max-width: 18rem;
+  z-index: 20;
+  background: var(--surface); color: var(--text);
+  border: 1px solid var(--border-strong); border-radius: 6px;
+  box-shadow: var(--shadow); padding: 0.4rem 0.55rem;
+  font-weight: 400; font-size: 0.8rem; line-height: 1.35;
+  text-align: left; letter-spacing: 0; text-transform: none; white-space: normal;
+}
+.field > label:hover .help-tip,
+.field > label:focus-within .help-tip,
+.help:hover + .help-tip,
+.help:focus + .help-tip { display: block; }
+@media (max-width: 700px) {
+  .help-tip { left: 0; top: calc(100% + 4px); margin-left: 0; }
+}
+
+/* New book wizard */
+.wizard { max-width: 46rem; }
+.wiz-progress {
+  list-style: none; margin: 0 0 1rem; padding: 0;
+  display: flex; flex-wrap: wrap; gap: 0.35rem 0.15rem;
+}
+.wiz-progress li {
+  display: flex; align-items: center; gap: 0.4rem;
+  flex: 1 1 6.5rem;
+  font-size: 0.8rem; font-weight: 600; color: var(--muted);
+  padding: 0.2rem 0.2rem 0.45rem;
+  border-bottom: 3px solid var(--border);
+}
+.wiz-progress li.done { color: var(--text); border-bottom-color: color-mix(in srgb, var(--accent) 55%, var(--border)); }
+.wiz-progress li.current { color: var(--accent); border-bottom-color: var(--accent); }
+.wiz-progress .num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 1.25rem; height: 1.25rem; border-radius: 50%;
+  background: var(--surface-2); font-size: 0.72rem; font-weight: 700;
+}
+.wiz-progress li.current .num { background: var(--accent); color: var(--accent-text); }
+.wiz-progress li.done .num { background: var(--accent-soft); color: var(--accent); }
+.wiz-body { padding: 1rem 1.1rem 1.15rem; }
+.wiz-nav { display: flex; justify-content: space-between; gap: 0.75rem; margin: 0.9rem 0 0.3rem; }
+.wiz-matter tbody th { white-space: normal; font-weight: 600; width: auto; }
+.wiz-matter .blurb { font-weight: 400; font-size: 0.82rem; color: var(--muted); margin-top: 0.15rem; }
+.inline-check { display: flex; align-items: center; gap: 0.45rem; margin: 0.6rem 0; font-weight: 600; }
+.chap-list { list-style: none; margin: 0.6rem 0 0; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); overflow: hidden; }
+.chap-list li {
+  display: grid; grid-template-columns: 1.4rem 1fr auto auto; gap: 0.5rem; align-items: center;
+  padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border); background: var(--surface);
+  cursor: grab;
+}
+.chap-list li:last-child { border-bottom: 0; }
+.chap-list li.dragging { opacity: 0.55; }
+.chap-list li.drop-target { background: var(--accent-soft); }
+.chap-h { color: var(--muted); letter-spacing: -0.08em; }
+.chap-title { font-weight: 650; }
+.chap-meta { color: var(--muted); font-size: 0.8rem; }
+.chap-move { display: flex; gap: 0.2rem; }
+.review-card h3 { margin: 0 0 0.3rem; }
+.success-card { border-color: var(--ok); background: var(--ok-soft); margin: 0.6rem 0 1rem; }
+.success-card h3 { margin: 0 0 0.35rem; }
+.browse-file { display: flex; gap: 0.4rem; align-items: center; padding: 0.25rem 0.2rem; cursor: pointer; font-weight: 500; }
+@media (max-width: 700px) {
+  .wiz-progress li { flex: 1 1 100%; }
+  .chap-list li { grid-template-columns: 1.2rem 1fr auto; }
+  .chap-meta { grid-column: 2; }
+}

@@ -13,7 +13,7 @@ const NAV = [
   { label: "Account", items: [["master", "Master settings"], ["about", "About"]] },
 ];
 const TABS = NAV.flatMap(g => g.items);
-const FREE = new Set(["library", "projects", "master", "about"]);
+const FREE = new Set(["library", "projects", "master", "about", "wizard"]);
 
 const SECTION_LABELS = {
   praise: "Praise", title_page: "Title page", copyright: "Copyright", ai_disclosure: "AI usage",
@@ -183,14 +183,50 @@ async function show(id, focus) {
   await refreshBookLabel();
   const m = $("#main");
   if (!FREE.has(id) && !proj) { emptyState(m); return; }
-  try { await VIEWS[id](m); }
+  try { await VIEWS[id](m); bindHelp(m); }
   catch (e) { m.innerHTML = `<p class="status fail">Error: ${esc(e.message)}</p>`; }
+}
+
+/* Plain one-liners next to Book settings fields (shown on hover or focus, not hover-only). */
+const FIELD_HELP = {
+  title: "The name on the cover and title page.",
+  subtitle: "An optional line under the title.",
+  author: "The name printed as the author, usually your pen name.",
+  language: "A language code such as en or es.",
+  version: "Your edition number, for example 1.0.0.",
+  description: "The blurb for stores and, if you like, the back of the cover.",
+  holder: "The name that appears as the copyright holder, often your legal name.",
+  license: "How others may use the book. All rights reserved is the usual choice.",
+  license_text: "Your own license wording, used only if you chose Custom text.",
+  dedication: "A short dedication. Leave blank if you do not want this page.",
+  about_author: "A few sentences about you. The master folder can supply this instead.",
+  order: "A custom front-to-back order of section ids. Leave blank to use the usual order.",
+  ai_level: "Who wrote the words of the book, in a way readers can understand.",
+  ai_tools: "The names of any AI tools you used, separated by commas.",
+  ai_note: "An optional extra sentence for the AI usage page.",
+  "w-title": "The name on the cover and title page.",
+  "w-subtitle": "An optional line under the title.",
+  "w-series": "The name of the series this book belongs to, if any.",
+  "w-number": "This book's number in the series, such as 1 or 2.",
+  "w-author": "The name printed as the author, usually your pen name.",
+  "w-ded": "A short dedication. Leave blank if you do not want this page.",
+  "w-cover": "A cover image to copy into the book folder. You can make one later instead.",
+};
+
+function helpMarkup(id, text) {
+  if (!text) return "";
+  const hid = "help-" + id;
+  return ` <button type="button" class="help" aria-label="About this field" aria-describedby="${hid}">?</button><span id="${hid}" class="help-tip" role="tooltip">${esc(text)}</span>`;
+}
+function bindHelp(root = document) {
+  $$(".help", root).forEach(b => b.addEventListener("click", e => e.preventDefault()));
 }
 
 /* Form helpers */
 function field(id, label, value, opts = {}) {
   const cls = "field" + (opts.area ? " area" : "") + (opts.short ? " short" : "") + (opts.path ? " path" : "") + (opts.check ? " check" : "");
-  const lab = `<label for="${id}">${label}</label>`;
+  const tip = opts.help !== undefined ? opts.help : FIELD_HELP[id];
+  const lab = `<label for="${id}">${label}${helpMarkup(id, tip)}</label>`;
   if (opts.area) {
     return `<div class="${cls}">${lab}<textarea id="${id}" rows="${opts.rows || 4}"${opts.mono ? ' class="mono"' : ""}>${esc(value || "")}</textarea></div>`;
   }
@@ -204,8 +240,9 @@ function field(id, label, value, opts = {}) {
   }
   return `<div class="${cls}">${lab}${inner}</div>`;
 }
-function fieldSelect(id, label, html) {
-  return `<div class="field"><label for="${id}">${label}</label>${html}</div>`;
+function fieldSelect(id, label, html, opts = {}) {
+  const tip = opts.help !== undefined ? opts.help : FIELD_HELP[id];
+  return `<div class="field"><label for="${id}">${label}${helpMarkup(id, tip)}</label>${html}</div>`;
 }
 function sel(id, opts, v) {
   return `<select id="${id}">` + Object.entries(opts).map(([k, l]) => `<option value="${esc(k)}"${k == v ? " selected" : ""}>${esc(l)}</option>`).join("") + "</select>";
@@ -224,19 +261,26 @@ function bindBrowse(root = document) {
 }
 
 /* Folder browser */
-let browseState = { input: null, kind: "directory", listing: null };
+let browseState = { input: null, kind: "directory", listing: null, onPicked: null, picked: [] };
+const BROWSE_TITLES = { file: "Choose a file", files: "Choose chapter files", image: "Choose an image", directory: "Choose a folder" };
 
-async function browseInto(input, kind = "directory") {
+function applyPicked(input, path, paths, onPicked) {
+  if (input && path != null) {
+    input.value = path;
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+  if (onPicked) onPicked(paths && paths.length ? paths : (path ? [path] : []));
+}
+
+async function browseInto(input, kind = "directory", onPicked) {
   try {
-    const r = await api("/api/browse", { kind, start: input.value, title: kind === "file" ? "Choose a file" : "Choose a folder" });
-    if (r.path) {
-      input.value = r.path;
-      input.dispatchEvent(new Event("input", { bubbles: true }));
-      input.dispatchEvent(new Event("change", { bubbles: true }));
-      return;
-    }
+    const start = input && input.value ? input.value : "";
+    const r = await api("/api/browse", { kind, start, title: BROWSE_TITLES[kind] || "Choose a folder" });
+    if (r.paths && r.paths.length) { applyPicked(input, r.path || r.paths[0], r.paths, onPicked); return r.paths; }
+    if (r.path) { applyPicked(input, r.path, [r.path], onPicked); return [r.path]; }
     if (r.cancelled) return;
-    if (r.fallback) openBrowseModal(input, kind, r.listing);
+    if (r.fallback) openBrowseModal(input, kind, r.listing, onPicked);
   } catch (e) { say("Error: " + e.message, "error"); }
 }
 
@@ -246,11 +290,11 @@ async function loadListing(path) {
   renderBrowse();
 }
 
-function openBrowseModal(input, kind, listing) {
-  browseState = { input, kind, listing: listing || { path: input.value || "", entries: [], home: "", drives: [] } };
+function openBrowseModal(input, kind, listing, onPicked) {
+  browseState = { input, kind, listing: listing || { path: (input && input.value) || "", entries: [], home: "", drives: [] }, onPicked, picked: [] };
   const dlg = $("#browse-modal");
-  $("#browse-title").textContent = kind === "file" ? "Choose a file" : "Choose a folder";
-  $("#browse-select").hidden = kind === "file";
+  $("#browse-title").textContent = BROWSE_TITLES[kind] || "Choose a folder";
+  $("#browse-select").hidden = kind === "file" || kind === "image";
   renderBrowse();
   if (dlg.showModal) dlg.showModal(); else { dlg.setAttribute("open", ""); dlg.style.display = "block"; }
 }
@@ -275,22 +319,31 @@ function renderBrowse() {
   const ul = $("#browse-list");
   const entries = L.entries || [];
   if (!entries.length) { ul.innerHTML = `<li><button type="button" disabled>Nothing here</button></li>`; return; }
-  ul.innerHTML = entries.map(e => `<li><button type="button" data-path="${esc(e.path)}" data-type="${e.type}">${esc(e.name)}${e.type === "dir" ? "/" : ""}</button></li>`).join("");
+  const multi = browseState.kind === "files";
+  ul.innerHTML = entries.map(e => {
+    if (multi && e.type === "file") {
+      const on = browseState.picked.includes(e.path) ? " checked" : "";
+      return `<li><label class="browse-file"><input type="checkbox" data-path="${esc(e.path)}"${on}> ${esc(e.name)}</label></li>`;
+    }
+    return `<li><button type="button" data-path="${esc(e.path)}" data-type="${e.type}">${esc(e.name)}${e.type === "dir" ? "/" : ""}</button></li>`;
+  }).join("");
   $$("button", ul).forEach(b => {
     b.onclick = () => {
       if (b.dataset.type === "dir") loadListing(b.dataset.path);
-      else if (browseState.kind === "file") chooseBrowse(b.dataset.path);
+      else if (browseState.kind === "file" || browseState.kind === "image") chooseBrowse(b.dataset.path);
+    };
+  });
+  $$("input[type=checkbox]", ul).forEach(c => {
+    c.onchange = () => {
+      if (c.checked) { if (!browseState.picked.includes(c.dataset.path)) browseState.picked.push(c.dataset.path); }
+      else browseState.picked = browseState.picked.filter(p => p !== c.dataset.path);
     };
   });
 }
 
-function chooseBrowse(path) {
-  const input = browseState.input;
-  if (input) {
-    input.value = path;
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    input.dispatchEvent(new Event("change", { bubbles: true }));
-  }
+function chooseBrowse(pathOrPaths) {
+  const paths = Array.isArray(pathOrPaths) ? pathOrPaths : (pathOrPaths ? [pathOrPaths] : []);
+  applyPicked(browseState.input, paths[0] || "", paths, browseState.onPicked);
   closeBrowseModal();
 }
 
@@ -302,7 +355,14 @@ function setupBrowseModal() {
     else if (L.drives && L.drives.length) loadListing("");
   };
   $("#browse-cancel").onclick = closeBrowseModal;
-  $("#browse-select").onclick = () => chooseBrowse((browseState.listing && browseState.listing.path) || "");
+  $("#browse-select").onclick = () => {
+    if (browseState.kind === "files") {
+      if (!browseState.picked.length) { say("Tick one or more chapter files, then Select.", "error"); return; }
+      chooseBrowse(browseState.picked.slice());
+      return;
+    }
+    chooseBrowse((browseState.listing && browseState.listing.path) || "");
+  };
 }
 
 /* Section On / Off table.
@@ -365,7 +425,265 @@ function applySections(o) {
   });
 }
 
+/* New book wizard */
+const WIZARD_STEPS = [
+  { id: "basics", label: "Book basics" },
+  { id: "chapters", label: "Chapters" },
+  { id: "matter", label: "Front and back" },
+  { id: "cover", label: "Cover" },
+  { id: "review", label: "Review and build" },
+];
+let wizard = freshWizard();
+let justCreated = null;
+
+function freshWizard() {
+  return { step: 0, title: "", subtitle: "", series: "", number: "", author: "",
+    chapters: [], empty: false, sections: {}, dedication: "", cover: "", laterCover: true,
+    dest: "", defaults: null, creating: false };
+}
+function startWizard() {
+  const keepAuthor = wizard.defaults && wizard.defaults.author;
+  const defs = wizard.defaults;
+  wizard = freshWizard();
+  wizard.defaults = defs;
+  if (keepAuthor) wizard.author = keepAuthor;
+  show("wizard");
+}
+function readWizardFields() {
+  const v = id => { const el = $("#" + id); return el ? el.value : null; };
+  if ($("#w-title")) {
+    wizard.title = v("w-title") || "";
+    wizard.subtitle = v("w-subtitle") || "";
+    wizard.series = v("w-series") || "";
+    wizard.number = v("w-number") || "";
+    wizard.author = v("w-author") || "";
+  }
+  if ($("#w-ded")) wizard.dedication = v("w-ded") || "";
+  if ($("#w-cover")) wizard.cover = v("w-cover") || "";
+  if ($("#w-later")) wizard.laterCover = $("#w-later").checked;
+  $$("input[name^='wsec_']:checked").forEach(r => {
+    wizard.sections[r.name.slice(5)] = r.value === "on";
+  });
+  if ((wizard.dedication || "").trim() && wizard.sections.dedication === undefined) wizard.sections.dedication = true;
+}
+function wizardDest() {
+  const home = (wizard.defaults && wizard.defaults.home) || SCH.home || "";
+  return joinPath(home, slugify(wizard.title || "new-book"));
+}
+function wizardProgress() {
+  return `<ol class="wiz-progress" aria-label="Wizard steps">` +
+    WIZARD_STEPS.map((s, i) => {
+      const st = i === wizard.step ? "current" : (i < wizard.step ? "done" : "");
+      return `<li class="${st}"${i === wizard.step ? ' aria-current="step"' : ""}><span class="num">${i + 1}</span> ${esc(s.label)}</li>`;
+    }).join("") + `</ol>`;
+}
+function wizardChapterList() {
+  if (wizard.empty) return `<p class="hint" style="margin-left:0">You'll start with a blank first chapter, which you can replace later.</p>`;
+  if (!wizard.chapters.length) return `<p class="hint" style="margin-left:0">No chapters chosen yet. Pick a folder or some files, or start empty.</p>`;
+  const total = wizard.chapters.reduce((n, c) => n + (c.words || 0), 0);
+  return `<p class="lede">${wizard.chapters.length} chapter${wizard.chapters.length === 1 ? "" : "s"}, ${total.toLocaleString()} words. Drag a row or use Up and Down to change the order.</p>
+    <ol class="chap-list" id="wiz-chaps">` + wizard.chapters.map((c, i) => `<li draggable="true" data-i="${i}">
+      <span class="chap-h" aria-hidden="true">&#x2630;</span>
+      <span class="chap-title">${esc(c.title || c.name)}</span>
+      <span class="chap-meta">${esc(c.name)} · ${(c.words || 0).toLocaleString()} words${c.error ? " · " + esc(c.error) : ""}</span>
+      <span class="chap-move">
+        <button type="button" class="btn ghost" data-up="${i}"${i === 0 ? " disabled" : ""} aria-label="Move up">Up</button>
+        <button type="button" class="btn ghost" data-down="${i}"${i === wizard.chapters.length - 1 ? " disabled" : ""} aria-label="Move down">Down</button>
+      </span>
+    </li>`).join("") + `</ol>`;
+}
+function bindChapterOrder(m) {
+  const list = $("#wiz-chaps", m);
+  if (!list) return;
+  let dragI = null;
+  $$(":scope > li", list).forEach(li => {
+    li.addEventListener("dragstart", e => { dragI = +li.dataset.i; li.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+    li.addEventListener("dragend", () => li.classList.remove("dragging"));
+    li.addEventListener("dragover", e => { e.preventDefault(); const to = +li.dataset.i; if (dragI !== to) li.classList.add("drop-target"); });
+    li.addEventListener("dragleave", () => li.classList.remove("drop-target"));
+    li.addEventListener("drop", e => {
+      e.preventDefault();
+      const to = +li.dataset.i;
+      if (dragI == null || dragI === to) return;
+      const [item] = wizard.chapters.splice(dragI, 1);
+      wizard.chapters.splice(to, 0, item);
+      renderWizard(m);
+    });
+  });
+  list.querySelectorAll("[data-up]").forEach(b => b.onclick = () => { const i = +b.dataset.up; if (i <= 0) return; const [item] = wizard.chapters.splice(i, 1); wizard.chapters.splice(i - 1, 0, item); renderWizard(m); });
+  list.querySelectorAll("[data-down]").forEach(b => b.onclick = () => { const i = +b.dataset.down; if (i >= wizard.chapters.length - 1) return; const [item] = wizard.chapters.splice(i, 1); wizard.chapters.splice(i + 1, 0, item); renderWizard(m); });
+}
+async function addWizardChapters(folder, files) {
+  try {
+    const r = await api("/api/wizard/chapters", { folder: folder || "", files: files || [] });
+    const incoming = r.chapters || [];
+    const seen = new Set(wizard.chapters.map(c => c.path));
+    incoming.forEach(c => { if (!seen.has(c.path)) { wizard.chapters.push(c); seen.add(c.path); } });
+    wizard.empty = false;
+    say("Found " + incoming.length + " chapter file" + (incoming.length === 1 ? "" : "s") + ".");
+  } catch (e) { say("Error: " + e.message, "error"); }
+}
+function wizardMatterTable() {
+  const defs = wizard.defaults || {};
+  const blurbs = defs.blurbs || {};
+  const ids = defs.sections || Object.keys(blurbs);
+  const fromMaster = { copyright: defs.has_copyright, about_author: defs.has_about, also_by: defs.has_also_by, author_links: defs.has_links };
+  return `<table class="section-table wiz-matter"><thead><tr><th scope="col">Section</th><th scope="col">Include</th></tr></thead><tbody>` +
+    ids.map(sid => {
+      const on = wizard.sections[sid] !== false;
+      const label = SECTION_LABELS[sid] || sid.replace(/_/g, " ");
+      const blurb = blurbs[sid] || "";
+      const master = fromMaster[sid] ? ` <span class="hint">(from your master folder)</span>` : "";
+      const opt = (val, text) => `<label class="seg-opt"><input type="radio" name="wsec_${sid}" value="${val}"${(on ? "on" : "off") === val ? " checked" : ""}> <span>${text}</span></label>`;
+      return `<tr>
+        <th scope="row">${esc(label)}<div class="blurb">${esc(blurb)}${master}</div></th>
+        <td><div class="seg-wrap"><div class="seg" role="radiogroup" aria-label="${esc(label)}">${opt("on", "On")}${opt("off", "Off")}</div></div></td>
+      </tr>`;
+    }).join("") + `</tbody></table>`;
+}
+function wizardStepBody() {
+  const s = wizard.step;
+  if (s === 0) {
+    return `<h2>Book basics</h2>
+      <p class="lede">A title is enough to get started. The author name is filled in from your master folder when one is set.</p>
+      ${field("w-title", "Title", wizard.title)}
+      ${field("w-subtitle", "Subtitle", wizard.subtitle)}
+      ${field("w-series", "Series", wizard.series)}
+      ${field("w-number", "Number in series", wizard.number, { short: true, number: true })}
+      ${field("w-author", "Author", wizard.author)}`;
+  }
+  if (s === 1) {
+    return `<h2>Chapters</h2>
+      <p class="lede">Choose a folder or individual .docx, .md or .txt files. The originals stay where they are — a copy is made in the book folder. Or start with an empty chapter.</p>
+      <div class="btn-row">
+        <button type="button" class="btn secondary" id="w-folder">Choose a folder</button>
+        <button type="button" class="btn secondary" id="w-files">Choose files</button>
+        <button type="button" class="btn ghost" id="w-empty">Start empty</button>
+      </div>
+      ${wizardChapterList()}`;
+  }
+  if (s === 2) {
+    return `<h2>Front and back matter</h2>
+      <p class="lede">On includes a section when it has content. Copyright, About, Also By and Follow come from your master folder.</p>
+      ${wizardMatterTable()}
+      ${field("w-ded", "Dedication", wizard.dedication, { area: true, rows: 3 })}`;
+  }
+  if (s === 3) {
+    return `<h2>Cover</h2>
+      <p class="lede">If you already have a cover image, choose it here. Otherwise you can generate one on the Cover page after the book is created.</p>
+      ${field("w-cover", "Cover image", wizard.cover, { path: true, kind: "image" })}
+      <label class="inline-check"><input type="checkbox" id="w-later"${wizard.laterCover && !wizard.cover ? " checked" : ""}> I'll generate a cover later</label>
+      <p class="hint" style="margin-left:0">The Cover page can make a typographic cover, or use Grok if you have an API key.</p>`;
+  }
+  const ch = wizard.empty || !wizard.chapters.length
+    ? "Start with a blank first chapter"
+    : wizard.chapters.map((c, i) => `${i + 1}. ${c.title || c.name} (${(c.words || 0).toLocaleString()} words)`).join("<br>");
+  const onSecs = (wizard.defaults && wizard.defaults.sections || Object.keys(wizard.sections))
+    .filter(id => wizard.sections[id] !== false)
+    .map(id => SECTION_LABELS[id] || id);
+  const coverLine = (!wizard.laterCover && wizard.cover) ? esc(wizard.cover) : "Generate later on the Cover page";
+  return `<h2>Review and build</h2>
+    <p class="lede">Check this summary, then create the book. A copy of each chapter is written to a new folder; your original files are not moved or deleted.</p>
+    <div class="card review-card">
+      <h3>${esc(wizard.title || "(no title yet)")}</h3>
+      <p>${[wizard.subtitle, wizard.series && (wizard.series + (wizard.number ? " #" + wizard.number : "")), "by " + (wizard.author || "Author Name")].filter(Boolean).map(esc).join(" · ")}</p>
+      <p><strong>Folder:</strong> <code>${esc(wizardDest())}</code></p>
+      <p><strong>Chapters:</strong><br>${ch}</p>
+      <p><strong>Included sections:</strong> ${esc(onSecs.join(", ") || "none")}</p>
+      ${wizard.dedication ? `<p><strong>Dedication:</strong> ${esc(wizard.dedication)}</p>` : ""}
+      <p><strong>Cover:</strong> ${coverLine}</p>
+    </div>`;
+}
+function renderWizard(m) {
+  const s = wizard.step;
+  const last = s === WIZARD_STEPS.length - 1;
+  m.innerHTML = `<div class="wizard">
+      ${wizardProgress()}
+      <div class="card wiz-body">${wizardStepBody()}</div>
+      <div class="wiz-nav">
+        <button type="button" class="btn ghost" id="w-back"${s === 0 ? " disabled" : ""}>Back</button>
+        ${last
+          ? `<button type="button" class="btn primary" id="w-create"${wizard.creating ? " disabled" : ""}>Create book</button>`
+          : `<button type="button" class="btn primary" id="w-next">Next</button>`}
+      </div>
+      <p class="hint"><button type="button" class="btn ghost" id="w-skip">I already have a book folder</button></p>
+    </div>`;
+  bindBrowse(m);
+  bindHelp(m);
+  bindChapterOrder(m);
+  $("#w-skip").onclick = () => show("projects");
+  $("#w-back").onclick = () => { readWizardFields(); if (wizard.step > 0) { wizard.step -= 1; renderWizard(m); } };
+  const next = $("#w-next");
+  if (next) next.onclick = () => {
+    readWizardFields();
+    if (wizard.step === 0 && !wizard.title.trim()) { say("Add a title to continue.", "error"); $("#w-title").focus(); return; }
+    wizard.step += 1;
+    renderWizard(m);
+  };
+  const folder = $("#w-folder");
+  if (folder) folder.onclick = () => browseInto(null, "directory", paths => { if (paths && paths[0]) addWizardChapters(paths[0], []).then(() => renderWizard(m)); });
+  const files = $("#w-files");
+  if (files) files.onclick = () => browseInto(null, "files", paths => { if (paths && paths.length) addWizardChapters("", paths).then(() => renderWizard(m)); });
+  const empty = $("#w-empty");
+  if (empty) empty.onclick = () => { wizard.empty = true; wizard.chapters = []; renderWizard(m); };
+  const ded = $("#w-ded");
+  if (ded) ded.addEventListener("input", () => {
+    if (!ded.value.trim()) return;
+    const on = document.querySelector('input[name="wsec_dedication"][value="on"]');
+    if (on) on.checked = true;
+  });
+  const later = $("#w-later");
+  if (later) later.onchange = () => { wizard.laterCover = later.checked; if (later.checked) { const c = $("#w-cover"); if (c) c.value = ""; wizard.cover = ""; } };
+  const cover = $("#w-cover");
+  if (cover) cover.addEventListener("change", () => { if (cover.value) { wizard.laterCover = false; wizard.cover = cover.value; const l = $("#w-later"); if (l) l.checked = false; } });
+  const create = $("#w-create");
+  if (create) create.onclick = () => createWizardBook(m);
+}
+async function createWizardBook(m) {
+  readWizardFields();
+  if (!wizard.title.trim()) { say("Add a title to continue.", "error"); wizard.step = 0; renderWizard(m); return; }
+  wizard.creating = true;
+  renderWizard(m);
+  say("Creating the book and running a build...");
+  setLogOpen(true);
+  $("#logtext").textContent = "Creating the book and running a build…";
+  const payload = {
+    title: wizard.title, subtitle: wizard.subtitle, series: wizard.series,
+    number: wizard.number, author: wizard.author,
+    chapters: wizard.empty ? [] : wizard.chapters.map(c => c.path),
+    sections: wizard.sections, dedication: wizard.dedication,
+    cover: wizard.laterCover ? "" : wizard.cover, dest: wizardDest(), build: true,
+  };
+  try {
+    const r = await api("/api/wizard/create", payload);
+    const log = [(r.build && r.build.log) || "", (r.check && r.check.log) || ""].filter(Boolean).join("\n");
+    $("#logtext").textContent = log || "(no output)";
+    proj = r.path;
+    localStorage.setItem("proj", proj);
+    justCreated = { ...r, laterCover: wizard.laterCover || !wizard.cover };
+    say("Book created: " + r.path);
+    wizard = freshWizard();
+    show("dashboard");
+  } catch (e) {
+    $("#logtext").textContent = "Error: " + e.message;
+    say("Error: " + e.message, "error");
+    wizard.creating = false;
+    renderWizard(m);
+  }
+}
+
 const VIEWS = {
+  async wizard(m) {
+    if (!wizard.defaults) {
+      wizard.defaults = await api("/api/wizard/defaults");
+      if (!wizard.author) wizard.author = wizard.defaults.author || "";
+      (wizard.defaults.sections || []).forEach(id => {
+        if (wizard.sections[id] === undefined) wizard.sections[id] = (wizard.defaults.default_on || []).includes(id);
+      });
+    }
+    renderWizard(m);
+  },
+
   async library(m) {
     let lib = await api("/api/library");
     const render = () => {
@@ -397,7 +715,7 @@ const VIEWS = {
     };
     const draw = () => {
       const t = lib.totals;
-      m.innerHTML = `<h2>Library</h2>
+      m.innerHTML = `<div class="page-head"><h2>Library</h2><button type="button" class="btn primary" id="new-book">New book</button></div>
         <div class="card">
           ${field("lroot", "Library folder", lib.root || "", { path: true })}
           <div class="btn-row"><button type="button" class="btn primary" id="lload">Load library</button></div>
@@ -414,6 +732,7 @@ const VIEWS = {
           <tbody id="ltab"></tbody></table>
         </div>` : `<div class="empty-card card"><p>Enter the folder that holds your books to see them all in one place.</p></div>`);
       bindBrowse(m);
+      $("#new-book").onclick = startWizard;
       $("#lload").onclick = async () => {
         try { lib = await api("/api/library", { root: $("#lroot").value }); say("Library loaded."); draw(); }
         catch (e) { say("Error: " + e.message, "error"); }
@@ -603,8 +922,8 @@ const VIEWS = {
     const ps = await api("/api/projects");
     SCH = SCH.home ? SCH : await api("/api/schema");
     const home = SCH.home || "";
-    m.innerHTML = `<h2>Projects</h2>` +
-      (ps.length ? `<ul class="project-list">` + ps.map(p => `<li><button type="button" class="btn primary" data-p="${esc(p.path)}">Open</button> <span><strong>${esc(p.title)}</strong> by ${esc(p.author)}<br><small>${esc(p.path)}</small></span></li>`).join("") + `</ul>` : `<div class="empty-card card"><p>No projects yet. Add an existing folder or create a new one.</p></div>`) +
+    m.innerHTML = `<div class="page-head"><h2>Projects</h2><button type="button" class="btn primary" id="new-book">New book</button></div>` +
+      (ps.length ? `<ul class="project-list">` + ps.map(p => `<li><button type="button" class="btn primary" data-p="${esc(p.path)}">Open</button> <span><strong>${esc(p.title)}</strong> by ${esc(p.author)}<br><small>${esc(p.path)}</small></span></li>`).join("") + `</ul>` : `<div class="empty-card card"><p>No projects yet. Start a new book, or add an existing folder.</p></div>`) +
       `<div class="card"><h3>Open an existing project folder</h3>
         ${field("ep", "Folder path", "", { path: true })}
         <div class="btn-row"><button type="button" class="btn primary" id="add">Add project</button></div>
@@ -617,6 +936,7 @@ const VIEWS = {
         <div class="btn-row"><button type="button" class="btn primary" id="new">Create project</button></div>
       </div>`;
     bindBrowse(m);
+    $("#new-book").onclick = startWizard;
     m.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { proj = b.dataset.p; localStorage.setItem("proj", proj); say("Opened " + proj); show("dashboard"); });
     $("#add").onclick = async () => {
       try { const r = await api("/api/projects/add", { path: $("#ep").value }); proj = r.path; localStorage.setItem("proj", proj); say("Added"); show("dashboard"); }
@@ -643,8 +963,19 @@ const VIEWS = {
     const lb = s.last_build;
     const pill = (st, label) => `<span class="pill ${st}">${esc(label)}</span>`;
     const serialWarn = (s.serial && s.serial.warnings || []).map(w => tidySerialWarning(w, s.serial)).filter(Boolean);
+    const created = justCreated && justCreated.path === proj ? justCreated : null;
+    if (created) justCreated = null;
+    const epub = created && (created.epub || (created.files || []).find(f => String(f).endsWith(".epub")));
+    const chk = created && created.check;
+    const welcome = created ? `<div class="card success-card">
+        <h3>Your book is ready</h3>
+        <p>${epub ? `<a href="/file?path=${encodeURIComponent(proj)}&rel=${encodeURIComponent(epub)}&t=${T}" download>Download the EPUB</a>` : "The EPUB will appear here after a successful build."}</p>
+        <p>KDP check: ${chk ? (chk.code === 0 ? "finished" : "finished with problems") : "not run"}. Full messages are on this page and in the log.</p>
+        ${created.laterCover ? `<p><button type="button" class="btn secondary" id="to-cover">Make a cover</button></p>` : ""}
+      </div>` : "";
     m.innerHTML = `<h2>${esc(s.title)}</h2>
       <p class="lede">by ${esc(s.author)}${s.subtitle ? " · " + esc(s.subtitle) : ""}${s.series ? " · " + esc(s.series) : ""}</p>
+      ${welcome}
       <div class="stats">
         <article class="stat card"><p class="stat-label">Words</p><p class="stat-value">${s.word_count.toLocaleString()}</p></article>
         <article class="stat card"><p class="stat-label">Chapters</p><p class="stat-value">${s.chapters.length}</p></article>
@@ -658,6 +989,8 @@ const VIEWS = {
       (s.serial && !s.serial.error ? `<div class="card"><h3>Serial</h3>
         <p>Buffer: ${s.serial.buffer_chapters} chapters not live, ${s.serial.releases_left} releases planned, next ${esc(s.serial.next_release ? fmtDate(s.serial.next_release) : "none")}.</p>
         ${serialWarn.length ? `<p>${serialWarn.map(w => "<strong>" + esc(w) + "</strong>").join(" ")}</p>` : ""}</div>` : "");
+    const toCover = $("#to-cover");
+    if (toCover) toCover.onclick = () => show("cover");
   },
 
   async settings(m) {
@@ -1235,4 +1568,10 @@ $("#nav-backdrop").onclick = closeDrawer;
 $("#log-toggle").onclick = () => setLogOpen($("#logdock").classList.contains("collapsed"));
 setupBrowseModal();
 api("/api/schema").then(s => { SCH = s; }).catch(() => {});
-show(proj ? "dashboard" : "library");
+(async () => {
+  if (proj) { show("dashboard"); return; }
+  try {
+    const ps = await api("/api/projects");
+    show(ps.length ? "library" : "wizard");
+  } catch (_) { show("library"); }
+})();

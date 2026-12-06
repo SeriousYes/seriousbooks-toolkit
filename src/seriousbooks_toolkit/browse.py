@@ -86,19 +86,36 @@ def _tk_pick(kind: str, start: str, title: str, conn) -> None:
             initial = str(sp.parent if sp.is_file() else sp)
         else:
             initial = str(Path.home())
-        if kind == "file":
+        if kind == "files":
+            res = filedialog.askopenfilenames(
+                parent=root, initialdir=initial, title=title or "Choose chapter files",
+                filetypes=[("Chapters", "*.md *.markdown *.txt *.docx"), ("All files", "*.*")],
+            )
+        elif kind == "image":
+            res = filedialog.askopenfilename(
+                parent=root, initialdir=initial, title=title or "Choose an image",
+                filetypes=[("Images", "*.jpg *.jpeg *.png *.webp *.gif *.tif *.tiff"), ("All files", "*.*")],
+            )
+        elif kind == "file":
             res = filedialog.askopenfilename(parent=root, initialdir=initial, title=title or "Choose a file")
         else:
             res = filedialog.askdirectory(parent=root, initialdir=initial, mustexist=True,
                                           title=title or "Choose a folder")
         root.destroy()
-        conn.send(res or "")
+        if kind == "files":
+            conn.send(list(res) if res else [])
+        else:
+            conn.send(res or "")
     except Exception as e:  # noqa: BLE001
         conn.send(e)
 
 
-def native_pick(kind: str = "directory", start: str = "", title: str = "") -> str | None:
-    """Open a topmost native folder or file dialog in a child process. None if cancelled."""
+def native_pick(kind: str = "directory", start: str = "", title: str = "") -> str | list[str] | None:
+    """Open a topmost native folder or file dialog in a child process. None if cancelled.
+
+    ``kind`` is ``directory``, ``file``, ``image``, or ``files`` (multiple chapter files).
+    Multiple-file picks return a list of paths.
+    """
     import multiprocessing
     ctx = multiprocessing.get_context("spawn")
     recv, send = ctx.Pipe(False)
@@ -110,12 +127,17 @@ def native_pick(kind: str = "directory", start: str = "", title: str = "") -> st
     result = recv.recv()
     if isinstance(result, Exception):
         raise ConfigError(f"the folder picker could not open: {result}") from result
+    if isinstance(result, list):
+        return result or None
     return result or None
 
 
 def list_browse(path: str = "", kind: str = "directory") -> dict:
     """Directory listing for the in-app folder browser (token-protected API)."""
-    kind = "file" if kind == "file" else "directory"
+    kind = kind if kind in ("file", "files", "image", "directory") else "directory"
+    list_files = kind in ("file", "files", "image")
+    image_only = kind == "image"
+    IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".tif", ".tiff"}
     home = str(Path.home())
     drives = drive_letters()
     raw = (path or "").strip()
@@ -143,7 +165,9 @@ def list_browse(path: str = "", kind: str = "directory") -> dict:
             continue
         if is_dir:
             entries.append({"name": child.name, "path": str(child), "type": "dir"})
-        elif kind == "file" and child.is_file():
+        elif list_files and child.is_file():
+            if image_only and child.suffix.lower() not in IMAGE_EXTS:
+                continue
             entries.append({"name": child.name, "path": str(child), "type": "file"})
     return {"path": str(start), "parent": browse_parent(str(start)), "home": home,
             "drives": drives, "kind": kind, "entries": entries}
