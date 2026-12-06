@@ -144,6 +144,13 @@ class Builder:
             from .images import prepare_cover
             self.cover_bytes, self.cover_ext = prepare_cover(book.cover, settings(book)["optimize"])
         self.warnings: list[str] = []
+        from .typography import resolve as resolve_typography
+        self.typo = resolve_typography(book)
+        if self.typo:
+            self.warnings.extend(self.typo.warnings)
+
+    def _scene_break(self) -> str:
+        return self.typo.scene_break if self.typo else self.book.scene_break
 
     # ---- content lookup ------------------------------------------------
     def _text(self, sid: str, spec: dict) -> Chapter | None:
@@ -153,12 +160,12 @@ class Builder:
             path = b.base / spec["file"]
             if not path.is_file():
                 raise ConfigError(f"{sid}: file not found: {path}")
-            return load_chapter(path, b.scene_break)
+            return load_chapter(path, self._scene_break())
         if str(spec.get("text") or "").strip():
-            return Chapter("", md_block(str(spec["text"]).strip(), b.scene_break), "", None, False)
+            return Chapter("", md_block(str(spec["text"]).strip(), self._scene_break()), "", None, False)
         for d in b.matter_dirs:
             if d.is_dir() and (f := find_one(d, sid.replace("_", "-")) or find_one(d, sid)):
-                return load_chapter(f, b.scene_break)
+                return load_chapter(f, self._scene_break())
         return None
 
     def _imgs(self, body: str, base_dir: Path) -> str:
@@ -326,7 +333,7 @@ class Builder:
         b = self.book
         inter = (b.data.get("sections") or {}).get("interludes", True)
         inter = inter.get("enabled", True) if isinstance(inter, dict) else inter
-        chapters = load_chapters(b.chapters_dir, b.scene_break, bool(inter))
+        chapters = load_chapters(b.chapters_dir, self._scene_break(), bool(inter))
         parts = b.data.get("parts") or []
         parts_on = (b.data.get("sections") or {}).get("part_dividers", True)
         parts_on = parts_on.get("enabled", True) if isinstance(parts_on, dict) else parts_on
@@ -349,8 +356,14 @@ class Builder:
                                   f'<section epub:type="part" class="part"><h1>{esc(str(p["title"]))}</h1>{sub}</section>'))
             etype = "chapter"
             body = self._imgs(ch.body, ch.source.parent)
-            pages.append(Page(f"ch{i:03d}", f"ch{i:03d}.xhtml", ch.title,
-                              f'<section epub:type="{etype}"><h1>{esc(ch.title)}</h1>{body}</section>'))
+            if self.typo:
+                from .typography import chapter_heading, mark_first_paragraph
+                head = chapter_heading(ch.title, i, self.typo)
+                body = mark_first_paragraph(body)
+                section = f'<section epub:type="{etype}" class="chapter">{head}{body}</section>'
+            else:
+                section = f'<section epub:type="{etype}"><h1>{esc(ch.title)}</h1>{body}</section>'
+            pages.append(Page(f"ch{i:03d}", f"ch{i:03d}.xhtml", ch.title, section))
         return pages
 
     def _reference(self, sid: str, spec: dict, title: str) -> list[Page]:
@@ -361,14 +374,14 @@ class Builder:
         folder = next((d / n for n in (sid, sid.replace("_", "-")) if (d / n).is_dir()), None) if d.is_dir() else None
         wrap = lambda t, inner: f'<section epub:type="appendix" class="back ref"><h1>{esc(t)}</h1>{inner}</section>'  # noqa: E731
         if single:
-            ch = load_chapter(Path(single), b.scene_break)
+            ch = load_chapter(Path(single), self._scene_break())
             t = spec.get("title") or (ch.title if ch.explicit_title else title)
             return [Page(sid, f"ref_{sid}.xhtml", t, wrap(t, self._imgs(ch.body, Path(single).parent)))]
         if folder:
             files = find_files(folder)
             pages = [Page(sid, f"ref_{sid}.xhtml", title, wrap(title, "<p>" + esc(f"{len(files)} documents follow.") + "</p>"))]
             for i, f in enumerate(files, 1):
-                ch = load_chapter(f, b.scene_break)
+                ch = load_chapter(f, self._scene_break())
                 pages.append(Page(f"{sid}{i:02d}", f"ref_{sid}_{i:02d}.xhtml", ch.title,
                                   wrap(ch.title, self._imgs(ch.body, f.parent))))
             return pages if files else []
@@ -455,7 +468,8 @@ def _ncx(book: Book, identifier: str, P: list[Page]) -> str:
             f'<docAuthor><text>{esc(book.author)}</text></docAuthor><navMap>{nav}</navMap></ncx>\n')
 
 
-def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: str = "", cover_ext: str = "") -> str:
+def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: str = "", cover_ext: str = "",
+         fonts: list[tuple[str, str, str]] | None = None) -> str:
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     full_title = book.title + (f": {book.subtitle}" if book.subtitle else "")
     md = [f'<dc:identifier id="uid">{esc(identifier)}</dc:identifier>', f"<dc:title>{esc(full_title)}</dc:title>",
@@ -467,7 +481,7 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
     md += [f"<dc:subject>{esc(s)}</dc:subject>" for s in book.subjects]
     md.append(f'<meta property="dcterms:modified">{now}</meta>')
     if version:
-        md.append(f'<meta name="seriouswriter:version" content="{esc(version)}"/>')
+        md.append(f'<meta name="seriousbooks-toolkit:version" content="{esc(version)}"/>')
     man = ['<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
            '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
            '<item id="css" href="style.css" media-type="text/css"/>']
@@ -477,6 +491,9 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
         man.append(f'<item id="cover-img" href="cover{ext}" media-type="{MEDIA[ext]}" properties="cover-image"/>')
     man += [f'<item id="img{i}" href="{href}" media-type="{MEDIA[Path(href).suffix]}"/>'
             for i, href in enumerate(assets.files.values(), 1)]
+    if fonts:
+        man += [f'<item id="font{i}" href="{href}" media-type="{mt}"/>'
+                for i, (href, _data, mt) in enumerate(fonts, 1)]
     man += [f'<item id="{p.id}" href="{p.fn}" media-type="application/xhtml+xml"/>' for p in P]
     spine = "".join(f'<itemref idref="{p.id}"/>' for p in P)
     guide = ("<guide>" + ('<reference type="cover" title="Cover" href="cover.xhtml"/>' if any(p.id == "cover" for p in P) else "")
@@ -507,10 +524,15 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
                       if identifier.startswith("urn:uuid:") else identifier + "-author-edition")
     out = Path(output) if output else (book.output if book.output and edition == "reader" else default_output(book, edition, version))
     out.parent.mkdir(parents=True, exist_ok=True)
-    css = resources.files("seriouswriter").joinpath("style.css").read_text(encoding="utf-8")
+    css = resources.files("seriousbooks_toolkit").joinpath("style.css").read_text(encoding="utf-8")
     extra = book.data.get("extra_css")
     if extra:
         css += "\n" + (book.base / str(extra)).read_text(encoding="utf-8")
+    fonts = []
+    if bld.typo:
+        from .typography import epub_css, font_files
+        css += "\n" + epub_css(bld.typo)
+        fonts = font_files(bld.typo)
 
     def put(z, name, data, stored=False):
         zi = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))  # reproducible timestamps
@@ -525,10 +547,12 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
             '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
             '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
             '</rootfiles></container>\n')
-        put(z, "OEBPS/content.opf", _opf(book, identifier, P, bld.assets, version, bld.cover_ext))
+        put(z, "OEBPS/content.opf", _opf(book, identifier, P, bld.assets, version, bld.cover_ext, fonts))
         put(z, "OEBPS/toc.ncx", _ncx(book, identifier, P))
         put(z, "OEBPS/nav.xhtml", _nav(book, P))
         put(z, "OEBPS/style.css", css)
+        for href, data, _mt in fonts:
+            put(z, f"OEBPS/{href}", data)
         if book.cover and any(p.id == "cover" for p in P):
             put(z, f"OEBPS/cover{bld.cover_ext}", bld.cover_bytes)
         for path, href in bld.assets.files.items():

@@ -13,4 +13,4 @@ output/
 backups/
 review-report*.md
 snapshots/
-.seriouswriter-state.json
+.seriousbooks-state.json

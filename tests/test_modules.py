@@ -7,9 +7,9 @@ import yaml
 from PIL import Image
 
 from conftest import rewrite
-from seriouswriter import (aidisclosure, backup, cover, grok, profile, review, serial, social, versioning)
-from seriouswriter.cli import main
-from seriouswriter.config import ConfigError, load_config
+from seriousbooks_toolkit import (aidisclosure, backup, cover, grok, profile, review, serial, social, versioning)
+from seriousbooks_toolkit.cli import main
+from seriousbooks_toolkit.config import ConfigError, load_config
 
 
 # ---------- Grok (mocked) ----------
@@ -157,7 +157,7 @@ def test_versioned_build_changelog_and_bump(proj, capsys):
 
 
 def test_init_scaffold(tmp_path):
-    from seriouswriter.init import init_project
+    from seriousbooks_toolkit.init import init_project
     root = init_project(tmp_path / "new", "T", "A")
     for d in ("chapters", "front", "back", "reference", "images", "cover", "output", "backups"):
         assert (root / d).is_dir()
@@ -260,7 +260,7 @@ def test_setup_flags_non_interactive(capsys):
 
 
 def test_profile_feeds_links_and_license_into_epub(proj, tmp_path):
-    from seriouswriter.build import build_epub
+    from seriousbooks_toolkit.build import build_epub
     profile.save_profile({"pen_name": "Pen", "license": "cc0", "social": {"bluesky": "pen.bsky.social"}, "website": "https://example.com"})
     (proj / "book.yaml").write_text("title: T\nauthor: Z\nchapters_dir: chapters\n")
     z = zipfile.ZipFile(build_epub(load_config(proj / "book.yaml"), tmp_path / "p.epub").path)
@@ -293,7 +293,7 @@ def test_social_grok_mocked_respects_limits(book, tmp_path, monkeypatch):
 # ---------- print PDF ----------
 def test_print_pdf_fonts_embedded_and_pages(book, tmp_path):
     from pypdf import PdfReader
-    from seriouswriter.print import build_print_pdf, gutter_for
+    from seriousbooks_toolkit.print import build_print_pdf, gutter_for
     r = build_print_pdf(book, tmp_path / "p.pdf")
     rd = PdfReader(str(tmp_path / "p.pdf"))
     assert len(rd.pages) == r["pages"] >= 24
@@ -351,7 +351,7 @@ def test_serial_cli(proj, capsys):
 
 # ---------- AI disclosure ----------
 def test_ai_disclosure_page_and_guidance(proj, tmp_path):
-    from seriouswriter.build import build_epub
+    from seriousbooks_toolkit.build import build_epub
     b = load_config(proj / "book.yaml")
     sp = zipfile.ZipFile(build_epub(b, tmp_path / "a.epub").path)
     page = sp.read("OEBPS/ai_disclosure.xhtml").decode()
@@ -389,7 +389,7 @@ def test_no_secrets_or_personal_data_in_repo():
 
 # ---------- revisions ----------
 def test_snapshot_history_diff_restore(proj):
-    from seriouswriter import revisions as rv
+    from seriousbooks_toolkit import revisions as rv
     book = load_config(proj / "book.yaml")
     r1 = rv.snapshot(book, "first", git=False)
     assert r1["id"] == 1 and r1["total_words"] > 100 and set(r1["words"]) >= {"chapters/01_the_lamp_goes_out.md", "chapters/03_the_gull_queens_bargain.docx"}
@@ -422,7 +422,7 @@ def test_snapshot_history_diff_restore(proj):
 
 def test_git_mirror_and_cli(proj, capsys):
     import shutil
-    from seriouswriter import revisions as rv
+    from seriousbooks_toolkit import revisions as rv
     cfg = str(proj / "book.yaml")
     assert main(["snapshot", cfg, "-m", "hello"]) == 0
     assert main(["history", cfg]) == 0 and "hello" in capsys.readouterr().out
@@ -439,7 +439,7 @@ def test_git_mirror_and_cli(proj, capsys):
 
 
 def test_versioned_build_records_revision(proj):
-    from seriouswriter import revisions as rv
+    from seriousbooks_toolkit import revisions as rv
     cfg = proj / "book.yaml"
     versioning.bump(cfg, "minor")
     assert main(["build", str(cfg), "--no-check"]) == 0
@@ -463,7 +463,7 @@ def test_status_json(proj, capsys):
 
 def _gui(proj):
     import threading, urllib.request
-    from seriouswriter import gui
+    from seriousbooks_toolkit import gui
     httpd, token = gui.make_server(0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     base = f"http://127.0.0.1:{httpd.server_address[1]}"

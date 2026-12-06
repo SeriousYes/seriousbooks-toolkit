@@ -10,7 +10,7 @@ from pathlib import Path
 from xml.sax.saxutils import escape
 
 from lxml import etree
-from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY
+from reportlab.lib.enums import TA_CENTER, TA_JUSTIFY, TA_LEFT
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
@@ -39,9 +39,44 @@ def gutter_for(pages: int) -> float:
     raise ConfigError("KDP paperbacks max out at 828 pages")
 
 
-def register_fonts(custom: dict | None = None) -> str:
-    """Register an embedded TTF family 'Body'. Falls back to the Vera family bundled with ReportLab."""
+def _reg(name: str, path: str) -> None:
+    if name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(name, path))
+
+
+def _bind_family(prefix: str, paths: list[str]) -> None:
+    names = (prefix, f"{prefix}-Bold", f"{prefix}-Italic", f"{prefix}-BoldItalic")
+    for name, path in zip(names, paths):
+        _reg(name, path)
+    pdfmetrics.registerFontFamily(prefix, normal=names[0], bold=names[1], italic=names[2], boldItalic=names[3])
+
+
+def register_fonts(custom: dict | None = None, typo=None) -> str:
+    """Register an embedded TTF family 'Body'. Falls back to the Vera family bundled with ReportLab.
+
+    When typography is on and print.fonts is not set, bundled or configured typography faces are used
+    for Body, and Heading/Chapter if those faces differ.
+    """
     import reportlab
+    from reportlab import rl_config
+    from reportlab.lib.styles import ParagraphStyle as _PS
+
+    def _activate(label: str) -> str:
+        _PS.defaults["fontName"] = "Body"
+        _PS.defaults["bulletFontName"] = "Body"
+        rl_config.canvas_basefontname = "Body"
+        return label
+
+    if typo and not custom:
+        from .typography import print_font_paths
+        body, heading, chapter = print_font_paths(typo, "body"), print_font_paths(typo, "heading"), print_font_paths(typo, "chapter")
+        _bind_family("Body", body)
+        if heading != body:
+            _bind_family("Heading", heading)
+        if chapter != body and chapter != heading:
+            _bind_family("Chapter", chapter)
+        return _activate(typo.body.family)
+
     vera = Path(reportlab.__file__).parent / "fonts"
     cands = []
     if custom:
@@ -49,14 +84,8 @@ def register_fonts(custom: dict | None = None) -> str:
     cands += FONT_SETS + [[str(vera / n) for n in ("Vera.ttf", "VeraBd.ttf", "VeraIt.ttf", "VeraBI.ttf")]]
     for c in cands:
         if all(p and Path(p).is_file() for p in c):
-            for name, p in zip(("Body", "Body-Bold", "Body-Italic", "Body-BoldItalic"), c):
-                pdfmetrics.registerFont(TTFont(name, p))
-            pdfmetrics.registerFontFamily("Body", normal="Body", bold="Body-Bold", italic="Body-Italic", boldItalic="Body-BoldItalic")
-            from reportlab import rl_config
-            from reportlab.lib.styles import ParagraphStyle as _PS
-            _PS.defaults["fontName"] = "Body"; _PS.defaults["bulletFontName"] = "Body"
-            rl_config.canvas_basefontname = "Body"  # nothing may fall back to the non-embedded Helvetica
-            return Path(c[0]).stem
+            _bind_family("Body", c)
+            return _activate(Path(c[0]).stem)
     raise ConfigError("no usable TTF fonts found; set print.fonts: {regular, bold, italic, bolditalic}")
 
 
@@ -130,21 +159,70 @@ class Doc(BaseDocTemplate):
             self.notify("TOCEntry", (0, title, self.page - (self.body_start or self.page) + 1))
 
 
-def _styles(size: float, leading: float):
-    base = ParagraphStyle("p", fontName="Body", fontSize=size, leading=leading, alignment=TA_JUSTIFY, firstLineIndent=0.25 * inch,
-                          spaceBefore=0, spaceAfter=0, hyphenationLang=None)
+def _em_pts(value: str, size: float) -> float:
+    s = str(value or "").strip().lower()
+    if s.endswith("em"):
+        return float(s[:-2] or 1) * size
+    if s.endswith("rem"):
+        return float(s[:-3] or 1) * size
+    if s.endswith("%"):
+        return float(s[:-1] or 100) / 100 * size
+    try:
+        return float(s) * size
+    except ValueError:
+        return 1.2 * size
+
+
+def _heading_font(typo, role: str, weight: str = "Bold") -> str:
+    if not typo:
+        return f"Body-{weight}"
+    from .typography import print_font_paths
+    body = print_font_paths(typo, "body")
+    paths = print_font_paths(typo, role)
+    prefix = "Body"
+    if role == "heading" and paths != body:
+        prefix = "Heading"
+    if role == "chapter" and paths != body:
+        from .typography import print_font_paths as _p
+        heading = _p(typo, "heading")
+        prefix = "Chapter" if paths != heading else ("Heading" if heading != body else "Body")
+    return f"{prefix}-{weight}"
+
+
+def _styles(size: float, leading: float, typo=None, language: str = "en"):
+    align = TA_LEFT if typo and typo.align == "left" else TA_JUSTIFY
+    if typo and typo.paragraph == "block":
+        indent = 0
+    elif typo:
+        indent = _em_pts(typo.indent, size)
+    else:
+        indent = 0.25 * inch
+    hyph = None
+    if typo and typo.hyphenate:
+        hyph = (language or "en").replace("-", "_")
+    kw = dict(fontName="Body", fontSize=size, leading=leading, alignment=align, firstLineIndent=indent,
+              spaceBefore=0, spaceAfter=0, hyphenationLang=hyph)
+    if typo:
+        kw["allowWidows"] = 0
+        kw["allowOrphans"] = 0
+    base = ParagraphStyle("p", **kw)
     st = {"p": base}
     st["p0"] = ParagraphStyle("p0", parent=base, firstLineIndent=0)
     st["sb"] = ParagraphStyle("sb", parent=base, alignment=TA_CENTER, firstLineIndent=0, spaceBefore=leading, spaceAfter=leading)
     st["c"] = ParagraphStyle("c", parent=base, alignment=TA_CENTER, firstLineIndent=0, spaceAfter=leading * 0.6)
-    st["title"] = ParagraphStyle("title", parent=st["c"], fontName="Body-Bold", fontSize=size * 2.4, leading=size * 3, spaceAfter=leading)
-    st["h1"] = ParagraphStyle("h1", parent=st["c"], fontName="Body-Bold", fontSize=size * 1.7, leading=size * 2.1, spaceAfter=leading * 1.5)
-    st["h2"] = ParagraphStyle("h2", parent=st["c"], fontName="Body-Bold", fontSize=size * 1.2, leading=size * 1.5, spaceBefore=leading, spaceAfter=leading * .5)
+    h1font = _heading_font(typo, "chapter")
+    h2font = _heading_font(typo, "heading")
+    st["title"] = ParagraphStyle("title", parent=st["c"], fontName=h2font, fontSize=size * 2.4, leading=size * 3, spaceAfter=leading)
+    st["h1"] = ParagraphStyle("h1", parent=st["c"], fontName=h1font, fontSize=size * 1.7, leading=size * 2.1, spaceAfter=leading * 1.5)
+    st["h2"] = ParagraphStyle("h2", parent=st["c"], fontName=h2font, fontSize=size * 1.2, leading=size * 1.5, spaceBefore=leading, spaceAfter=leading * .5)
     st["dt"] = ParagraphStyle("dt", parent=base, fontName="Body-Bold", firstLineIndent=0, spaceBefore=leading * .6, alignment=0)
     st["dd"] = ParagraphStyle("dd", parent=base, firstLineIndent=0, leftIndent=0.25 * inch, alignment=0)
     st["small"] = ParagraphStyle("small", parent=st["c"], fontSize=size * 0.85, leading=leading * 0.9)
     st["quote"] = ParagraphStyle("quote", parent=base, fontName="Body-Italic", leftIndent=0.4 * inch, rightIndent=0.4 * inch,
                                  firstLineIndent=0, alignment=0, spaceAfter=leading * .6)
+    st["letter"] = ParagraphStyle("letter", parent=st["quote"], fontName="Body-Italic", leftIndent=0.5 * inch, rightIndent=0.5 * inch)
+    st["stats"] = ParagraphStyle("stats", parent=base, firstLineIndent=0, alignment=0, spaceBefore=2, spaceAfter=2,
+                                 borderWidth=0.5, borderPadding=6, borderColor=None)
     return st
 
 
@@ -186,12 +264,23 @@ class Converter:
             t = _local(ch)
             cls = (ch.get("class") or "")
             center = centered or any(k in cls for k in ("title-page", "copyright", "dedication", "epigraph", "center", "part"))
-            if t in ("section", "div"):
+            if t == "header" or (t in ("section", "div") and "ch-head" in cls):
+                for sub in ch:
+                    if _local(sub) == "h1":
+                        continue
+                    out.append(Paragraph(inline(sub), st["c"]))
+                first = True
+            elif t in ("section", "div"):
                 if "fig" in cls:
                     out += self.fig(ch)
+                elif any(k in cls for k in ("letter", "stats", "sys", "sheet")):
+                    style = st["letter"] if "letter" in cls else st["stats"]
+                    for sub in ch:
+                        out.append(Paragraph(inline(sub), style))
+                    first = True
                 else:
                     out += self.walk(ch, center)
-                first = True
+                    first = True
             elif t == "h1":
                 continue  # headings are added by the caller so they can carry the TOC entry
             elif t == "h2":
@@ -207,7 +296,7 @@ class Converter:
                 elif center or "cap" in cls or "attr" in cls:
                     style = st["small"] if ("cap" in cls or "attr" in cls) else st["c"]
                 else:
-                    style = st["p0"] if first else st["p"]
+                    style = st["p0"] if (first or "first" in cls or "noindent" in cls) else st["p"]
                 if ch.find(f"{{{XHTML}}}img") is not None and not (ch.text or "").strip():
                     out += self.fig(ch)
                 else:
@@ -282,20 +371,25 @@ def strip_unused_fonts(path: Path) -> int:
 def build_print_pdf(book: Book, out: Path | None = None, edition: str = "reader") -> dict:
     pr = book.data.get("print") or {}
     trim = tuple(x * inch for x in parse_trim(pr.get("trim") or "6x9"))
-    size = float(pr.get("font_size", 11))
-    lead = float(pr.get("leading", size * 1.35))
+    from .typography import resolve as resolve_typography, print_margins, format_chapter_number
+    typo = resolve_typography(book)
+    size = float(pr.get("font_size", typo.print_size if typo else 11))
+    lead = float(pr.get("leading", (typo.line_height if typo else 1.35) * size))
     recto = bool(pr.get("chapters_start_recto", True))
-    family = register_fonts(pr.get("fonts"))
+    family = register_fonts(pr.get("fonts"), typo=typo if typo and not pr.get("fonts") else None)
     bld = Builder(book, edition)
     P = [p for p in bld.pages() if p.id != "cover"]
     images = {href: bld.assets.data(path) for path, href in bld.assets.files.items()}
-    st = _styles(size, lead)
+    st = _styles(size, lead, typo=typo, language=book.language)
     out = out or book.base / "output" / f"{book.title.replace(' ', '-')}_print.pdf"
     out.parent.mkdir(parents=True, exist_ok=True)
     pages, pad = 0, 0
     for attempt in range(4):  # gutter depends on page count, which depends on the gutter
         inner = gutter_for(max(pages, MIN_PAGES))
-        margins = (0.75 * inch, 0.75 * inch, inner * inch + 0.125 * inch, 0.5 * inch)
+        if typo:
+            margins = print_margins(typo, trim[0], trim[1], inner)
+        else:
+            margins = (0.75 * inch, 0.75 * inch, inner * inch + 0.125 * inch, 0.5 * inch)
         doc = Doc(str(out), trim, margins, (book.title, book.author))
         w = trim[0] - margins[2] - margins[3]
         h = trim[1] - margins[0] - margins[1]
@@ -314,10 +408,25 @@ def build_print_pdf(book: Book, out: Path | None = None, edition: str = "reader"
             if p.id == "contents":
                 story += [Paragraph("Contents", st["h1"]), toc]
                 continue
-            if "<h1>" in p.body:
+            if "<h1>" in p.body or p.id.startswith("ch"):
                 if p.id.startswith("ch") or (p.in_toc and not p.id.startswith("part")):
-                    story.append(Spacer(1, 0.8 * inch))
-                hd = Heading(escape(p.title), st["h1"])
+                    sink = _em_pts(typo.sink, size) if typo else 0.8 * inch
+                    story.append(Spacer(1, max(0.5 * inch, sink)))
+                label = p.title
+                if typo and p.id.startswith("ch"):
+                    n = int(p.id[2:])
+                    num = format_chapter_number(n, typo.number_style)
+                    if typo.ornament:
+                        story.append(Paragraph(escape(typo.ornament), st["c"]))
+                    if num and typo.show_title:
+                        label = f"{escape(num)}<br/>{escape(p.title)}"
+                    elif num and not typo.show_title:
+                        label = escape(num)
+                    else:
+                        label = escape(p.title)
+                else:
+                    label = escape(p.title)
+                hd = Heading(label, st["h1"])
                 hd.toc = (p.title, p.id.startswith("ch")) if p.in_toc else None
                 story.append(hd)
             story += conv.convert(p.body)

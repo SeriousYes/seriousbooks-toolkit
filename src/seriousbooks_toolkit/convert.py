@@ -42,14 +42,58 @@ def _title_from_name(p: Path) -> str:
 
 
 def sb_html(marker: str) -> str:
+    if (marker or "").strip().lower() in ("blank", "space", "empty"):
+        return '<p class="sb">&#160;</p>'
     return f'<p class="sb">{esc(marker)}</p>'
 
 
+FENCE_KINDS = {
+    "stats": "stats", "sys": "stats", "sheet": "stats", "litrpg": "stats", "status": "stats",
+    "letter": "letter", "text": "letter",
+}
+
+
+def format_fence(kind: str, text: str) -> str:
+    """Styled HTML for LitRPG stat boxes and in-world letters/texts."""
+    if kind == "letter":
+        paras = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()] or [text.strip()]
+        inner = "".join(f"<p>{esc(' '.join(p.splitlines()))}</p>" for p in paras)
+        return f'<div class="letter">{inner}</div>'
+    rows = []
+    for line in text.strip().splitlines():
+        line = line.rstrip()
+        if not line:
+            continue
+        if ":" in line:
+            k, v = line.split(":", 1)
+            rows.append(f'<div class="sl"><span class="k">{esc(k.strip())}</span><span class="v">{esc(v.strip())}</span></div>')
+        else:
+            rows.append(f'<div class="sl">{esc(line)}</div>')
+    return f'<div class="stats">{"".join(rows)}</div>'
+
+
 def md_block(src: str, scene_break: str = "* * *") -> str:
-    """Markdown to XHTML fragment. A line of *** / --- / * * * becomes a scene break."""
+    """Markdown to XHTML fragment. A line of *** / --- / * * * becomes a scene break.
+
+    Fenced blocks tagged stats/sys/sheet/litrpg/letter/text become styled boxes (not <pre><code>).
+    """
     src = re.sub(r"(?m)^[ \t]*(\*[ \t]*\*[ \t]*\*|-{3,}|\*{3,})[ \t]*$", "\n@@SB@@\n", src)
+    fences: list[str] = []
+
+    def _grab(m):
+        lang = (m.group(1) or "").split()[0].lower()
+        kind = FENCE_KINDS.get(lang)
+        if not kind:
+            return m.group(0)
+        fences.append(format_fence(kind, m.group(2)))
+        return f"\n\n@@FENCE{len(fences) - 1}@@\n\n"
+
+    src = re.sub(r"(?ms)^```([A-Za-z0-9_-]*)[^\n]*\n(.*?)^```[ \t]*$", _grab, src)
     h = markdown.markdown(src, extensions=["smarty", "tables", "fenced_code"], output_format="xhtml")
-    return xml_safe(h).replace("<p>@@SB@@</p>", sb_html(scene_break))
+    h = xml_safe(h).replace("<p>@@SB@@</p>", sb_html(scene_break))
+    for i, block in enumerate(fences):
+        h = h.replace(f"<p>@@FENCE{i}@@</p>", block).replace(f"@@FENCE{i}@@", block)
+    return h
 
 
 def _md(src: str, p: Path, sb: str) -> Chapter:

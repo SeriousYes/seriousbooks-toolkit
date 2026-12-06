@@ -1,4 +1,4 @@
-"""`seriouswriter status --json`: one-glance project summary for dashboards."""
+"""`seriousbooks status --json`: one-glance project summary for dashboards."""
 from __future__ import annotations
 
 import datetime

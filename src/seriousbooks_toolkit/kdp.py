@@ -197,9 +197,29 @@ def check_epub(path: str) -> list[Finding]:
         css = z.read(n).decode("utf-8", "replace")
         if re.search(r"@import|url\(\s*['\"]?https?:", css):
             F.append(Finding("error", f"{n}: external CSS resources"))
+        for m in re.finditer(r"font-size\s*:\s*[^;}]*?\b(\d+(?:\.\d+)?)(px|pt|cm|mm|in|pc)\b", css, re.I):
+            F.append(Finding("warn", f"{n}: font-size uses fixed unit {m.group(2)} ({m.group(0).strip()}); "
+                               "KDP reflowable books should use relative units (em, rem, %)"))
+        embedded = set()
+        for block in re.findall(r"@font-face\s*\{([^}]+)\}", css, re.I):
+            fam = re.search(r"font-family\s*:\s*[\"']?([^;\"']+)", block, re.I)
+            url = re.search(r"url\(\s*[\"']?([^\"')]+)", block, re.I)
+            if fam:
+                embedded.add(fam.group(1).strip())
+            if url:
+                target = normpath(join(dirname(n), url.group(1)))
+                if target not in names:
+                    F.append(Finding("error", f"{n}: @font-face refers to {url.group(1)} which is not in the EPUB"))
+        generics = {"serif", "sans-serif", "monospace", "cursive", "fantasy", "system-ui",
+                    "ui-serif", "ui-sans-serif", "inherit", "initial", "unset", "emoji", "math", "fangsong"}
+        css_wo = re.sub(r"@font-face\s*\{[^}]*\}", "", css, flags=re.I)
+        for fam in re.findall(r"font-family\s*:\s*([^;}+]+)", css_wo, re.I):
+            for name in [x.strip().strip("\"'") for x in fam.split(",")]:
+                if name and name.lower() not in generics and name not in embedded:
+                    F.append(Finding("warn", f"{n}: font-family {name!r} is not embedded via @font-face"))
         for sel, body in re.findall(r"([^{}]+)\{([^}]*)\}", css):
             if re.fullmatch(r"\s*(body|html|p)\s*", sel):
-                for prop in ("font-size", "line-height", "color", "background", "background-color", "font-family"):
+                for prop in ("color", "background", "background-color"):
                     if re.search(rf"(^|;|\s){prop}\s*:", body):
                         F.append(Finding("warn", f"{n}: '{sel.strip()}' sets {prop}; KDP asks body text to keep reader defaults"))
     return F

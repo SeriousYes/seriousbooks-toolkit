@@ -87,8 +87,10 @@ def run_cli(argv: list[str]) -> dict:
 
 
 def schema() -> dict:
+    from .typography import BUNDLED, THEMES
     return {"sections": DEFAULT_ORDER, "licenses": {k: v[0] for k, v in pr.LICENSES.items()}, "levels": {k: v[0] for k, v in LEVELS.items()},
-            "uses": USES, "contributions": CONTRIBUTIONS, "platforms": {k: v[0] for k, v in pr.PLATFORMS.items()}}
+            "uses": USES, "contributions": CONTRIBUTIONS, "platforms": {k: v[0] for k, v in pr.PLATFORMS.items()},
+            "typography_themes": list(THEMES), "typography_fonts": {k: v["name"] for k, v in BUNDLED.items()}}
 
 
 def read_settings(p: Path) -> dict:
@@ -165,6 +167,17 @@ def new_handler(token: str, port_getter):
                 if method == "POST":
                     pr.save_profile(body)
                 return S(200, pr.load_profile())
+            if path == "/api/typography/preview":
+                from .typography import resolve, preview_document
+                book = None
+                path_s = (q.get("path") or (body or {}).get("path") or "")
+                if path_s:
+                    book = load_config(project_dir(path_s) / "book.yaml")
+                raw = (body or {}).get("typography")
+                if raw is None and book:
+                    raw = book.data.get("typography")
+                typo = resolve(book, raw if raw is not None else {"theme": "classic"})
+                return S(200, {"html": preview_document(typo), "warnings": typo.warnings, "theme": typo.theme})
             p = project_dir(q.get("path") or body.get("path", ""))
             if path == "/api/status":
                 return S(200, project_status(load_config(p / "book.yaml")))
@@ -208,7 +221,7 @@ def serve(port: int = 0, open_browser: bool = True, project: str | None = None) 
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     if project:
         remember(str(project_dir(project)))
-    print(f"SeriousWriter GUI running at {url}  (local only; press Ctrl+C to stop)")
+    print(f"SeriousBooks Toolkit GUI running at {url}  (local only; press Ctrl+C to stop)")
     if open_browser:
         webbrowser.open(url)
     try:
@@ -218,7 +231,7 @@ def serve(port: int = 0, open_browser: bool = True, project: str | None = None) 
 
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SeriousWriter</title><style>
+<title>SeriousBooks Toolkit</title><style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem;color:#111;background:#fff}
 :focus-visible{outline:3px solid #0050d0;outline-offset:2px}
 nav[role=tablist]{display:flex;flex-wrap:wrap;gap:.25rem;border-bottom:2px solid #444;margin:1rem 0}
@@ -230,7 +243,7 @@ pre{background:#f4f4f4;border:2px solid #888;padding:.6rem;overflow:auto;white-s
 .status{padding:.5rem;border:2px solid;margin:.5rem 0}.pass{border-color:#060}.warn{border-color:#a60}.fail{border-color:#b00}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid #666;padding:.3rem;text-align:left}.skip{position:absolute;left:-999px}.skip:focus{left:0;background:#ff0}
 </style></head><body><a class="skip" href="#main">Skip to content</a>
-<h1>SeriousWriter</h1><p id="proj-line">No project selected.</p>
+<h1>SeriousBooks Toolkit</h1><p id="proj-line">No project selected.</p>
 <nav role="tablist" aria-label="Sections"></nav><main id="main" tabindex="-1"></main>
 <h2>Output log</h2><div id="log" role="log" aria-live="polite" aria-label="Command output" tabindex="0"><pre id="logtext">Nothing run yet.</pre></div>
 <p id="msg" role="status" aria-live="polite"></p>
@@ -240,7 +253,7 @@ const $=(s,e=document)=>e.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=
 async function api(p,body){const o={headers:{"X-Token":T}};if(body){o.method="POST";o.body=JSON.stringify(body);o.headers["Content-Type"]="application/json"}
  const r=await fetch(p,o);const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
 function say(m){$("#msg").textContent=m}
-const TABS=[["projects","Projects"],["dashboard","Dashboard"],["settings","Book settings"],["chapters","Chapters"],["actions","Build and tools"],["history","History"],["serial","Serial schedule"],["profile","Author profile"],["about","About"]];
+const TABS=[["projects","Projects"],["dashboard","Dashboard"],["settings","Book settings"],["typography","Typography"],["chapters","Chapters"],["actions","Build and tools"],["history","History"],["serial","Serial schedule"],["profile","Author profile"],["about","About"]];
 function nav(){const n=$("nav");n.innerHTML="";TABS.forEach(([id,l])=>{const b=document.createElement("button");b.role="tab";b.textContent=l;b.setAttribute("aria-selected",id==tab);b.tabIndex=id==tab?0:-1;
  b.onclick=()=>show(id);b.onkeydown=e=>{const i=TABS.findIndex(t=>t[0]==tab);if(e.key=="ArrowRight")show(TABS[(i+1)%TABS.length][0],1);if(e.key=="ArrowLeft")show(TABS[(i+TABS.length-1)%TABS.length][0],1)};n.append(b)})}
 async function show(id,focus){tab=id;nav();if(focus)$("nav [aria-selected=true]").focus();$("#proj-line").textContent=proj?"Project: "+proj:"No project selected.";
@@ -281,6 +294,56 @@ async settings(m){const d=await api("/api/settings?path="+encodeURIComponent(pro
   const ai={...(o.ai_disclosure||{}),level:v("ai_level")||undefined,uses:vals("ai_uses"),contributions:vals("ai_contrib"),tools:v("ai_tools")?v("ai_tools").split(",").map(s=>s.trim()):[],note:v("ai_note")||undefined};
   Object.keys(ai).forEach(k=>(ai[k]===undefined||(Array.isArray(ai[k])&&!ai[k].length))&&delete ai[k]);if(Object.keys(ai).length)o.ai_disclosure=ai;else delete o.ai_disclosure;
   try{await api("/api/settings",{path:proj,data:o});say("Settings saved.")}catch(er){say("Not saved: "+er.message)}}},
+async typography(m){const d=await api("/api/settings?path="+encodeURIComponent(proj));SCH=await api("/api/schema");const ty=d.typography||{theme:"classic"};
+ const themes=SCH.typography_themes||[],fonts=SCH.typography_fonts||{};
+ const ch=ty.chapter||{};
+ const opt=(obj,cur)=>Object.entries(obj).map(([k,l])=>`<option value="${esc(k)}"${k==cur?" selected":""}>${esc(l)}</option>`).join("");
+ const fontOpts=Object.entries(fonts).map(([k,l])=>`<option value="${esc(k)}"${k==(ty.body_font||"")||l==(ty.body_font||"")?" selected":""}>${esc(l)}</option>`).join("");
+ const fopt=(cur)=>Object.entries(fonts).map(([k,l])=>`<option value="${esc(k)}"${k==cur||l==cur?" selected":""}>${esc(l)}</option>`).join("");
+ m.innerHTML=`<h2>Typography</h2>
+<p>Themes and fonts for the EPUB and print PDF. EPUB keeps relative units; with “respect reader settings” on (the default), body size and line height are left to the reader, as KDP asks.</p>
+<p>Bundled fonts are SIL Open Font License. If you add your own .ttf or .otf files, confirm you may embed them and keep their license with the book.</p>
+<form id="tf">
+<label for="ty_theme">Theme</label>
+<select id="ty_theme">`+themes.map(n=>`<option value="${esc(n)}"${n==(ty.theme||"classic")?" selected":""}>${esc(n)}</option>`).join("")+`</select>
+<label for="ty_body">Body font</label><select id="ty_body"><option value="">(theme default)</option>`+fopt(ty.body_font||"")+`</select>
+<label for="ty_head">Heading font</label><select id="ty_head"><option value="">(same as body)</option>`+fopt(ty.heading_font||"")+`</select>
+<label for="ty_chf">Chapter-title font</label><select id="ty_chf"><option value="">(same as heading)</option>`+fopt(ty.chapter_font||"")+`</select>
+<label for="ty_size">EPUB body size (relative, e.g. 1em)</label><input type="text" id="ty_size" value="${esc(ty.size||"")}">
+<label for="ty_pt">Print body size (pt)</label><input type="text" id="ty_pt" value="${esc(ty.print_size||"")}">
+<label for="ty_lh">Line height (unitless or em)</label><input type="text" id="ty_lh" value="${esc(ty.line_height||"")}">
+<label for="ty_para">Paragraphs</label><select id="ty_para"><option value="indent"${(ty.paragraph||"indent")=="indent"?" selected":""}>First-line indent</option><option value="block"${ty.paragraph=="block"?" selected":""}>Block, no indent</option></select>
+<label for="ty_ind">Indent (em)</label><input type="text" id="ty_ind" value="${esc(ty.indent||"")}">
+<label for="ty_align">Alignment</label><select id="ty_align"><option value="justify"${(ty.align||"justify")=="justify"?" selected":""}>Justified</option><option value="left"${ty.align=="left"?" selected":""}>Left</option></select>
+<label><input type="checkbox" id="ty_hyph"${ty.hyphenate!==false?" checked":""}> Hyphenation</label>
+<label><input type="checkbox" id="ty_rr"${ty.respect_reader!==false?" checked":""}> Respect reader settings in the EPUB (recommended)</label>
+<label><input type="checkbox" id="ty_fni"${ty.first_no_indent!==false?" checked":""}> No indent on the first paragraph of a chapter</label>
+<label for="ty_num">Chapter number style</label><select id="ty_num">`+[["none","None"],["numeral","Chapter 1"],["word","Chapter One"],["roman","Chapter I"]].map(([k,l])=>`<option value="${k}"${k==(ch.number||"none")?" selected":""}>${l}</option>`).join("")+`</select>
+<label><input type="checkbox" id="ty_title"${ch.show_title!==false?" checked":""}> Show the chapter title</label>
+<label for="ty_orn">Chapter ornament</label><input type="text" id="ty_orn" value="${esc(ch.ornament||"")}">
+<label for="ty_sink">Chapter heading sink (em)</label><input type="text" id="ty_sink" value="${esc(ch.sink||"")}">
+<label><input type="checkbox" id="ty_dc"${ty.drop_cap?" checked":""}> Drop cap on the first paragraph</label>
+<label><input type="checkbox" id="ty_sc"${ty.first_line_small_caps?" checked":""}> Small caps on the first line</label>
+<label for="ty_sb">Scene break</label><input type="text" id="ty_sb" value="${esc(ty.scene_break||"")}" placeholder="* * * or blank">
+<button class="act" type="submit">Save typography</button></form>
+<h3>Preview</h3>
+<p id="tywarn" role="status"></p>
+<iframe id="typrev" title="Typography preview" sandbox="allow-same-origin" style="width:100%;height:28rem;border:1px solid #666;background:#fff"></iframe>`;
+ const g=id=>$("#"+id);
+ const collect=()=>{const o={theme:g("ty_theme").value}; const set=(k,id)=>{const v=g(id).value.trim(); if(v)o[k]=v};
+  set("body_font","ty_body");set("heading_font","ty_head");set("chapter_font","ty_chf");set("size","ty_size");
+  if(g("ty_pt").value.trim())o.print_size=Number(g("ty_pt").value); if(g("ty_lh").value.trim())o.line_height=Number(g("ty_lh").value)||g("ty_lh").value;
+  o.paragraph=g("ty_para").value; set("indent","ty_ind"); o.align=g("ty_align").value;
+  o.hyphenate=g("ty_hyph").checked; o.respect_reader=g("ty_rr").checked; o.first_no_indent=g("ty_fni").checked;
+  o.chapter={number:g("ty_num").value,show_title:g("ty_title").checked,ornament:g("ty_orn").value,sink:g("ty_sink").value};
+  o.drop_cap=g("ty_dc").checked; o.first_line_small_caps=g("ty_sc").checked; set("scene_break","ty_sb");
+  return o};
+ const preview=async()=>{try{const r=await api("/api/typography/preview",{path:proj,typography:collect()});
+  const fr=$("#typrev"); fr.srcdoc=r.html; $("#tywarn").textContent=(r.warnings||[]).join(" ");}catch(e){$("#tywarn").textContent="Preview: "+e.message}};
+ m.querySelectorAll("input,select").forEach(el=>el.addEventListener("change",preview));
+ $("#tf").onsubmit=async e=>{e.preventDefault(); const data=await api("/api/settings?path="+encodeURIComponent(proj));
+  data.typography=collect(); try{await api("/api/settings",{path:proj,data}); say("Typography saved."); await preview()}catch(er){say("Not saved: "+er.message)}};
+ preview()},
 async chapters(m){const s=await api("/api/status?path="+encodeURIComponent(proj));m.innerHTML=`<h2>Chapters</h2><table><caption>${s.word_count.toLocaleString()} words total</caption><thead><tr><th scope="col">#</th><th scope="col">File</th><th scope="col">Title</th><th scope="col">Words</th></tr></thead><tbody>`+
  s.chapters.map((c,i)=>`<tr><td>${i+1}</td><td>${esc(c.file)}</td><td>${esc(c.title)}</td><td>${c.words.toLocaleString()}</td></tr>`).join("")+"</tbody></table>"},
 async actions(m){const A=[["build","Build EPUB"],["build-print","Build EPUB and print PDF"],["build-author","Build author edition"],["check","KDP check with epubcheck"],["review","Draft review (local checks)"],["review-grok","Draft review with Grok (needs XAI_API_KEY)"],["cover","Make eBook cover"],["cover-wrap","Make paperback wrap cover"],["social","Social launch kit"],["serial-schedule","Serial schedule"],["serial-export","Serial exports"],["backup","Backup now"],["snapshot","Record revision"]];
@@ -292,7 +355,7 @@ async history(m){m.innerHTML=`<h2>History</h2><button class="act" id="h">Show hi
  $("#r").onclick=()=>{if($("#rr").value&&confirm("Restore "+($("#rf").value||"the whole project")+" to "+$("#rr").value+"? A safety snapshot is taken first."))runAct("restore",{rev:$("#rr").value,file:$("#rf").value})}},
 async serial(m){m.innerHTML='<h2>Serial schedule</h2><button class="act" id="s">Generate schedule and calendar</button><pre id="sp">Press the button.</pre><p>The .ics calendar and schedule.md appear in the file list below the log. Nothing is posted anywhere.</p><ul id="files"></ul>';
  $("#s").onclick=async()=>{await runAct("serial-schedule");try{const r=await fetch("/file?path="+encodeURIComponent(proj)+"&rel=output/serial/schedule.md&t="+T);$("#sp").textContent=await r.text()}catch(e){}}},
-async about(m){m.innerHTML=`<h2>About SeriousWriter</h2><p>Free, open-source (MIT) EPUB, print and launch toolkit for indie authors. Every feature is free; nothing is locked.</p>
+async about(m){m.innerHTML=`<h2>About SeriousBooks Toolkit</h2><p>Free, open-source (MIT) EPUB, print and launch toolkit for indie authors. Every feature is free; nothing is locked.</p>
  <h3>Support this project (optional)</h3><p>If it saves you time you can chip in, but you never have to.</p><ul>
  <li>GitHub Sponsors: <em>TODO: link coming once the account exists</em></li><li>Ko-fi: <em>TODO: link coming</em></li><li>Buy Me a Coffee: <em>TODO: link coming</em></li></ul>
  <p>Other ways to help: report bugs, share it with another author, or send a pull request.</p>`},

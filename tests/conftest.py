@@ -3,14 +3,14 @@ from pathlib import Path
 
 import pytest
 
-from seriouswriter.config import load_config
+from seriousbooks_toolkit.config import load_config
 
 EXAMPLE = Path(__file__).resolve().parent.parent / "examples" / "sample-book"
 
 
 @pytest.fixture(autouse=True)
 def _isolated_profile(tmp_path, monkeypatch):
-    monkeypatch.setenv("SERIOUSWRITER_CONFIG_DIR", str(tmp_path / "cfg"))
+    monkeypatch.setenv("SERIOUSBOOKS_CONFIG_DIR", str(tmp_path / "cfg"))
     monkeypatch.delenv("XAI_API_KEY", raising=False)
 
 
@@ -18,7 +18,7 @@ def _isolated_profile(tmp_path, monkeypatch):
 def proj(tmp_path):
     """A throwaway copy of the sample book project."""
     dst = tmp_path / "book"
-    shutil.copytree(EXAMPLE, dst, ignore=shutil.ignore_patterns("output", "backups", ".seriouswriter-state.json"))
+    shutil.copytree(EXAMPLE, dst, ignore=shutil.ignore_patterns("output", "backups", ".seriousbooks-state.json"))
     return dst
 
 

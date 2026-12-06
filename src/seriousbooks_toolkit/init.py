@@ -1,4 +1,4 @@
-"""`seriouswriter init`: scaffold a book project."""
+"""`seriousbooks init`: scaffold a book project."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +14,7 @@ language: en
 # subtitle: ""
 # series: ""
 # description: ""
-# cover: cover/cover.jpg   # run `seriouswriter cover book.yaml` to generate one
+# cover: cover/cover.jpg   # run `seriousbooks cover book.yaml` to generate one
 
 copyright:
   lines:
@@ -40,6 +40,11 @@ copyright:
 # print:
 #   trim: 6x9
 #   paper: white           # white | cream | color | standard_color
+#
+# typography:              # optional; omit to keep the default stylesheet and no embedded fonts
+#   theme: classic         # classic | modern | fantasy | thriller | minimal, or a themes/<name>.yaml file
+#   # body_font: eb-garamond
+#   # respect_reader: true # leave body size/line-height to the reader (KDP reflowable guidance)
 '''
 
 CH1 = "# Chapter One\n\nStart writing here. Add more files named 02-..., 03-... in this folder (.md, .txt or .docx).\n"
@@ -54,5 +59,5 @@ def init_project(folder: str | Path, title: str = "My Book", author: str = "Auth
         (root / d / ".gitkeep").touch()
     (root / "book.yaml").write_text(TEMPLATE.format(title=title, author=author), encoding="utf-8")
     (root / "chapters" / "01-chapter-one.md").write_text(CH1, encoding="utf-8")
-    (root / ".gitignore").write_text("output/\nbackups/\n.seriouswriter-state.json\n.env\n", encoding="utf-8")
+    (root / ".gitignore").write_text("output/\nbackups/\n.seriousbooks-state.json\n.env\n", encoding="utf-8")
     return root

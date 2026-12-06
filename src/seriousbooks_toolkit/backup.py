@@ -103,7 +103,7 @@ def upload_gdrive(path: Path, folder_id: str = "") -> str:
     folder_id = folder_id or os.environ.get("GDRIVE_FOLDER_ID", "")
     if folder_id:
         meta["parents"] = [folder_id]
-    boundary = "seriouswriter-boundary-7c1f"
+    boundary = "seriousbooks-toolkit-boundary-7c1f"
     body = (f"--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{json.dumps(meta)}\r\n"
             f"--{boundary}\r\nContent-Type: application/octet-stream\r\n\r\n").encode() + path.read_bytes() + \
         f"\r\n--{boundary}--".encode()
@@ -131,7 +131,7 @@ def export(book: Book, to: str, files: list[Path], remote: str = "") -> list[str
     out = []
     for f in files:
         if to == "dropbox":
-            out.append(upload_dropbox(f, remote or os.environ.get("DROPBOX_FOLDER") or f"/seriouswriter/{slug(book)}"))
+            out.append(upload_dropbox(f, remote or os.environ.get("DROPBOX_FOLDER") or f"/seriousbooks-toolkit/{slug(book)}"))
         elif to == "gdrive":
             out.append(upload_gdrive(f, remote))
         elif to == "rclone":

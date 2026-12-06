@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .config import Book, ConfigError
 
-STATE = ".seriouswriter-state.json"
+STATE = ".seriousbooks-state.json"
 LEVELS = ("major", "minor", "patch")
 
 
