@@ -8,6 +8,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import sys
+import time
 import urllib.error
 import urllib.request
 
@@ -17,14 +19,103 @@ from .convert import load_chapters
 BASE_URL = "https://api.x.ai/v1"
 DEFAULT_MODEL = "grok-4.7"
 MAX_CHARS = 60_000  # manuscript text sent to the API; long books are sampled evenly
+DEFAULT_TIMEOUT = 120  # seconds per API call
+RETRIES = 1  # one retry after a timeout or a 429/5xx
+POOL_SIZE = 4  # concurrent chapter digest calls
 
 NO_KEY_MSG = ("XAI_API_KEY is not set, so the Grok feature is skipped.\n"
-              "Get a key at https://console.x.ai, then run:  export XAI_API_KEY=...\n"
+              "Get a key at https://console.x.ai, then set the XAI_API_KEY environment variable.\n"
+              "If you just set the key, close the toolkit completely and open it again "
+              "(from the Start menu or Applications) so it can see the new key.\n"
               "(The EPUB build itself never needs a key.)")
 
 
 class GrokError(Exception):
     pass
+
+
+def safe_print(*args, **kwargs) -> None:
+    """Print that never crashes when stdout/stderr is None (pythonw) and always flushes."""
+    stream = kwargs.pop("file", None)
+    if stream is None:
+        stream = sys.stdout
+    if stream is None:
+        stream = sys.stderr
+    if stream is None:
+        return
+    try:
+        print(*args, file=stream, flush=True, **kwargs)
+    except (OSError, ValueError, AttributeError):
+        return
+
+
+def explain_error(exc: BaseException) -> str:
+    """A short, plain-English error for the GUI and CLI. Never includes keys or manuscript text."""
+    if isinstance(exc, GrokError):
+        return str(exc)
+    if isinstance(exc, urllib.error.HTTPError):
+        code = exc.code
+        if code in (401, 403):
+            return ("The xAI API rejected the key (HTTP %s). Check XAI_API_KEY, then close the "
+                    "toolkit and open it again so it can see the new key." % code)
+        if code == 429:
+            return "The xAI API said too many requests (HTTP 429). Wait a moment and try again."
+        return f"The xAI API returned an error (HTTP {code}). Try again in a moment."
+    text = str(getattr(exc, "reason", "") or exc)
+    low = text.lower()
+    if isinstance(exc, TimeoutError) or "timed out" in low or "timeout" in low:
+        return (f"The xAI API didn't respond in time (waited {DEFAULT_TIMEOUT} seconds). "
+                "Check your internet connection and try again.")
+    if isinstance(exc, urllib.error.URLError) or "urlopen" in low:
+        return f"Could not reach the xAI API ({text}). Check your internet connection and try again."
+    return f"Something went wrong: {exc}"
+
+
+def _env_proxies() -> dict[str, str]:
+    """Proxies from the environment only. Windows auto-proxy detection can hang for minutes
+    with no network connection, which looks like a stuck GUI."""
+    proxies: dict[str, str] = {}
+    for scheme in ("http", "https"):
+        val = (os.environ.get(f"{scheme}_proxy") or os.environ.get(f"{scheme.upper()}_PROXY") or "").strip()
+        if val:
+            proxies[scheme] = val
+    return proxies
+
+
+def open_url(req: urllib.request.Request, timeout: int = DEFAULT_TIMEOUT, retries: int = RETRIES):
+    """urlopen with a per-call timeout, one retry, and no Windows auto-proxy lookup.
+
+    Raises urllib.error.HTTPError / URLError. Does not log the request body or headers.
+    """
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler(_env_proxies()))
+    attempts = max(1, int(retries) + 1)
+    last: BaseException | None = None
+    for i in range(attempts):
+        try:
+            return opener.open(req, timeout=timeout)
+        except urllib.error.HTTPError as e:
+            # Retry rate limits and server errors; leave other 4xx alone.
+            if e.code in (429, 500, 502, 503, 504) and i < attempts - 1:
+                try:
+                    e.read()
+                except Exception:
+                    pass
+                last = e
+                time.sleep(1)
+                continue
+            raise
+        except (urllib.error.URLError, TimeoutError, OSError) as e:
+            last = e
+            if i < attempts - 1:
+                time.sleep(1)
+                continue
+            raise
+    raise last or TimeoutError("request failed")
+
+
+def _urlopen(req, timeout: int = DEFAULT_TIMEOUT, retries: int = RETRIES):
+    """Hook that tests can patch. Defaults to open_url."""
+    return open_url(req, timeout=timeout, retries=retries)
 
 
 def manuscript_excerpt(book: Book, max_chars: int = MAX_CHARS) -> str:
@@ -51,18 +142,32 @@ def build_messages(book: Book, excerpt: str) -> list[dict]:
 
 
 def call_api(messages: list[dict], model: str, api_key: str, base_url: str = BASE_URL,
-             timeout: int = 300) -> str:
+             timeout: int = DEFAULT_TIMEOUT, retries: int = RETRIES, task: str = "chat") -> str:
     req = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",
         data=json.dumps({"model": model, "messages": messages, "temperature": 0.4}).encode(),
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
+    status = None
+    t0 = time.monotonic()
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:  # noqa: S310
-            return json.load(r)["choices"][0]["message"]["content"]
-    except urllib.error.HTTPError as e:
-        raise GrokError(f"xAI API error {e.code}: {e.read().decode(errors='replace')[:300]}") from e
-    except (urllib.error.URLError, KeyError, ValueError) as e:
-        raise GrokError(f"xAI API request failed: {e}") from e
+        try:
+            with _urlopen(req, timeout=timeout, retries=retries) as r:
+                status = getattr(r, "status", None) or getattr(r, "code", None) or 200
+                return json.load(r)["choices"][0]["message"]["content"]
+        except urllib.error.HTTPError as e:
+            status = e.code
+            detail = e.read().decode(errors="replace")[:300]
+            if e.code in (401, 403):
+                raise GrokError(explain_error(e)) from e
+            raise GrokError(f"{explain_error(e)} {detail}".strip()) from e
+        except (urllib.error.URLError, TimeoutError, OSError, KeyError, ValueError) as e:
+            raise GrokError(explain_error(e)) from e
+    finally:
+        try:
+            from . import diaglog
+            diaglog.grok_call(model=model, task=task, duration=time.monotonic() - t0, http_status=status)
+        except Exception:
+            pass
 
 
 def parse_reply(text: str) -> dict:
@@ -97,13 +202,15 @@ def render(book: Book, data: dict, model: str) -> str:
     return "\n".join(out)
 
 
-def run(book: Book, out_path: str, model: str | None = None, call=call_api) -> str:
+def run(book: Book, out_path: str, model: str | None = None, call=None) -> str:
     """Returns the output path. Raises GrokError (including when no key is set)."""
+    call = call or call_api
     key = os.environ.get("XAI_API_KEY", "").strip()
     if not key:
         raise GrokError(NO_KEY_MSG)
     model = model or book.grok_model or os.environ.get("XAI_MODEL") or DEFAULT_MODEL
-    reply = call(build_messages(book, manuscript_excerpt(book)), model, key)
+    safe_print("Asking Grok for store listing copy...")
+    reply = call(build_messages(book, manuscript_excerpt(book)), model, key, task="listing")
     text = render(book, parse_reply(reply), model)
     with open(out_path, "w", encoding="utf-8") as f:
         f.write(text)
@@ -188,18 +295,20 @@ def render_task(book: Book, task: str, data: dict, model: str) -> str:
     return "\n".join(out) + "\n"
 
 
-def run_task(book: Book, task: str, out_path: str | None = None, model: str | None = None, call=call_api) -> str:
+def run_task(book: Book, task: str, out_path: str | None = None, model: str | None = None, call=None) -> str:
     """Run one Grok helper and write a Markdown review file. Returns its path. Raises GrokError."""
     if task == "listing":
-        return run(book, out_path or "grok-suggestions.md", model, call)
+        return run(book, out_path or "grok-suggestions.md", model, call or call_api)
     if task not in TASKS:
         raise GrokError(f"unknown Grok task {task!r}. Valid: {', '.join(TASKS)}")
+    call = call or call_api
     key = os.environ.get("XAI_API_KEY", "").strip()
     if not key:
         raise GrokError(NO_KEY_MSG)
     model = model or book.grok_model or os.environ.get("XAI_MODEL") or DEFAULT_MODEL
     titles = [c.title for c in load_chapters(book.chapters_dir, book.scene_break)]
-    reply = call(task_messages(book, task, manuscript_excerpt(book), titles), model, key)
+    safe_print(f"Asking Grok for {TASKS[task]}...")
+    reply = call(task_messages(book, task, manuscript_excerpt(book), titles), model, key, task=task)
     text = render_task(book, task, parse_reply(reply), model)
     out = out_path or str(book.base / "output" / f"grok-{task}.md")
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)

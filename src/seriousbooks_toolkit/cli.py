@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import sys
 import tempfile
+import time
 from pathlib import Path
 
 from . import __version__
@@ -447,6 +448,24 @@ def cmd_gui(a) -> int:
     return 0
 
 
+def cmd_log(a) -> int:
+    """Show or open the diagnostic log at <toolkit home>/logs/seriousbooks.log."""
+    from . import diaglog
+    from .grok import safe_print
+    if a.open_log:
+        r = diaglog.open_log()
+        safe_print(("opened " if r["opened"] else "log file: ") + r["path"])
+    text = diaglog.read_tail(a.tail)
+    if not text:
+        if not a.open_log:
+            safe_print(f"No log yet. It will be created at {diaglog.log_path()}")
+        return 0
+    # Always print the tail unless the user only asked to open the file and left --tail at default?
+    # `log` and `log --tail N` print; `log --open` also prints the tail so they can see it.
+    sys.stdout.write(text if text.endswith("\n") else text + "\n")
+    return 0
+
+
 def cmd_bump(a) -> int:
     from .versioning import bump
     print(f"version is now {bump(a.config, a.level)}")
@@ -553,17 +572,41 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--json", action="store_true"); p.add_argument("--no-profile", action="store_true")
     p = sub.add_parser("gui", help="local browser GUI on 127.0.0.1"); p.set_defaults(fn=cmd_gui)
     p.add_argument("project", nargs="?"); p.add_argument("--port", type=int, default=0, help="0 = pick a free port"); p.add_argument("--no-browser", action="store_true")
+    p = sub.add_parser("log", help="show or open the diagnostic log")
+    p.set_defaults(fn=cmd_log)
+    p.add_argument("--tail", type=int, default=40, metavar="N", help="print the last N lines (default 40)")
+    p.add_argument("--open", action="store_true", dest="open_log", help="open the log file in your default app")
     p = sub.add_parser("bump", help="bump version in book.yaml"); p.set_defaults(fn=cmd_bump)
     p.add_argument("level", choices=["major", "minor", "patch"]); p.add_argument("config", help="project folder or path to book.yaml")
     a = ap.parse_args(argv)
+    from . import diaglog
+    cmd_argv = list(argv if argv is not None else sys.argv[1:])
     try:
-        return a.fn(a)
+        diaglog.info("cli: %s", " ".join(cmd_argv))
+    except Exception:
+        pass
+    t0 = time.monotonic()
+    try:
+        code = a.fn(a)
+        try:
+            diaglog.info("cli finish: exit %s duration=%.1fs", code, time.monotonic() - t0)
+        except Exception:
+            pass
+        return code
     except (ConfigError, FileNotFoundError, FileExistsError) as e:
         print(f"error: {e}", file=sys.stderr)
+        try:
+            diaglog.exception("cli error", exc=e)
+        except Exception:
+            pass
         return 2
     except Exception as e:  # GrokError and network errors print cleanly
-        from .grok import GrokError
+        from .grok import GrokError, explain_error, safe_print
+        try:
+            diaglog.exception("cli error", exc=e)
+        except Exception:
+            pass
         if isinstance(e, GrokError):
-            print(f"grok: {e}", file=sys.stderr)
+            safe_print(f"grok: {explain_error(e)}", file=sys.stderr)
             return 3
         raise

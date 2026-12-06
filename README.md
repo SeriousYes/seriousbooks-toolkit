@@ -111,6 +111,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `library ROOT [--json] [--also-by FILE] [--exclude PATTERN]` | Every toolkit project under a folder in one sorted list (see [Library](#library-many-books)). |
 | `master init\|link\|show` | A shared folder of author material every book inherits. `master init` with no path uses `<home>/_master` (see [Master folder](#master-folder-write-it-once)). |
 | `gui [book-folder]` | Local browser GUI on 127.0.0.1. |
+| `log [--tail N] [--open]` | Show or open the diagnostic log at `<home>/logs/seriousbooks.log`. |
 
 ## Project layout
 
@@ -424,7 +425,7 @@ Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api
 
 ## Draft review
 
-`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/seriousbooks_toolkit/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests, cross-checked against your `reference/` notes. Toggle each check with `--only`, `--skip` or `review.checks`.
+`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/seriousbooks_toolkit/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests (a few chapters at a time, 120-second timeout with one retry), cross-checked against your `reference/` notes. Progress is printed as each chapter is read, then "Checking continuity...", then the saved report path. Toggle each check with `--only`, `--skip` or `review.checks`.
 
 ## Social launch kit
 
@@ -478,9 +479,20 @@ Kindle Vella is not included: Amazon closed it on 26 Feb 2025 ([KDP notice](http
 
 **New book** is a five-step wizard for a first project (it also opens automatically when there are no projects yet): title and author (prefilled from the master), chapters from a folder or files (originals are copied, never moved), front and back matter, an optional cover, then Create book, which writes the folder, runs a build and check, and opens the dashboard with the EPUB and KDP results. **Library** lists every book under a folder (search by title, filter by series or status, click a title to open its dashboard). **Projects** adds an existing folder or creates a new one, defaulting to `<home>/<title-slug>/`. Folder and file fields have a **Browse** button (a native folder picker when the desktop allows it, otherwise a folder list in the page). **Dashboard** shows word, chapter, version, last-build and check-status cards, with dates in a readable local form. **Book settings** covers metadata, license, On/Off toggles for front and back matter (On includes a section when it has content; an existing explicit on stays on if you save it unchanged), and AI usage. Each field has a short (?) help tip, shown on hover or keyboard focus. **Cover** previews the ebook front and the paperback wrap (with trim, bleed and spine guides you can toggle), shows size / DPI / ratio and a plain-language KDP check, and lets you choose an image, open the cover folder, download, rebuild the wrap, or generate a typographic template or optional Grok-art cover. **Preview** opens the latest built EPUB in an in-app reader (offline, no CDNs): page through the spine with Prev/Next or the arrow keys, a Contents list from the book's nav, a device frame (Kindle Paperwhite, phone or tablet), and preview-only font size and theme (white, sepia, dark). If there is no EPUB yet, or chapters have changed since the last build, a **Build now** button rebuilds it. The reader stays on localhost with the same token checks as the rest of the GUI; documents load in a sandboxed iframe with no scripts. **Master settings** is the one place for established author material: Author, Copyright, Also By, AI usage, typography defaults and reusable pages. The default `<home>/_master` is created and registered on first run (existing files are never overwritten). If an older setup-profile still has author details and `author.yaml` is empty, those details are copied in without overwriting anything. The path is shown read-only, with **Change location** to pick another folder.
 
-Light and dark mode follow the system preference; a Light mode / Dark mode button saves your choice. The GUI calls the same code as the CLI. Keyboard-operable (sidebar tab roles with arrow keys, skip link), every control labeled, visible focus rings, all status shown as text in a live region, no audio, no network fonts. Saving book settings rewrites `book.yaml` (comments are lost; `book.yaml.bak` keeps the previous copy).
+Light and dark mode follow the system preference; a Light mode / Dark mode button saves your choice. The GUI calls the same code as the CLI. Long jobs (draft review with Grok, Grok drafts, the social launch kit, cover generation) stream live progress into the output panel and show errors in plain English instead of sitting on "Running...". Keyboard-operable (sidebar tab roles with arrow keys, skip link), every control labeled, visible focus rings, all status shown as text in a live region, no audio, no network fonts. Saving book settings rewrites `book.yaml` (comments are lost; `book.yaml.bak` keeps the previous copy).
 
 `status book.yaml --json` prints version, build, last build with KDP status, word counts per chapter, serial buffer, last backup and revision info (add `--epubcheck` to include epubcheck).
+
+## Troubleshooting
+
+If a button in the GUI seems stuck, or a command fails, look at the diagnostic log:
+
+- In the GUI: **About** → **Open log**, or **Copy log for support** (the last 200 lines, ready to paste into a bug report).
+- On the command line: `seriousbooks log --tail 200`, or `seriousbooks log --open`.
+
+The log is `<toolkit home>/logs/seriousbooks.log` (by default `~/seriousbooks/logs/seriousbooks.log`). It records what you ran, progress, how long it took, and any error, with a full traceback. It never stores your API key or your manuscript text. When you open a bug report, please attach `seriousbooks.log` (or paste the last 200 lines).
+
+If you just set `XAI_API_KEY` and the toolkit still says it isn't set, close the app completely and open it again from the Start menu (or your Applications folder) so it can see the new key.
 
 ## Tests
 

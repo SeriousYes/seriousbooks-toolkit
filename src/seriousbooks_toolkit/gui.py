@@ -10,6 +10,7 @@ import json
 import mimetypes
 import secrets
 import threading
+import time
 import urllib.parse
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -186,17 +187,219 @@ def project_dir(path: str) -> Path:
     return p
 
 
-def run_cli(argv: list[str]) -> dict:
-    buf, err = io.StringIO(), io.StringIO()
-    with LOCK, contextlib.redirect_stdout(buf), contextlib.redirect_stderr(err):
+
+class JobLog(io.TextIOBase):
+    """Thread-safe log buffer. write() is immediate, so the GUI can poll live output."""
+
+    def __init__(self):
+        self._chunks: list[str] = []
+        self._lock = threading.Lock()
+
+    def write(self, s):  # noqa: A003
+        if not s:
+            return 0
+        if not isinstance(s, str):
+            s = s.decode("utf-8", "replace") if isinstance(s, (bytes, bytearray)) else str(s)
+        with self._lock:
+            self._chunks.append(s)
         try:
-            code = cli_main(argv)
-        except SystemExit as e:
-            code = int(e.code or 0)
+            from . import diaglog
+            text = s.strip()
+            if text:
+                # One progress line at a time; titles and paths are OK. Jobs never print manuscript text.
+                for line in text.splitlines():
+                    if line.strip():
+                        diaglog.job_progress(line.strip())
+        except Exception:
+            pass
+        return len(s)
+
+    def flush(self):
+        return None
+
+    def getvalue(self) -> str:
+        with self._lock:
+            return "".join(self._chunks)
+
+    @property
+    def encoding(self):
+        return "utf-8"
+
+    def isatty(self):
+        return False
+
+    def readable(self):
+        return False
+
+    def writable(self):
+        return True
+
+    def seekable(self):
+        return False
+
+
+_JOBS: dict[str, dict] = {}
+_JOBS_LOCK = threading.Lock()
+_MAX_JOBS = 10
+
+
+def _ensure_stdio() -> None:
+    from .gui_launch import _ensure_stdio as _fix
+    _fix()
+
+
+def _exit_code(code) -> int:
+    if code is None:
+        return 0
+    try:
+        return int(code)
+    except (TypeError, ValueError):
+        return 1
+
+
+def _list_job_files(root: Path | None) -> list[str]:
+    if not root:
+        return []
+    p = Path(root)
+    return sorted(str(f.relative_to(p)) for d in ("output", "cover", "backups")
+                  if (p / d).is_dir() for f in (p / d).rglob("*") if f.is_file())[-60:]
+
+
+def run_cli(argv: list[str], log: JobLog | None = None) -> dict:
+    """Run a CLI command in-process, capturing stdout/stderr. Safe when sys.stdout is None (pythonw)."""
+    _ensure_stdio()
+    buf = log or JobLog()
+    t0 = time.monotonic()
+    from . import diaglog
+    from .grok import explain_error
+    diaglog.job_start(" ".join(argv[:1]) or "cli", argv, book=diaglog.argv_book(argv))
+    code = 1
+    try:
+        with LOCK, contextlib.redirect_stdout(buf), contextlib.redirect_stderr(buf):
+            try:
+                code = _exit_code(cli_main(argv))
+            except SystemExit as e:
+                code = _exit_code(e.code)
+            except Exception as e:  # noqa: BLE001
+                try:
+                    buf.write(explain_error(e) + "\n")
+                except Exception:
+                    pass
+                diaglog.exception("job failed", exc=e)
+                code = 1
+    except Exception as e:  # noqa: BLE001  (redirect/stdio failure must not hang the GUI)
+        try:
+            buf.write(explain_error(e) + "\n")
+        except Exception:
+            pass
+        diaglog.exception("job failed before start", exc=e)
+        code = 1
+    diaglog.job_end(code, time.monotonic() - t0)
+    return {"code": code, "log": buf.getvalue()}
+
+
+def start_job(fn, *, name: str, argv: list[str] | None = None, book: str = "",
+              files_root: Path | str | None = None) -> str:
+    """Run fn() in a background thread with stdout captured. fn() -> (code, result|None).
+
+    Returns a job id. Raises ConfigError if another job is still running.
+    """
+    _ensure_stdio()
+    log = JobLog()
+    with _JOBS_LOCK:
+        busy = next((j for j in _JOBS.values() if not j["done"]), None)
+        if busy:
+            raise ConfigError("Please wait, another task is still running.")
+        job_id = secrets.token_urlsafe(12)
+        job = {"id": job_id, "log": log, "code": None, "done": False, "result": None,
+               "files_root": Path(files_root) if files_root else None, "error": None, "name": name}
+        _JOBS[job_id] = job
+        done_ids = [k for k, v in _JOBS.items() if v["done"]]
+        for k in done_ids[:-_MAX_JOBS]:
+            _JOBS.pop(k, None)
+
+    def work():
+        from . import diaglog
+        from .grok import explain_error
+        _ensure_stdio()
+        t0 = time.monotonic()
+        diaglog.job_start(name, argv, book=book or (diaglog.argv_book(argv) if argv else ""))
+        try:
+            with LOCK, contextlib.redirect_stdout(log), contextlib.redirect_stderr(log):
+                try:
+                    code, result = fn()
+                    job["code"] = _exit_code(code)
+                    job["result"] = result
+                except SystemExit as e:
+                    job["code"] = _exit_code(e.code)
+                except Exception as e:  # noqa: BLE001
+                    try:
+                        log.write(explain_error(e) + "\n")
+                    except Exception:
+                        pass
+                    diaglog.exception("job failed: %s" % name, exc=e)
+                    job["code"] = 1
+                    job["error"] = explain_error(e)
         except Exception as e:  # noqa: BLE001
-            err.write(f"error: {e}\n")
-            code = 1
-    return {"code": code, "log": buf.getvalue() + err.getvalue()}
+            try:
+                log.write(explain_error(e) + "\n")
+            except Exception:
+                pass
+            diaglog.exception("job failed before start: %s" % name, exc=e)
+            job["code"] = 1
+            job["error"] = explain_error(e)
+        finally:
+            job["done"] = True
+            diaglog.job_end(job.get("code"), time.monotonic() - t0, err=job.get("error") or "")
+
+    threading.Thread(target=work, daemon=True, name="sb-job-" + name[:40]).start()
+    return job_id
+
+
+def start_cli_job(argv: list[str], files_root: Path | str | None = None) -> str:
+    def fn():
+        try:
+            return _exit_code(cli_main(argv)), None
+        except SystemExit as e:
+            return _exit_code(e.code), None
+    book = ""
+    try:
+        from . import diaglog
+        book = diaglog.argv_book(argv)
+    except Exception:
+        pass
+    return start_job(fn, name=argv[0] if argv else "cli", argv=argv, book=book, files_root=files_root)
+
+
+def job_snapshot(job_id: str) -> dict | None:
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        if not job:
+            return None
+        log = job["log"].getvalue()
+        out = {"job": job_id, "running": not job["done"], "done": job["done"],
+               "code": job["code"], "log": log, "error": job.get("error")}
+        if job["done"]:
+            out["files"] = _list_job_files(job.get("files_root"))
+            if job.get("result") is not None:
+                out["result"] = job["result"]
+                if isinstance(job["result"], dict):
+                    for k, v in job["result"].items():
+                        out.setdefault(k, v)
+        return out
+
+
+def wait_job(job_id: str, timeout: float = 60.0) -> dict:
+    """For tests: poll until the job finishes."""
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < timeout:
+        snap = job_snapshot(job_id)
+        if not snap:
+            raise KeyError(job_id)
+        if snap["done"]:
+            return snap
+        time.sleep(0.05)
+    raise TimeoutError(f"job {job_id} did not finish in {timeout}s")
 
 
 def schema() -> dict:
@@ -320,6 +523,14 @@ def new_handler(token: str, port_getter):
                 if method == "POST":
                     n = int(self.headers.get("Content-Length") or 0)
                     body = json.loads(self.rfile.read(n) or b"{}")
+                try:
+                    from . import diaglog
+                    act = (body or {}).get("action") or q.get("action") or ""
+                    book = (body or {}).get("path") or q.get("path") or ""
+                    if u.path not in ("/api/job", "/preview/doc", "/preview/asset", "/file", "/"):
+                        diaglog.gui_request(method, u.path, action=str(act or ""), book=str(book or ""))
+                except Exception:
+                    pass
                 return self._route(method, u.path, q, body)
             except ConfigError as e:
                 return self._send(400, {"error": str(e)})
@@ -330,6 +541,22 @@ def new_handler(token: str, port_getter):
 
         def _route(self, method, path, q, body):
             S = self._send
+            if path == "/api/job":
+                jid = q.get("id") or (body or {}).get("id") or (body or {}).get("job") or ""
+                snap = job_snapshot(jid)
+                if not snap:
+                    return S(404, {"error": "no job with that id"})
+                return S(200, snap)
+            if path == "/api/log":
+                from . import diaglog
+                if method == "POST" and (body or {}).get("action") == "open":
+                    return S(200, diaglog.open_log())
+                n = 200
+                try:
+                    n = int(q.get("tail") or (body or {}).get("tail") or 200)
+                except (TypeError, ValueError):
+                    n = 200
+                return S(200, {"path": str(diaglog.log_path()), "text": diaglog.read_tail(n), "tail": n})
             if path == "/api/schema":
                 return S(200, schema())
             if path == "/api/projects":
@@ -494,18 +721,36 @@ def new_handler(token: str, port_getter):
                     if mode == "grok" and not cv.has_xai_key():
                         return S(200, {"ok": False, "need_key": True, "error": cv.NO_KEY_MSG,
                                        "console": "https://console.x.ai"})
-                    try:
-                        r = cv.generate_covers(
-                            book, mode=mode, preset=body.get("template") or body.get("preset") or "classic",
-                            palette=body.get("palette"), font_id=body.get("font"),
-                            art_path=body.get("art") or body.get("background") or None,
-                            prompt=body.get("prompt"), count=int(body["count"]) if body.get("count") else (3 if mode == "grok" else 1),
-                            pages=int(body["pages"]) if body.get("pages") else None,
-                            paper=body.get("paper"), use=bool(body.get("use")),
-                        )
-                    except ConfigError as e:
-                        return S(200, {"ok": False, "error": str(e), "need_key": "XAI_API_KEY" in str(e)})
-                    return S(200, {"ok": True, **r, "state": cv.cover_state(load_config(pth))})
+                    opts = {
+                        "mode": mode,
+                        "preset": body.get("template") or body.get("preset") or "classic",
+                        "palette": body.get("palette"),
+                        "font_id": body.get("font"),
+                        "art_path": body.get("art") or body.get("background") or None,
+                        "prompt": body.get("prompt"),
+                        "count": int(body["count"]) if body.get("count") else (3 if mode == "grok" else 1),
+                        "pages": int(body["pages"]) if body.get("pages") else None,
+                        "paper": body.get("paper"),
+                        "use": bool(body.get("use")),
+                    }
+
+                    def fn():
+                        from .grok import explain_error, safe_print
+                        safe_print("Asking Grok for cover art (this is billed by xAI)..." if mode == "grok"
+                                   else "Rendering cover...")
+                        try:
+                            r = cv.generate_covers(load_config(pth), **opts)
+                            result = {"ok": True, **r, "state": cv.cover_state(load_config(pth))}
+                            safe_print("Cover generated." if len(r.get("options") or []) != 1
+                                       else "Cover ready.")
+                            return 0, result
+                        except Exception as e:  # noqa: BLE001
+                            msg = explain_error(e)
+                            safe_print(msg)
+                            return 1, {"ok": False, "error": msg, "need_key": "XAI_API_KEY" in str(e)}
+
+                    job_id = start_job(fn, name="cover generate", book=str(pth), files_root=pth)
+                    return S(200, {"job": job_id, "running": True})
                 raise ConfigError(f"unknown cover action {act}")
             if path == "/api/preview":
                 from . import preview as pv
@@ -535,10 +780,9 @@ def new_handler(token: str, port_getter):
                 act = body.get("action")
                 if act not in ACTIONS:
                     return S(400, {"error": f"unknown action {act}"})
-                r = run_cli(ACTIONS[act](str(p), body.get("options") or {}))
-                r["files"] = sorted(str(f.relative_to(p)) for d in ("output", "cover", "backups")
-                                    if (p / d).is_dir() for f in (p / d).rglob("*") if f.is_file())[-60:]
-                return S(200, r)
+                argv = ACTIONS[act](str(p), body.get("options") or {})
+                job_id = start_cli_job(argv, files_root=p)
+                return S(200, {"job": job_id, "running": True})
             if path == "/file":
                 f = (p / q.get("rel", "")).resolve()
                 if p not in f.parents or not f.is_file() or any(x.startswith(".") for x in f.relative_to(p).parts):

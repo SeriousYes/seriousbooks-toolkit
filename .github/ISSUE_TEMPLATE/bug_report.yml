@@ -53,6 +53,16 @@ body:
     validations:
       required: true
   - type: textarea
+    id: log
+    attributes:
+      label: Diagnostic log
+      description: >
+        Please attach seriousbooks.log, or paste the last 200 lines.
+        In the GUI use About → Copy log for support. On the command line run
+        `seriousbooks log --tail 200`. The log does not include your API key
+        or manuscript text, but please glance through it before attaching.
+      placeholder: Paste the last 200 lines of seriousbooks.log here, or attach the file.
+  - type: textarea
     id: sample
     attributes:
       label: Tiny sample (optional)

@@ -10,6 +10,7 @@ from PIL import Image
 from seriousbooks_toolkit import cover
 from seriousbooks_toolkit.cli import main
 from seriousbooks_toolkit.config import ConfigError, load_config
+from conftest import wait_gui_job
 from tests.test_modules import _gui
 
 
@@ -131,10 +132,9 @@ def test_gui_cover_endpoints_token_protected(proj, tmp_path, monkeypatch):
         assert st["image_url"] == "https://api.x.ai/v1/images/generations"
 
         # Template generate through the token-protected endpoint
-        code, body = call("/api/cover", {"path": str(proj), "action": "generate", "mode": "template",
+        code, r = wait_gui_job(call, "/api/cover", {"path": str(proj), "action": "generate", "mode": "template",
                                          "template": "minimal", "pages": 110})
         assert code == 200
-        r = json.loads(body)
         assert r["ok"] and r["options"] and Image.open(proj / r["options"][0]["ebook"]["rel"]).size == (1600, 2560)
 
         old = (proj / "cover" / "cover.jpg")
@@ -173,10 +173,9 @@ def test_gui_cover_endpoints_token_protected(proj, tmp_path, monkeypatch):
             def read(self, *a): return payload
         monkeypatch.setattr(cover, "_urlopen", lambda req, timeout=0: R())
         # New server would be needed to pick up env? has_xai_key is read per request from env, good.
-        code, body = call("/api/cover", {"path": str(proj), "action": "generate", "mode": "grok",
+        code, grok = wait_gui_job(call, "/api/cover", {"path": str(proj), "action": "generate", "mode": "grok",
                                          "template": "classic", "count": 2, "pages": 90})
         assert code == 200
-        grok = json.loads(body)
         assert grok["ok"] and len(grok["options"]) == 2 and grok["ai_disclosure"] is True
 
         # Friendly no-key response (does not crash)

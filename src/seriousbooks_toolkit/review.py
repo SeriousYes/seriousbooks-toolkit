@@ -9,12 +9,15 @@ import json
 import os
 import re
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from importlib import resources
 from pathlib import Path
 
 from .config import Book
 from .convert import Chapter, find_files, load_chapter, load_chapters
-from .grok import GrokError, NO_KEY_MSG, call_api, parse_reply, DEFAULT_MODEL
+from . import grok as _grok
+from .grok import (DEFAULT_MODEL, GrokError, NO_KEY_MSG, POOL_SIZE,
+                   parse_reply, safe_print)
 
 LOCAL = ("repeats", "phrases", "aiisms")
 GROK = ("timeline", "plot")
@@ -131,24 +134,43 @@ def reference_text(book: Book, limit: int = 20000) -> str:
     return "\n\n".join(parts)[:limit]
 
 
-def _ask(call, key, model, system, user) -> dict:
-    return parse_reply(call([{"role": "system", "content": system}, {"role": "user", "content": user}], model, key))
+def _ask(call, key, model, system, user, task: str = "review") -> dict:
+    return parse_reply(call([{"role": "system", "content": system}, {"role": "user", "content": user}],
+                            model, key, task=task))
 
 
-def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=call_api, model: str | None = None) -> str:
+def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=None, model: str | None = None) -> str:
+    call = call or _grok.call_api
     key = os.environ.get("XAI_API_KEY", "").strip()
     if not key:
         raise GrokError(NO_KEY_MSG)
     model = model or book.grok_model or os.environ.get("XAI_MODEL") or DEFAULT_MODEL
     sys1 = "You are a careful continuity editor. Reply with ONLY a JSON object. Use only what the text says."
-    digests = []
-    for i, c in enumerate(chs, 1):  # step 1: one small call per chapter
+    n = len(chs)
+    safe_print(f"Asking Grok to read {n} chapter{'s' if n != 1 else ''} (this can take a few minutes)...")
+
+    def digest_one(i: int, c: Chapter) -> str:
+        safe_print(f"Reading chapter {i} of {n}: {c.title}...")
         d = _ask(call, key, model, sys1,
                  f"Chapter {i}: {c.title}\n\nReturn JSON {{\"events\": [{{\"when\": str, \"what\": str}}], "
                  f"\"facts\": [{{\"subject\": str, \"fact\": str}}], \"open_threads\": [str]}}. "
                  f"'when' is any time cue in the text (day, hour, season, 'two days later'). Keep it under 15 items each.\n\n"
-                 + " ".join(c.text.split())[:12000])
-        digests.append(f"Chapter {i} ({c.title}): " + json.dumps(d, ensure_ascii=False))
+                 + " ".join(c.text.split())[:12000],
+                 task="review-digest")
+        return f"Chapter {i} ({c.title}): " + json.dumps(d, ensure_ascii=False)
+
+    digests = [""] * n
+    workers = max(1, min(POOL_SIZE, n))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futs = {pool.submit(digest_one, i, c): i for i, c in enumerate(chs, 1)}
+        try:
+            for fut in as_completed(futs):
+                i = futs[fut]
+                digests[i - 1] = fut.result()
+        except Exception:
+            for fut in futs:
+                fut.cancel()
+            raise
     ref = reference_text(book)
     ask = []
     if "timeline" in checks:
@@ -157,10 +179,12 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=call_api,
     if "plot" in checks:
         ask.append('"plot": [{"chapters": [int], "issue": str, "suggestion": str}]  (plot holes, contradictions of fact, '
                    "dropped threads, mismatches with the reference notes)")
+    safe_print("Checking continuity...")
     res = _ask(call, key, model, sys1,
                "Digests of each chapter follow" + (", then the author's reference notes (world bible, dramatis personae, outline)" if ref else "")
                + ". Find problems. Return JSON with keys:\n" + "\n".join(ask) + "\nUse [] when nothing is wrong. Cite chapter numbers.\n\n"
-               + "\n".join(digests) + (f"\n\nREFERENCE NOTES:\n{ref}" if ref else ""))
+               + "\n".join(digests) + (f"\n\nREFERENCE NOTES:\n{ref}" if ref else ""),
+               task="review-continuity")
     out = []
     for k, title in (("timeline", "Timeline continuity"), ("plot", "Plot holes and inconsistencies")):
         if k not in checks:
@@ -177,7 +201,7 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=call_api,
     return "\n".join(out)
 
 
-def run_review(book: Book, checks: set[str], call=call_api, model: str | None = None) -> tuple[str, list[str]]:
+def run_review(book: Book, checks: set[str], call=None, model: str | None = None) -> tuple[str, list[str]]:
     """Returns (markdown report, notes about skipped checks)."""
     notes: list[str] = []
     chs = load_chapters(book.chapters_dir, book.scene_break, book.interludes_enabled(), notes)
@@ -193,7 +217,7 @@ def run_review(book: Book, checks: set[str], call=call_api, model: str | None = 
     g = checks & set(GROK)
     if g:
         try:
-            out.append(grok_review(book, chs, g, call, model))
+            out.append(grok_review(book, chs, g, call or _grok.call_api, model))
         except GrokError as e:
             notes.append(str(e))
             out.append("## Grok checks skipped\n\n" + str(e) + "\n")

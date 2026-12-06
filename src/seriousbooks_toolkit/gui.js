@@ -37,6 +37,18 @@ async function api(p, body) {
   return j;
 }
 
+async function watchJob(start, onLog) {
+  if (start && start.error && !start.job) throw new Error(start.error);
+  if (!start || !start.job) return start || {};
+  const id = start.job;
+  for (;;) {
+    const r = await api("/api/job?id=" + encodeURIComponent(id));
+    if (onLog) onLog(r.log || "Running...");
+    if (r.done) return r;
+    await new Promise(res => setTimeout(res, 300));
+  }
+}
+
 function say(m, kind) {
   const el = $("#msg");
   el.textContent = m || "";
@@ -1330,7 +1342,7 @@ const VIEWS = {
         msg.textContent = mode === "grok" ? "Asking Grok for cover art (this is billed by xAI)..." : "Rendering cover...";
         $("#cv-go").disabled = true;
         try {
-          const r = await api("/api/cover", {
+          const start = await api("/api/cover", {
             path: proj, action: "generate", mode,
             template: $("#cv-preset").value, palette: $("#cv-palette").value, font: $("#cv-font").value,
             art: ($("#cv-bg") && $("#cv-bg").value) || "",
@@ -1338,15 +1350,25 @@ const VIEWS = {
             count: ($("#cv-count") && $("#cv-count").value) || (mode === "grok" ? 3 : 1),
             pages: $("#cv-pages").value
           });
-          if (!r.ok) {
-            msg.textContent = r.error || "Generation did not finish.";
-            if (r.need_key) say("Add your xAI API key to use Grok art.", "error");
-            else say(r.error || "Generation failed.", "error");
+          if (start.need_key && start.ok === false && !start.job) {
+            msg.textContent = start.error || "Add your xAI API key to use Grok art.";
+            say("Add your xAI API key to use Grok art.", "error");
             return;
           }
-          msg.textContent = r.options.length === 1 ? "Cover ready. Use this cover to set it as the book cover (the old file is kept)." : r.options.length + " options ready. Pick one to use; the old cover file is kept.";
-          st = r.state || st;
-          showOptions(r.options, r.ai_disclosure);
+          const r = await watchJob(start, log => {
+            const lines = (log || "").split("\n").filter(Boolean);
+            msg.textContent = lines[lines.length - 1] || "Generating cover...";
+          });
+          const payload = r.result || r;
+          if (!payload.ok) {
+            msg.textContent = payload.error || r.error || r.log || "Generation did not finish.";
+            if (payload.need_key) say("Add your xAI API key to use Grok art.", "error");
+            else say(payload.error || "Generation failed.", "error");
+            return;
+          }
+          msg.textContent = payload.options.length === 1 ? "Cover ready. Use this cover to set it as the book cover (the old file is kept)." : payload.options.length + " options ready. Pick one to use; the old cover file is kept.";
+          st = payload.state || st;
+          showOptions(payload.options, payload.ai_disclosure);
           say("Cover generated.");
         } catch (e) {
           msg.textContent = e.message;
@@ -1568,6 +1590,15 @@ const VIEWS = {
         <h3>Updates</h3>
         <p id="upd-ver"></p>
         <label class="inline-check"><input type="checkbox" id="upd-on"> Tell me when a new version is out (checks GitHub once a day)</label>
+      </div>
+      <div class="card">
+        <h3>Diagnostic log</h3>
+        <p class="lede">If something goes wrong, this log shows what ran, how long it took, and any error. It does not store your API key or your book text.</p>
+        <p class="hint" id="log-path"></p>
+        <div class="btn-row">
+          <button type="button" class="btn secondary" id="log-open">Open log</button>
+          <button type="button" class="btn secondary" id="log-copy">Copy log for support</button>
+        </div>
       </div>`;
     try {
       const u = await api("/api/update");
@@ -1577,6 +1608,30 @@ const VIEWS = {
     $("#upd-on").onchange = async e => {
       try { await api("/api/update", { enabled: e.target.checked }); say(e.target.checked ? "Update notices are on." : "Update notices are off."); }
       catch (er) { say("Error: " + er.message, "error"); }
+    };
+    try {
+      const lg = await api("/api/log?tail=1");
+      $("#log-path").textContent = "Saved at " + lg.path;
+    } catch (_) {}
+    $("#log-open").onclick = async () => {
+      try {
+        const r = await api("/api/log", { action: "open" });
+        say(r.opened ? "Opened " + r.path : "Log file: " + r.path + " (could not open it automatically)");
+      } catch (er) { say("Error: " + er.message, "error"); }
+    };
+    $("#log-copy").onclick = async () => {
+      try {
+        const r = await api("/api/log?tail=200");
+        const text = r.text || "(The log is empty so far.)";
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+          say("Copied the last 200 log lines. You can paste them into a bug report.");
+        } else {
+          say("Copy this log and paste it into a bug report.");
+          $("#logtext").textContent = text;
+          setLogOpen(true);
+        }
+      } catch (er) { say("Error: " + er.message, "error"); }
     };
   },
 };
@@ -1594,9 +1649,11 @@ async function runAct(a, opt) {
   const map = { "build-print": ["build", { print: 1 }], "build-author": ["build", { author: 1 }], "review-grok": ["review", { grok: 1 }], "cover-wrap": ["cover", { kind: "wrap" }] };
   const [act, o] = map[a] || [a, {}];
   try {
-    const r = await api("/api/run", { path: proj, action: act, options: { ...o, ...(opt || {}) } });
-    $("#logtext").textContent = r.log || "(no output)";
-    say((r.code == 0 ? "Finished: " : "Finished with problems: ") + a);
+    const start = await api("/api/run", { path: proj, action: act, options: { ...o, ...(opt || {}) } });
+    const r = await watchJob(start, log => { $("#logtext").textContent = log || "Running..."; });
+    $("#logtext").textContent = r.log || (r.error ? ("Error: " + r.error) : "(no output)");
+    if (r.code == 0) say("Finished: " + a);
+    else say("Finished with problems: " + a + (r.error ? " — " + r.error : ""), "error");
     const ul = $("#files");
     if (ul) ul.innerHTML = (r.files || []).map(f => `<li><a href="/file?path=${encodeURIComponent(proj)}&rel=${encodeURIComponent(f)}&t=${T}" download>${esc(f)}</a></li>`).join("");
   } catch (e) {

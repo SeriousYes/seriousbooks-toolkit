@@ -430,8 +430,10 @@ NO_KEY_MSG = ("XAI_API_KEY is not set, so Grok cover art is skipped.\n"
               "Image generation is billed by xAI. The typographic templates work without a key.")
 
 
-def _urlopen(req, timeout=300):
-    return urllib.request.urlopen(req, timeout=timeout)  # noqa: S310 (patched in tests)
+def _urlopen(req, timeout=120, retries=1):
+    """Hook that tests can patch. Uses the shared opener (timeout, one retry, no auto-proxy)."""
+    from .grok import open_url
+    return open_url(req, timeout=timeout, retries=retries)
 
 
 def has_xai_key() -> bool:
@@ -475,16 +477,31 @@ def generate_arts(book: Book, prompt: str | None = None, model: str | None = Non
     }
     req = urllib.request.Request(IMAGE_URL, data=json.dumps(body).encode(),
                                  headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})
+    from .grok import explain_error, safe_print
+    from . import diaglog
+    import time as _time
+    safe_print(f"Asking Grok for {n} cover image{'s' if n != 1 else ''} (this is billed by xAI)...")
+    status = None
+    t0 = _time.monotonic()
     try:
-        with _urlopen(req) as r:
-            payload = json.load(r)
-        items = payload["data"]
-        return [_image_from_item(item) for item in items[:n]]
-    except urllib.error.HTTPError as e:
-        detail = e.read().decode(errors="replace")[:300]
-        raise ConfigError(f"xAI image request failed ({e.code}): {detail}") from e
-    except (urllib.error.URLError, KeyError, IndexError, ValueError) as e:
-        raise ConfigError(f"xAI image request failed: {e}") from e
+        try:
+            with _urlopen(req, timeout=120) as r:
+                status = getattr(r, "status", None) or getattr(r, "code", None) or 200
+                payload = json.load(r)
+            items = payload["data"]
+            return [_image_from_item(item) for item in items[:n]]
+        except urllib.error.HTTPError as e:
+            status = e.code
+            detail = e.read().decode(errors="replace")[:300]
+            raise ConfigError(f"{explain_error(e)} {detail}".strip()) from e
+        except (urllib.error.URLError, TimeoutError, OSError, KeyError, IndexError, ValueError) as e:
+            raise ConfigError(explain_error(e)) from e
+    finally:
+        try:
+            diaglog.grok_call(model=body["model"], task="cover-art",
+                              duration=_time.monotonic() - t0, http_status=status)
+        except Exception:
+            pass
 
 
 def generate_art(book: Book, prompt: str | None = None, model: str | None = None) -> Image.Image:
@@ -926,7 +943,9 @@ def generate_covers(book: Book, *, mode: str = "template", preset: str = "classi
     out_dir = book.base / "cover" / "generated"
     out_dir.mkdir(parents=True, exist_ok=True)
     options = []
+    from .grok import safe_print as _say
     for i, art in enumerate(arts, 1):
+        _say(f"Rendering cover option {i} of {len(arts)}...")
         stem = f"{stamp}-{mode}-{preset}-{i}"
         ebook = out_dir / f"{stem}-ebook.png"
         wrap_png = out_dir / f"{stem}-wrap.png"

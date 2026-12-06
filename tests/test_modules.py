@@ -49,10 +49,10 @@ def test_grok_request_shape(monkeypatch):
         def __exit__(self, *a): pass
         def read(self): return json.dumps({"choices": [{"message": {"content": "hi"}}]}).encode()
 
-    def fake_open(req, timeout=0):
+    def fake_open(req, timeout=0, retries=0):
         captured["url"], captured["auth"] = req.full_url, req.headers["Authorization"]
         return R()
-    monkeypatch.setattr(grok.urllib.request, "urlopen", fake_open)
+    monkeypatch.setattr(grok, "_urlopen", fake_open)
     assert grok.call_api([{"role": "user", "content": "x"}], "m", "k") == "hi"
     assert captured["url"] == "https://api.x.ai/v1/chat/completions" and captured["auth"] == "Bearer k"
 
@@ -501,8 +501,8 @@ def test_gui_api(proj):
         bad = dict(data, language="not a language!!")
         code, body = call("/api/settings", {"path": str(proj), "data": bad})
         assert code == 400 and "Changed Subtitle" in (proj / "book.yaml").read_text()    # refuses to save a config that will not load
-        code, body = call("/api/run", {"path": str(proj), "action": "build", "options": {}})
-        r = json.loads(body)
+        from conftest import wait_gui_job
+        code, r = wait_gui_job(call, "/api/run", {"path": str(proj), "action": "build", "options": {}})
         assert code == 200 and r["code"] == 0 and "wrote" in r["log"] and any(f.endswith(".epub") for f in r["files"])
         rel = next(f for f in r["files"] if f.endswith(".epub"))
         code, body = call(f"/file?path={proj}&rel={rel}&t={token}")

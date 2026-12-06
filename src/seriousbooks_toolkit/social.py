@@ -12,7 +12,8 @@ from PIL import Image, ImageDraw
 
 from .config import Book
 from .cover import THEMES, draw_lines, fit_cover, fit_text, font, gradient, quotes_of
-from .grok import DEFAULT_MODEL, GrokError, NO_KEY_MSG, call_api, parse_reply
+from . import grok as _grok
+from .grok import DEFAULT_MODEL, GrokError, NO_KEY_MSG, parse_reply, safe_print
 from .profile import PLATFORMS
 
 SIZES = {"instagram-square": (1080, 1080), "instagram-portrait": (1080, 1350),
@@ -46,7 +47,8 @@ def template_copy(book: Book, platforms: list[str]) -> dict:
     return {"posts": posts, "scripts": scripts, "source": "template"}
 
 
-def grok_copy(book: Book, platforms: list[str], call=call_api, model: str | None = None) -> dict:
+def grok_copy(book: Book, platforms: list[str], call=None, model: str | None = None) -> dict:
+    call = call or _grok.call_api
     key = os.environ.get("XAI_API_KEY", "").strip()
     if not key:
         raise GrokError(NO_KEY_MSG)
@@ -58,7 +60,8 @@ def grok_copy(book: Book, platforms: list[str], call=call_api, model: str | None
                'Return {"posts": {platform: {"post": str, "hashtags": str}}, "scripts": '
                '[{"hook": str, "beats": [str], "cta": str}]} with 3 short TikTok/Reel script ideas. '
                "No invented facts, no claims about reviews or sales.")}]
-    d = parse_reply(call(msg, model, key))
+    safe_print("Asking Grok for launch copy...")
+    d = parse_reply(call(msg, model, key, task="social"))
     d["source"] = f"grok ({model})"
     return d
 
@@ -109,15 +112,16 @@ def announce_graphic(book: Book, size, theme: str, cover: Image.Image | None) ->
 
 
 def make_social(book: Book, out_dir: Path, theme: str = "midnight", platforms: list[str] | None = None,
-                use_grok: bool = True, call=call_api, model: str | None = None) -> dict:
+                use_grok: bool = True, call=None, model: str | None = None) -> dict:
     platforms = platforms or [p for p in (book.data.get("social") or {}) if p in PLATFORMS] or DEFAULT_PLATFORMS
     note = ""
     copy = None
     if use_grok:
         try:
-            copy = grok_copy(book, platforms, call, model)
+            copy = grok_copy(book, platforms, call or _grok.call_api, model)
         except GrokError as e:
             note = str(e).splitlines()[0] + " Using template copy instead."
+            safe_print(note)
     if copy is None:
         copy = template_copy(book, platforms)
     out_dir.mkdir(parents=True, exist_ok=True)

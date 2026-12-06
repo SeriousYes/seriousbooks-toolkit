@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.2
+
+- Draft review with Grok no longer sits on "Running..." with no output. The GUI now streams live progress (for example "Reading chapter 3 of 42: Title...", then "Checking continuity...", then the saved report path). Errors (missing key, network, timeout, or a crash in the worker) show in the output in plain English and the job ends; it never hangs silently. The same live progress and error handling apply to Grok drafts, the social launch kit, and cover generation. Chapter digest calls run a few at a time (up to 4), each with a 120-second timeout and one retry. The GUI is safe under pythonw on Windows, where stdout can be None.
+- Diagnostic log: every command and GUI action is recorded at `<toolkit home>/logs/seriousbooks.log` (rotating, about 1 MB × 5, local-time stamps). It includes the job name, arguments, book path, progress, finish status, duration, and a full traceback on errors. Grok calls are logged as model, task, duration and HTTP status only — never the API key, Authorization headers, or manuscript / prompt text. In the GUI, **About** has **Open log** and **Copy log for support** (last 200 lines). On the command line: `seriousbooks log [--tail N] [--open]`.
+
+
 ## 0.13.1
 
 - Update closes a running toolkit before installing, so Windows no longer fails with WinError 32 (`seriousbooks-gui.exe` is being used by another process) when **Update SeriousBooks Toolkit** is run while the app is open. It prints "Closing SeriousBooks Toolkit so it can update...", waits briefly, and reopens the GUI after a successful update. If the install still cannot replace a file, it says to close the app and retry. The Mac/Linux installer does the same with `pkill`.
