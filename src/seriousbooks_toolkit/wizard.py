@@ -187,7 +187,7 @@ def create_book(
         shutil.copy2(src, target)  # copy only; never move or delete the original
         if not src.is_file():
             raise ConfigError(f"original chapter is missing after copy (it was not supposed to be moved): {src}")
-        copied.append({"source": str(src), "dest": str(target.relative_to(root))})
+        copied.append({"source": str(src), "dest": target.relative_to(root).as_posix()})
     if not copied:
         (root / "chapters" / "01-chapter-one.md").write_text(CH1, encoding="utf-8")
 
@@ -203,7 +203,7 @@ def create_book(
         shutil.copy2(img, dest_cover)
         if not img.is_file():
             raise ConfigError(f"original cover is missing after copy (it was not supposed to be moved): {img}")
-        cover_rel = str(dest_cover.relative_to(root))
+        cover_rel = dest_cover.relative_to(root).as_posix()
 
     cfg: dict = {"title": title, "author": author, "language": "en"}
     if (subtitle or "").strip():
@@ -242,7 +242,7 @@ def create_book(
         result["build"] = built
         result["check"] = checked
         result["files"] = sorted(
-            str(f.relative_to(root))
+            f.relative_to(root).as_posix()
             for d in ("output", "cover")
             if (root / d).is_dir()
             for f in (root / d).rglob("*")
