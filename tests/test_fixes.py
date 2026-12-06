@@ -2,6 +2,8 @@
 import json
 from pathlib import Path
 import re
+import shutil
+import subprocess
 import zipfile
 
 import pytest
@@ -520,12 +522,24 @@ def test_gui_library_and_master(tmp_path):
 
 
 # ---- print PDF front matter (v0.2.1 regression) --------------------------------
+
+def pdf_text(path):
+    """Extract layout text from a print PDF. Skips if Poppler is not installed."""
+    exe = shutil.which("pdftotext")
+    if not exe:
+        pytest.skip("pdftotext (Poppler) is not installed")
+    return subprocess.check_output(
+        [exe, "-enc", "UTF-8", "-layout", str(path), "-"],
+        text=True,
+        encoding="utf-8",
+    )
+
+
 def test_print_front_matter_title_and_page_count(tmp_path):
     """Title is on page 1; copyright heading + AI usage share a page; page count is stable.
 
     Uses ReportLab's bundled Vera so the count does not depend on which system fonts are installed.
     """
-    import subprocess
     import reportlab
     from seriousbooks_toolkit.print import build_print_pdf
 
@@ -552,7 +566,7 @@ def test_print_front_matter_title_and_page_count(tmp_path):
     book = load_config(root / "book.yaml", use_profile=False)
     r = build_print_pdf(book, tmp_path / "harbour.pdf")
     assert r["pages"] in (38, 39)  # 39 if AI Usage needs its own page after a tight copyright
-    text = subprocess.check_output(["pdftotext", "-layout", str(tmp_path / "harbour.pdf"), "-"], text=True)
+    text = pdf_text(tmp_path / "harbour.pdf")
     pages = [" ".join(p.split()) for p in text.split("\f")]
     page1 = pages[0]
     assert "The Harbour Bell" in page1 and "An Invented Tale" in page1 and "Ann Invented" in page1
@@ -568,7 +582,6 @@ def test_print_front_matter_title_and_page_count(tmp_path):
 
 def test_print_ai_usage_moves_whole_if_it_does_not_fit(tmp_path):
     """If copyright + AI Usage do not fit on one page, the whole AI Usage block starts on the next page."""
-    import subprocess
     import reportlab
     from seriousbooks_toolkit.print import build_print_pdf
 
@@ -592,7 +605,7 @@ def test_print_ai_usage_moves_whole_if_it_does_not_fit(tmp_path):
               print={"trim": "6x9", "paper": "white", "chapters_start_recto": True, "fonts": fonts})
     r = build_print_pdf(load_config(root / "book.yaml", use_profile=False), tmp_path / "overflow.pdf")
     assert r["pages"] >= 24
-    text = subprocess.check_output(["pdftotext", "-layout", str(tmp_path / "overflow.pdf"), "-"], text=True)
+    text = pdf_text(tmp_path / "overflow.pdf")
     pages = [" ".join(p.split()) for p in text.split("\f")]
     assert "The Overflow Example" in pages[0]
     cr = next(i for i, p in enumerate(pages) if "COPYRIGHT" in p)

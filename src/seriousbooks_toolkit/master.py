@@ -394,7 +394,9 @@ def link_book(config_path: str | Path, master: str | Path) -> Path:
     text = p.read_text(encoding="utf-8")
     line = f"master: {yaml.safe_dump(shown).strip().removesuffix('...').strip()}"
     if re.search(r"(?m)^master:.*$", text):
-        text = re.sub(r"(?m)^master:.*$", line, text, count=1)
+        # A function replacement so Windows paths like ..\shared are not
+        # treated as regex backslash escapes (\s, \b, ...).
+        text = re.sub(r"(?m)^master:.*$", lambda _m: line, text, count=1)
     else:
         text = line + "\n" + text
     p.write_text(text, encoding="utf-8")
