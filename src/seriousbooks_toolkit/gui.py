@@ -357,7 +357,7 @@ async serial(m){m.innerHTML='<h2>Serial schedule</h2><button class="act" id="s">
  $("#s").onclick=async()=>{await runAct("serial-schedule");try{const r=await fetch("/file?path="+encodeURIComponent(proj)+"&rel=output/serial/schedule.md&t="+T);$("#sp").textContent=await r.text()}catch(e){}}},
 async about(m){m.innerHTML=`<h2>About SeriousBooks Toolkit</h2><p>Free, open-source (MIT) EPUB, print and launch toolkit for indie authors. Every feature is free; nothing is locked.</p>
  <h3>Support this project (optional)</h3><p>If it saves you time you can chip in, but you never have to. This project is optional donationware.</p><ul>
- <li>X Money: <a href="https://x.com/i/money/pay/Seriousyes">https://x.com/i/money/pay/Seriousyes</a></li><li>Ko-fi: coming soon</li></ul>
+ <li>X Money: <a href="https://x.com/i/money/pay/Seriousyes">https://x.com/i/money/pay/Seriousyes</a></li><li>Ko-fi: <a href="https://ko-fi.com/SeriousYes">https://ko-fi.com/SeriousYes</a></li></ul>
  <p>Other ways to help: report bugs, share it with another author, or send a pull request.</p>`},
 async profile(m){const p=await api("/api/profile");SCH=await api("/api/schema");const f=(id,l,v)=>`<label for="${id}">${l}</label><input type="text" id="${id}" value="${esc(v||"")}">`;
  m.innerHTML=`<h2>Author profile</h2><p>Saved in your user config folder and inherited by new books.</p><form id="pf">${f("legal","Legal author name",p.legal_name)}${f("pen","Pen name",p.pen_name)}<label for="plic">Default license</label><select id="plic">`+

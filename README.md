@@ -295,9 +295,9 @@ The Grok API, cloud APIs and image generation are mocked; no live calls, no mone
 SeriousBooks Toolkit is optional donationware: free and MIT licensed, with no locked features and no nags. If it helps you, you can chip in here:
 
 - [X Money](https://x.com/i/money/pay/Seriousyes)
-- Ko-fi: coming soon
+- [Ko-fi](https://ko-fi.com/SeriousYes)
 
-The Sponsor button on the GitHub repo points at the same X Money link.
+The Sponsor button on the GitHub repo points at the same X Money and Ko-fi links.
 
 ## License
 
