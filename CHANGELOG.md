@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.4
+
+- Draft review with Grok: the final continuity check (all chapter summaries at once) no longer uses the same 120-second limit as a single chapter, so a long book does not time out after the chapters already succeeded and then blame your internet. That last call now streams the reply (so a long think does not look like a dead connection), can wait up to 10 minutes (set `grok.timeout` / `grok_timeout` in book.yaml, or the `XAI_TIMEOUT` environment variable), and prints `still working... (Ns)` about every 30 seconds. Books with more than 12 chapters are checked in batches of 12, then combined. Chapter summaries are saved under `output/.grok-cache/` (keyed by the chapter text and the model), so running the review again skips chapters that have not changed. `--fresh` on the command line, or the "Start Grok review from scratch" checkbox in the GUI, clears that cache. If the continuity check still times out, the message is: "Grok took longer than N seconds on the continuity check; your chapter summaries were saved, so running it again will be faster." A real connection error is the only case that mentions the internet.
+
+
 ## 0.13.3
 
 - Closing the last browser tab now stops the app. The page pings the local server every 5 seconds; if no tab has pinged for about 30 seconds (after a short grace period at startup), the server quits. Reloads and extra tabs are fine. A build or Grok review that is still running keeps it alive until that job finishes, then it quits if no tab is open. Closing the Chrome tab used to leave `seriousbooks-gui.exe` running in the background, which also blocked Windows updates (WinError 32).

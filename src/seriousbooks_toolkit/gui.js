@@ -1579,7 +1579,9 @@ const VIEWS = {
     const G = [["listing", "Store listing copy"], ["blurb", "Blurb and back cover"], ["synopsis", "Chapter summaries and synopsis"], ["bible", "Series bible and characters"]];
     m.innerHTML = `<h2>Build and tools</h2>
       <p class="lede">These run the same commands as the command line.</p>
-      <div class="card"><div class="btn-row">` + A.map(([id, l]) => `<button type="button" class="btn secondary" data-a="${id}">${l}</button>`).join("") + `</div></div>
+      <div class="card"><div class="btn-row">` + A.map(([id, l]) => `<button type="button" class="btn secondary" data-a="${id}">${l}</button>`).join("") + `</div>
+        <label class="inline-check"><input type="checkbox" id="review-fresh"> Start Grok review from scratch (ignore saved chapter summaries)</label>
+      </div>
       <h3>Advance Reader Copy</h3>
       <div class="card">
         <p class="lede">A copy for early reviewers, with an "Advance Reader Copy, not for sale" page at the front. It doesn't change your version number.</p>
@@ -1590,7 +1592,10 @@ const VIEWS = {
       <h3>Grok drafts <span class="hint">(optional, needs XAI_API_KEY; writes a file for you to read, never changes your book)</span></h3>
       <div class="card"><div class="btn-row">` + G.map(([t, l]) => `<button type="button" class="btn secondary" data-g="${t}">${l}</button>`).join("") + `</div></div>
       <h3>Files</h3><ul id="files"></ul>`;
-    m.querySelectorAll("[data-a]").forEach(b => b.onclick = () => runAct(b.dataset.a));
+    m.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
+      if (b.dataset.a === "review-grok") runAct("review-grok", { fresh: $("#review-fresh") && $("#review-fresh").checked ? 1 : 0 });
+      else runAct(b.dataset.a);
+    });
     $("#arc-go").onclick = () => runAct("build", { arc: 1, reviewer: $("#arc-rev").value.trim(), watermark: $("#arc-wm").checked ? 1 : 0 });
     m.querySelectorAll("[data-g]").forEach(b => b.onclick = () => runAct("grok", { task: b.dataset.g }));
     setLogOpen(true);

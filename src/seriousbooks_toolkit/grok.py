@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -19,9 +20,12 @@ from .convert import load_chapters
 BASE_URL = "https://api.x.ai/v1"
 DEFAULT_MODEL = "grok-4.7"
 MAX_CHARS = 60_000  # manuscript text sent to the API; long books are sampled evenly
-DEFAULT_TIMEOUT = 120  # seconds per API call
-RETRIES = 1  # one retry after a timeout or a 429/5xx
+DEFAULT_TIMEOUT = 120  # seconds per digest (and other short) API call
+DEFAULT_SYNTHESIS_TIMEOUT = 600  # seconds for the long continuity / merge call
+RETRIES = 1  # one retry after a timeout or a 429/5xx (short calls only)
 POOL_SIZE = 4  # concurrent chapter digest calls
+PROGRESS_EVERY = 30  # seconds between "still working..." lines on streamed calls
+SYNTHESIS_BATCH = 12  # chapters per continuity batch before a merge
 
 NO_KEY_MSG = ("XAI_API_KEY is not set, so the Grok feature is skipped.\n"
               "Get a key at https://console.x.ai, then set the XAI_API_KEY environment variable.\n"
@@ -29,9 +33,22 @@ NO_KEY_MSG = ("XAI_API_KEY is not set, so the Grok feature is skipped.\n"
               "(from the Start menu or Applications) so it can see the new key.\n"
               "(The EPUB build itself never needs a key.)")
 
+CONTINUITY_TIMEOUT_MSG = (
+    "Grok took longer than {n} seconds on the continuity check; "
+    "your chapter summaries were saved, so running it again will be faster."
+)
+
 
 class GrokError(Exception):
     pass
+
+
+class GrokTimeout(GrokError):
+    """The API did not finish within the call's timeout. Not a connection failure."""
+
+    def __init__(self, message: str, waited: int = DEFAULT_TIMEOUT):
+        super().__init__(message)
+        self.waited = waited
 
 
 def safe_print(*args, **kwargs) -> None:
@@ -49,8 +66,61 @@ def safe_print(*args, **kwargs) -> None:
         return
 
 
-def explain_error(exc: BaseException) -> str:
-    """A short, plain-English error for the GUI and CLI. Never includes keys or manuscript text."""
+def is_timeout(exc: BaseException) -> bool:
+    """True when the failure is a read/connect timeout, not a dropped connection."""
+    seen: set[int] = set()
+    cur: BaseException | None = exc
+    while cur is not None and id(cur) not in seen:
+        seen.add(id(cur))
+        if isinstance(cur, (TimeoutError, GrokTimeout)):
+            return True
+        reason = getattr(cur, "reason", None)
+        if isinstance(reason, TimeoutError):
+            return True
+        text = str(reason if reason not in (None, "") else cur).lower()
+        if "timed out" in text or "timeout" in text or "time out" in text:
+            return True
+        cur = getattr(cur, "__cause__", None) or getattr(cur, "__context__", None)
+    return False
+
+
+def _as_timeout(raw, default: int) -> int:
+    try:
+        n = int(raw)
+    except (TypeError, ValueError):
+        return default
+    return n if n > 0 else default
+
+
+def api_timeout(book: Book | None = None, default: int = DEFAULT_SYNTHESIS_TIMEOUT) -> int:
+    """Seconds for a long continuity/merge call. Env XAI_TIMEOUT, then book.yaml
+    `grok_timeout` or `grok.timeout`, then 600."""
+    env = (os.environ.get("XAI_TIMEOUT") or "").strip()
+    if env:
+        parsed = _as_timeout(env, 0)
+        if parsed:
+            return parsed
+    if book is not None:
+        data = book.data or {}
+        raw = data.get("grok_timeout")
+        if raw is None:
+            grok_cfg = data.get("grok")
+            if isinstance(grok_cfg, dict):
+                raw = grok_cfg.get("timeout")
+        if raw is not None and raw != "":
+            return _as_timeout(raw, default)
+    return default
+
+
+def continuity_timeout_message(waited: int) -> str:
+    return CONTINUITY_TIMEOUT_MSG.format(n=int(waited))
+
+
+def explain_error(exc: BaseException, timeout: int | None = None) -> str:
+    """A short, plain-English error for the GUI and CLI. Never includes keys or manuscript text.
+
+    Timeouts do not blame the internet. Connection errors do.
+    """
     if isinstance(exc, GrokError):
         return str(exc)
     if isinstance(exc, urllib.error.HTTPError):
@@ -61,12 +131,12 @@ def explain_error(exc: BaseException) -> str:
         if code == 429:
             return "The xAI API said too many requests (HTTP 429). Wait a moment and try again."
         return f"The xAI API returned an error (HTTP {code}). Try again in a moment."
+    waited = DEFAULT_TIMEOUT if timeout is None else int(timeout)
+    if is_timeout(exc):
+        return (f"The xAI API didn't respond in time (waited {waited} seconds). "
+                "Try again in a moment.")
     text = str(getattr(exc, "reason", "") or exc)
-    low = text.lower()
-    if isinstance(exc, TimeoutError) or "timed out" in low or "timeout" in low:
-        return (f"The xAI API didn't respond in time (waited {DEFAULT_TIMEOUT} seconds). "
-                "Check your internet connection and try again.")
-    if isinstance(exc, urllib.error.URLError) or "urlopen" in low:
+    if isinstance(exc, (urllib.error.URLError, ConnectionError)) or "urlopen" in str(exc).lower():
         return f"Could not reach the xAI API ({text}). Check your internet connection and try again."
     return f"Something went wrong: {exc}"
 
@@ -118,6 +188,79 @@ def _urlopen(req, timeout: int = DEFAULT_TIMEOUT, retries: int = RETRIES):
     return open_url(req, timeout=timeout, retries=retries)
 
 
+def _decode_line(line) -> str:
+    if isinstance(line, (bytes, bytearray)):
+        return line.decode("utf-8", errors="replace")
+    return str(line)
+
+
+def _read_sse(resp) -> str:
+    """Collect `delta.content` from an OpenAI-compatible SSE stream. Ignores reasoning tokens."""
+    chunks: list[str] = []
+    readline = getattr(resp, "readline", None)
+    if not callable(readline):
+        raw = resp.read()
+        text = _decode_line(raw)
+        return _parse_sse_body(text)
+    while True:
+        line = readline()
+        if not line:
+            break
+        piece = _sse_content(_decode_line(line))
+        if piece is _SSE_DONE:
+            break
+        if piece:
+            chunks.append(piece)
+    text = "".join(chunks)
+    if not text:
+        raise GrokError("the xAI API returned an empty streamed reply")
+    return text
+
+
+_SSE_DONE = object()
+
+
+def _sse_content(line: str):
+    line = line.strip()
+    if not line or line.startswith(":"):
+        return ""
+    if not line.startswith("data:"):
+        return ""
+    data = line[5:].strip()
+    if data == "[DONE]":
+        return _SSE_DONE
+    try:
+        obj = json.loads(data)
+    except ValueError:
+        return ""
+    choices = obj.get("choices") or []
+    if not choices:
+        return ""
+    ch0 = choices[0] or {}
+    delta = ch0.get("delta") or {}
+    piece = delta.get("content")
+    if piece:
+        return str(piece)
+    msg = ch0.get("message") or {}
+    if msg.get("content"):
+        return str(msg["content"])
+    return ""
+
+
+def _parse_sse_body(text: str) -> str:
+    chunks: list[str] = []
+    for line in text.splitlines():
+        piece = _sse_content(line)
+        if piece is _SSE_DONE:
+            break
+        if piece:
+            chunks.append(piece)
+    out = "".join(chunks)
+    if not out:
+        raise GrokError("the xAI API returned an empty streamed reply")
+    return out
+
+
 def manuscript_excerpt(book: Book, max_chars: int = MAX_CHARS) -> str:
     chapters = load_chapters(book.chapters_dir, book.scene_break)
     parts = [f"## {c.title}\n{' '.join(c.text.split())}" for c in chapters]
@@ -142,32 +285,50 @@ def build_messages(book: Book, excerpt: str) -> list[dict]:
 
 
 def call_api(messages: list[dict], model: str, api_key: str, base_url: str = BASE_URL,
-             timeout: int = DEFAULT_TIMEOUT, retries: int = RETRIES, task: str = "chat") -> str:
+             timeout: int = DEFAULT_TIMEOUT, retries: int = RETRIES, task: str = "chat",
+             stream: bool = False, progress_every: int | None = None) -> str:
+    payload = {"model": model, "messages": messages, "temperature": 0.4}
+    if stream:
+        payload["stream"] = True
     req = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",
-        data=json.dumps({"model": model, "messages": messages, "temperature": 0.4}).encode(),
+        data=json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
     status = None
     t0 = time.monotonic()
+    if progress_every is None:
+        progress_every = PROGRESS_EVERY if stream else 0
+    stop = threading.Event()
+    if progress_every and progress_every > 0:
+        def heartbeat() -> None:
+            while not stop.wait(progress_every):
+                safe_print(f"still working... ({int(time.monotonic() - t0)}s)")
+        threading.Thread(target=heartbeat, daemon=True, name="grok-progress").start()
     try:
         try:
             with _urlopen(req, timeout=timeout, retries=retries) as r:
                 status = getattr(r, "status", None) or getattr(r, "code", None) or 200
+                if stream:
+                    return _read_sse(r)
                 return json.load(r)["choices"][0]["message"]["content"]
         except urllib.error.HTTPError as e:
             status = e.code
             detail = e.read().decode(errors="replace")[:300]
             if e.code in (401, 403):
-                raise GrokError(explain_error(e)) from e
-            raise GrokError(f"{explain_error(e)} {detail}".strip()) from e
+                raise GrokError(explain_error(e, timeout=timeout)) from e
+            raise GrokError(f"{explain_error(e, timeout=timeout)} {detail}".strip()) from e
         except (urllib.error.URLError, TimeoutError, OSError, KeyError, ValueError) as e:
-            raise GrokError(explain_error(e)) from e
+            if is_timeout(e):
+                raise GrokTimeout(explain_error(e, timeout=timeout), waited=int(timeout)) from e
+            raise GrokError(explain_error(e, timeout=timeout)) from e
     finally:
+        stop.set()
         try:
             from . import diaglog
             diaglog.grok_call(model=model, task=task, duration=time.monotonic() - t0, http_status=status)
         except Exception:
             pass
+
 
 
 def parse_reply(text: str) -> dict:

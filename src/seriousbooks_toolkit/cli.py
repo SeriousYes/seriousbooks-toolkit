@@ -294,7 +294,7 @@ def cmd_review(a) -> int:
     bad = checks - set(rv.ALL)
     if bad:
         raise ConfigError(f"unknown check(s): {', '.join(sorted(bad))}. Valid: {', '.join(rv.ALL)}")
-    text, notes = rv.run_review(book, checks, model=a.model)
+    text, notes = rv.run_review(book, checks, model=a.model, fresh=getattr(a, 'fresh', False))
     out = Path(a.output or book.base / "output" / "review-report.md")
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(text, encoding="utf-8")
@@ -533,6 +533,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--remote"); p.add_argument("--keep", type=int)
     p = add("review", cmd_review, "draft-check report (repeats, phrases, AI-isms; Grok: timeline, plot)")
     p.add_argument("--only"); p.add_argument("--skip"); p.add_argument("--grok", action="store_true", help="include the Grok checks")
+    p.add_argument("--fresh", action="store_true", help="ignore saved chapter summaries and ask Grok again")
     p.add_argument("--model"); p.add_argument("-o", "--output")
     p = sub.add_parser("import", help="import chapters from a Google Docs export (.docx/.html/.zip/.md/.txt/.rtf) or a Scrivener .scriv project")
     p.set_defaults(fn=cmd_import)

@@ -100,7 +100,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `import SOURCE DIR` | Import chapters from a Google Docs export (`.docx`, `.html`, `.zip`, `.md`, `.txt`, `.rtf`) or a Scrivener `.scriv` project into `DIR`'s chapters folder (see [Importing](#importing-from-google-docs-or-scrivener)). `--no-split` keeps one chapter. |
 | `print book.yaml` | Paperback interior PDF only. |
 | `cover book.yaml` | Typographic eBook cover (`--kind ebook\|wrap\|both`, `--theme midnight\|ember\|forest\|paper\|noir`, `--art file`, `--no-art`, `--grok-art`, `-o path`). `cover generate book.yaml --template classic\|minimal\|bold\|sci-fi` (or `--grok --prompt ... --count N`) writes versioned files in `cover/generated/` (`--use` sets the first as the book cover and keeps the old file). |
-| `review book.yaml` | Draft report: repeated words and phrases, AI-isms; `--grok` adds timeline and plot checks. |
+| `review book.yaml` | Draft report: repeated words and phrases, AI-isms; `--grok` adds timeline and plot checks. `--fresh` ignores saved chapter summaries and asks Grok again. |
 | `grok book.yaml [--task listing\|blurb\|synopsis\|bible]` | Grok drafts for you to review. `listing` (default): description, 7 keywords, tagline, short blurb, characters into `grok-suggestions.md`. `blurb`: back-cover copy, short blurb, tagline, 3 hooks. `synopsis`: a summary per chapter plus short and full synopses. `bible`: characters, places, terms, timeline and open threads, with paste-ready `dramatis_personae:` and `glossary:`. The last three go to `output/grok-TASK.md`. |
 | `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
 | `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
@@ -233,7 +233,7 @@ typography:
   drop_cap: false
   first_line_small_caps: false
   scene_break: "* * *"       # or "blank"
-grok: { model: grok-4.7 }
+grok: { model: grok-4.7, timeout: 600 }  # seconds for the continuity check; or set XAI_TIMEOUT
 review: { checks: {repeats: true, phrases: true, aiisms: true, timeline: false, plot: false}, ai_phrases_file: my-phrases.txt }
 backup: { keep: 20 }
 revisions: { auto: false }  # true = record a revision on every build even without `version`
@@ -425,7 +425,7 @@ Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api
 
 ## Draft review
 
-`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/seriousbooks_toolkit/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests (a few chapters at a time, 120-second timeout with one retry), cross-checked against your `reference/` notes. Progress is printed as each chapter is read, then "Checking continuity...", then the saved report path. Toggle each check with `--only`, `--skip` or `review.checks`.
+`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/seriousbooks_toolkit/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests (a few chapters at a time, 120-second timeout with one retry), cross-checked against your `reference/` notes. The final continuity check streams the reply, waits up to 10 minutes (set `grok.timeout` / `grok_timeout` in book.yaml, or `XAI_TIMEOUT`), and for long books runs in batches of 12 chapters, then combines them. Chapter summaries are saved in `output/.grok-cache/` so a retry skips unchanged chapters; `--fresh` (or the GUI checkbox) starts from scratch. Progress is printed as each chapter is read, then "Checking continuity...", with `still working... (Ns)` during a long check, then the saved report path. A timeout on the continuity check does not blame your internet connection. Toggle each check with `--only`, `--skip` or `review.checks`.
 
 ## Social launch kit
 

@@ -43,7 +43,7 @@ ACTIONS = {  # action -> (argv builder, writes?)
     + (["--arc"] if o.get("arc") else []) + (["--reviewer", str(o["reviewer"])] if o.get("arc") and o.get("reviewer") else [])
     + (["--watermark"] if o.get("arc") and o.get("watermark") else []),
     "check": lambda p, o: ["check", p, "--epubcheck"],
-    "review": lambda p, o: ["review", p] + (["--grok"] if o.get("grok") else []),
+    "review": lambda p, o: ["review", p] + (["--grok"] if o.get("grok") else []) + (["--fresh"] if o.get("fresh") else []),
     "cover": lambda p, o: ["cover", p, "--kind", o.get("kind", "ebook"), "--theme", o.get("theme", "midnight")],
     "social": lambda p, o: ["social", p],
     "grok": lambda p, o: ["grok", p, "--task", o.get("task", "listing"),

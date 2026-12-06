@@ -136,6 +136,11 @@ def test_worker_exception_surfaces_and_ends(proj, monkeypatch):
 def test_timeout_error_is_plain_english():
     msg = grok.explain_error(TimeoutError("timed out"))
     assert "didn't respond in time" in msg and "120" in msg
+    assert "internet" not in msg.lower()
+    long = grok.explain_error(TimeoutError("timed out"), timeout=600)
+    assert "600" in long and "internet" not in long.lower()
+    conn = grok.explain_error(urllib.error.URLError("Network unreachable"))
+    assert "internet" in conn.lower() and "Could not reach" in conn
 
 
 def test_gui_run_review_via_http(proj, monkeypatch):
