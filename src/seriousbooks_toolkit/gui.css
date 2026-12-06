@@ -466,3 +466,41 @@ p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
 @media (max-width: 800px) {
   .cover-previews { grid-template-columns: 1fr; }
 }
+
+/* EPUB preview reader */
+.reader-toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 0.45rem 0.7rem;
+  margin: 0 0 1rem;
+}
+.reader-toolbar label { display: inline-flex; align-items: center; gap: 0.35rem; font-size: 0.88rem; font-weight: 600; }
+.reader-toolbar select { font: inherit; font-weight: 400; max-width: 14rem; }
+.reader-loc { font-weight: 500; color: var(--muted); min-width: 12rem; }
+.reader-stage { display: flex; justify-content: center; padding: 0.25rem 0 1.5rem; }
+.device-frame {
+  position: relative;
+  background: #1c1b19;
+  border-radius: 22px;
+  box-shadow: var(--shadow), inset 0 0 0 1px rgba(255,255,255,0.06);
+  padding: 18px 16px 26px;
+  box-sizing: border-box;
+}
+.device-frame iframe {
+  /* Iframes are replaced elements: inset + width/height auto does not stretch them. */
+  position: absolute;
+  top: 18px; left: 16px;
+  width: calc(100% - 32px); height: calc(100% - 44px);
+  border: 0; background: #fff;
+  border-radius: 2px;
+}
+.device-frame.paperwhite { width: min(100%, 428px); aspect-ratio: 758 / 1024; }
+.device-frame.phone { width: min(92%, 360px); aspect-ratio: 390 / 844; border-radius: 28px; padding: 14px 12px 22px; }
+.device-frame.phone iframe {
+  top: 14px; left: 12px;
+  width: calc(100% - 24px); height: calc(100% - 36px);
+  border-radius: 18px;
+}
+.device-frame.tablet { width: min(100%, 640px); aspect-ratio: 834 / 1112; border-radius: 16px; }
+@media (max-width: 800px) {
+  .device-frame.paperwhite, .device-frame.tablet { width: 100%; }
+  .reader-toolbar label { font-weight: 500; }
+}

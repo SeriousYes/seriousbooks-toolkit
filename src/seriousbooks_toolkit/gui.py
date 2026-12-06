@@ -234,6 +234,52 @@ def write_settings(p: Path, data: dict) -> None:
     load_config_check.replace(cfg)
 
 
+
+def _preview_urls(project: Path, token: str, theme: str = "white", size: int = 18):
+    import urllib.parse
+    q_path = urllib.parse.quote(str(project), safe="")
+    def asset_url(href: str) -> str:
+        return f"/preview/asset?path={q_path}&href={urllib.parse.quote(href, safe='')}&t={token}"
+    def doc_hash_url(href: str) -> str:
+        return f"#preview={urllib.parse.quote(href, safe='')}"
+    return asset_url, doc_hash_url
+
+
+def serve_preview(method: str, path: str, q: dict, token: str, S):
+    """Token-protected EPUB document or asset from the project's latest build."""
+    from . import preview as pv
+    import posixpath
+    pth = project_dir(q.get("path") or "")
+    book = load_config(pth)
+    epub = pv.latest_epub(book)
+    if not epub or pth not in epub.resolve().parents:
+        return S(404, {"error": "no EPUB in this book yet. Click Build now."})
+    href = q.get("href") or ""
+    theme = q.get("theme") or "white"
+    try:
+        size = int(q.get("size") or 18)
+    except (TypeError, ValueError):
+        size = 18
+    z, members = pv.open_epub(epub)
+    with z:
+        name, data = pv.safe_read(z, members, href)
+        if path == "/preview/asset":
+            ctype = pv.guess_type(name)
+            if name.lower().endswith(".css"):
+                asset_url, _ = _preview_urls(pth, token)
+                data = pv.rewrite_css(data.decode("utf-8", "replace"), posixpath.dirname(name), members, asset_url).encode("utf-8")
+            return S(200, data, ctype.split(";")[0], {"X-Content-Type-Options": "nosniff"})
+        if path == "/preview/doc":
+            asset_url, doc_hash_url = _preview_urls(pth, token, theme, size)
+            html = pv.rewrite_document(data.decode("utf-8", "replace"), name, members,
+                                       asset_url=asset_url, doc_hash_url=doc_hash_url,
+                                       theme=theme, size=size)
+            csp = ("default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; "
+                   "font-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
+            return S(200, html, "text/html; charset=utf-8", {"Content-Security-Policy": csp})
+    return S(404, {"error": "not found"})
+
+
 def new_handler(token: str, port_getter):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
@@ -262,7 +308,8 @@ def new_handler(token: str, port_getter):
             try:
                 if method == "GET" and u.path == "/":
                     return self._send(200, page_html(token), "text/html")
-                if self.headers.get("X-Token") != token and not (method == "GET" and u.path == "/file" and q.get("t") == token):
+                qtoken_ok = method == "GET" and u.path in ("/file", "/preview/doc", "/preview/asset") and q.get("t") == token
+                if self.headers.get("X-Token") != token and not qtoken_ok:
                     return self._send(403, {"error": "missing or wrong token"})
                 body = {}
                 if method == "POST":
@@ -411,6 +458,12 @@ def new_handler(token: str, port_getter):
                         return S(200, {"ok": False, "error": str(e), "need_key": "XAI_API_KEY" in str(e)})
                     return S(200, {"ok": True, **r, "state": cv.cover_state(load_config(pth))})
                 raise ConfigError(f"unknown cover action {act}")
+            if path == "/api/preview":
+                from . import preview as pv
+                pth = project_dir(q.get("path") or (body or {}).get("path") or "")
+                return S(200, pv.preview_state(load_config(pth)))
+            if path in ("/preview/doc", "/preview/asset"):
+                return serve_preview(method, path, q, token, S)
             if path == "/api/typography/preview":
                 from .typography import resolve, preview_document
                 book = None

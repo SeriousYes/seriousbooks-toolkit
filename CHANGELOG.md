@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+- New book wizard in the GUI for first-time authors. It opens automatically when there are no projects yet, and a New book button on Projects and Library starts it any time. Five steps with a progress indicator and Back/Next: book basics (author prefilled from the master author.yaml); chapters (pick a folder or .docx/.md/.txt files, or start empty, then reorder with drag or Up/Down and see word counts); front and back matter (On/Off pills with a one-line explanation; dedication can be typed in; Copyright, About, Also By and Follow come from the master); cover (choose an image, or generate later on the Cover page); review and Create book, which writes `<home>/<slug>/book.yaml`, copies the chosen chapters (originals are never moved or deleted), runs the build and KDP check, and lands on the dashboard with links to the EPUB and the check results.
+- Book settings fields have a short (?) help tip, shown on hover or keyboard focus (not hover-only).
+
+- Preview page in the GUI (under Book): an in-app reader for the book's latest built EPUB, so you can flip through it before uploading to KDP. It runs entirely on your computer, with no CDNs and no scripts in the book pages. The toolkit unzips the EPUB in memory, follows the package spine, and serves each section into a sandboxed iframe with the book's own CSS. Prev/Next and the arrow keys move through the spine, a Contents dropdown comes from the nav, and a location line shows section x of y. You can switch a device frame (Kindle Paperwhite, phone, tablet) and a preview-only font size and theme (white, sepia, dark). If there is no EPUB yet, or chapters have changed since the last build, a Build now button rebuilds it. Paths are sanitised so zip entries cannot escape the book; the preview URLs are localhost-only and token-checked like the rest of the GUI.
+
+
 ## 0.4.0
 
 - Cover page in the GUI (under Book): previews the ebook front cover and the paperback wrap, with toggleable trim, bleed and spine guides, plus thumbnails of other cover assets (audiobook square, launch graphics). Each asset shows its pixel size, DPI, ratio and a KDP check pill (ok, warn or error) in plain words.

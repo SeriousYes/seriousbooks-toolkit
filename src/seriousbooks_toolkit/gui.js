@@ -9,7 +9,7 @@ let bookTitle = "";
 
 const NAV = [
   { label: "Library", items: [["library", "Library"], ["projects", "Projects"]] },
-  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["chapters", "Chapters"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
+  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
   { label: "Account", items: [["master", "Master settings"], ["about", "About"]] },
 ];
 const TABS = NAV.flatMap(g => g.items);
@@ -1003,6 +1003,123 @@ const VIEWS = {
       syncMode();
     };
     render(st);
+  },
+
+  async preview(m) {
+    const st = await api("/api/preview?path=" + encodeURIComponent(proj));
+    if (!st.epub) {
+      m.innerHTML = `<h2>Preview</h2>
+        <p class="lede">Flip through the latest EPUB the way a reader would, before you upload it to KDP. Nothing leaves this computer.</p>
+        <div class="status warn">No EPUB yet. Build the book first, then come back to preview it.</div>
+        <div class="btn-row"><button type="button" class="btn primary" id="pv-build">Build now</button></div>`;
+      $("#pv-build").onclick = async () => { await runAct("build"); show("preview"); };
+      return;
+    }
+    const spine = st.spine || [];
+    const nav = st.nav || [];
+    const idxOf = href => Math.max(0, spine.findIndex(s => s.href === href));
+    const hashHref = () => {
+      const m = location.hash.match(/^#preview=(.*)$/);
+      return m ? decodeURIComponent(m[1]) : "";
+    };
+    let i = 0;
+    const start = hashHref();
+    if (start) i = idxOf(start);
+    else {
+      const first = (nav[0] && nav[0].href) ? idxOf(nav[0].href) : 0;
+      // Open on the first chapter when we can, otherwise the first spine item (usually the cover).
+      const ch = spine.findIndex(s => /\/ch\d/i.test(s.href));
+      i = ch >= 0 ? ch : first;
+    }
+    const device = localStorage.getItem("preview-device") || "paperwhite";
+    const theme = localStorage.getItem("preview-theme") || "white";
+    const size = localStorage.getItem("preview-size") || "18";
+    const devices = { paperwhite: "Kindle Paperwhite", phone: "Phone", tablet: "Tablet" };
+    const themes = { white: "White", sepia: "Sepia", dark: "Dark" };
+    const sizes = { 15: "Small", 18: "Medium", 22: "Large" };
+    const docUrl = href => "/preview/doc?path=" + encodeURIComponent(proj) + "&href=" + encodeURIComponent(href)
+      + "&theme=" + encodeURIComponent(themeSel()) + "&size=" + encodeURIComponent(sizeSel()) + "&t=" + T;
+    const themeSel = () => ($("#pv-theme") && $("#pv-theme").value) || theme;
+    const sizeSel = () => ($("#pv-size") && $("#pv-size").value) || size;
+    const stale = st.stale
+      ? `<div class="status warn">Chapters have changed since this EPUB was built (${esc(st.epub)}). The preview shows the last build.
+          <button type="button" class="btn secondary" id="pv-rebuild">Build now</button></div>`
+      : `<p class="lede">Preview of <strong>${esc(st.epub)}</strong>${st.built ? " · built " + esc(fmtDate(st.built)) : ""}. This stays on your computer.</p>`;
+    m.innerHTML = `<h2>Preview</h2>
+      ${stale}
+      <div class="reader-toolbar">
+        <button type="button" class="btn secondary" id="pv-prev" aria-label="Previous section">Prev</button>
+        <button type="button" class="btn secondary" id="pv-next" aria-label="Next section">Next</button>
+        <label class="reader-loc"><span id="pv-loc"></span></label>
+        <label>Contents <select id="pv-nav" aria-label="Contents">${
+          nav.map(n => `<option value="${esc(n.href)}">${esc(n.title)}</option>`).join("")
+          || spine.map(n => `<option value="${esc(n.href)}">${esc(n.title)}</option>`).join("")
+        }</select></label>
+        <label>Device <select id="pv-device" aria-label="Device frame">${
+          Object.entries(devices).map(([k, l]) => `<option value="${k}"${k === device ? " selected" : ""}>${l}</option>`).join("")
+        }</select></label>
+        <label>Theme <select id="pv-theme" aria-label="Preview theme">${
+          Object.entries(themes).map(([k, l]) => `<option value="${k}"${k === theme ? " selected" : ""}>${l}</option>`).join("")
+        }</select></label>
+        <label>Text size <select id="pv-size" aria-label="Preview text size">${
+          Object.entries(sizes).map(([k, l]) => `<option value="${k}"${String(k) === String(size) ? " selected" : ""}>${l}</option>`).join("")
+        }</select></label>
+        ${!st.stale ? `<button type="button" class="btn secondary" id="pv-rebuild">Build now</button>` : ""}
+      </div>
+      <div class="reader-stage">
+        <div class="device-frame ${esc(device)}" id="pv-frame">
+          <iframe id="pv-frame-doc" title="Book preview" sandbox="" referrerpolicy="no-referrer"></iframe>
+        </div>
+      </div>`;
+    const loc = $("#pv-loc"), frame = $("#pv-frame"), iframe = $("#pv-frame-doc"), navSel = $("#pv-nav");
+    const go = (n, fromNav) => {
+      if (!spine.length) return;
+      i = Math.max(0, Math.min(n, spine.length - 1));
+      const page = spine[i];
+      loc.textContent = `Section ${i + 1} of ${spine.length} · ${page.title}`;
+      $("#pv-prev").disabled = i <= 0;
+      $("#pv-next").disabled = i >= spine.length - 1;
+      iframe.src = docUrl(page.href);
+      if (navSel && !fromNav) {
+        const opt = [...navSel.options].some(o => o.value === page.href);
+        if (opt) navSel.value = page.href;
+      }
+    };
+    $("#pv-prev").onclick = () => go(i - 1);
+    $("#pv-next").onclick = () => go(i + 1);
+    if (navSel) navSel.onchange = () => go(idxOf(navSel.value), true);
+    $("#pv-device").onchange = () => {
+      localStorage.setItem("preview-device", $("#pv-device").value);
+      frame.className = "device-frame " + $("#pv-device").value;
+    };
+    const refreshDoc = () => {
+      localStorage.setItem("preview-theme", themeSel());
+      localStorage.setItem("preview-size", sizeSel());
+      go(i);
+    };
+    $("#pv-theme").onchange = refreshDoc;
+    $("#pv-size").onchange = refreshDoc;
+    const rebuild = $("#pv-rebuild");
+    if (rebuild) rebuild.onclick = async () => { await runAct("build"); show("preview"); };
+    const onKey = e => {
+      if (tab !== "preview") return;
+      const tag = (e.target && e.target.tagName) || "";
+      if (tag === "SELECT" || tag === "INPUT" || tag === "TEXTAREA") return;
+      if (e.key === "ArrowLeft" || e.key === "ArrowUp") { e.preventDefault(); go(i - 1); }
+      if (e.key === "ArrowRight" || e.key === "ArrowDown") { e.preventDefault(); go(i + 1); }
+    };
+    document.removeEventListener("keydown", window.__pvKey);
+    window.__pvKey = onKey;
+    document.addEventListener("keydown", onKey);
+    const onHash = () => {
+      if (tab !== "preview") return;
+      const h = hashHref();
+      if (h) go(idxOf(h));
+    };
+    window.removeEventListener("hashchange", window.__pvHash);
+    window.__pvHash = onHash;
+    window.addEventListener("hashchange", onHash);
+    go(i);
   },
 
   async chapters(m) {
