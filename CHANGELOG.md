@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.1
+
+- Book settings: front and back matter use a compact On / Off toggle. On means include the section when it has content (`auto`). Off turns it off. A section already set to `on` still shows as On and stays `on` if you save it unchanged. The "(no content yet)" hint stays next to On when there is nothing to include.
+
 ## 0.3.0
 
 - GUI restyle: a left sidebar (Library / Projects; the open book's screens; Master settings and About) replaces the wrapping tab bar, with the current title at the top and a Menu drawer on narrow windows.

@@ -147,3 +147,28 @@ def test_section_presence(proj):
     # praise/ai_disclosure stay off under auto even when they have content
     assert info["ai_disclosure"]["included_if_auto"] is False
     assert info["praise"]["included_if_auto"] is False
+
+
+def test_section_save_mode():
+    from seriousbooks_toolkit.gui import section_save_mode
+    assert section_save_mode("off", "auto") == "off"
+    assert section_save_mode("off", "on") == "off"
+    assert section_save_mode("off", "off") == "off"
+    assert section_save_mode("on", "auto") == "auto"
+    assert section_save_mode("on", "off") == "auto"
+    assert section_save_mode("on", "on") == "on"   # existing explicit on is kept
+
+
+def test_gui_section_toggles_are_on_off(tmp_path):
+    import urllib.request
+    httpd, base, token, call = _gui(tmp_path)
+    try:
+        html = urllib.request.urlopen(base + "/").read().decode()
+        assert 'role="radiogroup"' in html and 'class="seg"' in html
+        assert "sectionSaveMode" in html and "(no content yet)" in html
+        assert 'opt("on", "On")' in html and 'opt("off", "Off")' in html
+        assert "<th scope=\"col\">Auto</th>" not in html
+        assert "<th scope=\"col\">Include</th>" in html
+        assert "On includes a section when it has content" in html
+    finally:
+        httpd.shutdown()

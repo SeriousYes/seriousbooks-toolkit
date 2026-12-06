@@ -44,6 +44,20 @@ ACTIONS = {  # action -> (argv builder, writes?)
 }
 
 
+def section_save_mode(choice: str, existing: str) -> str:
+    """How a Book settings On/Off toggle is saved.
+
+    On (choice ``on``) means ``auto``, so the section is included when it has content.
+    An existing explicit ``on`` is left as ``on`` if the toggle is still On.
+    Off means ``off``.
+    """
+    if choice == "off":
+        return "off"
+    if existing == "on":
+        return "on"
+    return "auto"
+
+
 def library_file() -> Path:
     return pr.config_dir() / "library.json"
 

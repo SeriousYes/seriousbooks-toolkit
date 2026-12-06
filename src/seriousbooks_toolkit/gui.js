@@ -303,7 +303,9 @@ function setupBrowseModal() {
   $("#browse-select").onclick = () => chooseBrowse((browseState.listing && browseState.listing.path) || "");
 }
 
-/* Section Auto / On table */
+/* Section On / Off table.
+   On means auto (include when there is content), except an existing explicit
+   on is left as on when the row is still On. Off means off. */
 function sectionMode(sec, sid) {
   const v = (sec || {})[sid];
   const explicit = (typeof v === "boolean") ? v : (v && typeof v === "object" ? v.enabled : undefined);
@@ -311,51 +313,53 @@ function sectionMode(sec, sid) {
   if (explicit === false) return "off";
   return "auto";
 }
+function sectionSaveMode(choice, existing) {
+  if (choice === "off") return "off";
+  if (existing === "on") return "on";
+  return "auto";
+}
+function writeSectionMode(o, sid, mode) {
+  const cur = o.sections[sid];
+  if (mode === "auto") {
+    if (cur && typeof cur === "object") {
+      delete cur.enabled;
+      if (!Object.keys(cur).length) delete o.sections[sid];
+      else o.sections[sid] = cur;
+    } else delete o.sections[sid];
+  } else {
+    const val = mode === "on";
+    if (cur && typeof cur === "object") { cur.enabled = val; o.sections[sid] = cur; }
+    else o.sections[sid] = val;
+  }
+}
 function sectionTable(ids, sec, info) {
   const rows = ids.map(sid => {
     const mode = sectionMode(sec, sid);
+    const chosen = mode === "off" ? "off" : "on";
     const inf = (info || {})[sid] || {};
     const hint = inf.has_content ? "" : ` <span class="hint">(no content yet)</span>`;
-    const autoOn = mode === "auto";
-    const onChecked = autoOn ? !!inf.included_if_auto : mode === "on";
     const label = SECTION_LABELS[sid] || sid.replace(/_/g, " ");
+    const opt = (val, text) => `<label class="seg-opt"><input type="radio" name="sec_${sid}" value="${val}"${chosen === val ? " checked" : ""}> <span>${text}</span></label>`;
     return `<tr>
-      <th scope="row">${esc(label)}${hint}</th>
-      <td><input type="checkbox" id="sec_${sid}_auto" ${autoOn ? "checked" : ""} aria-label="${esc(label)} automatic"></td>
-      <td><input type="checkbox" id="sec_${sid}_on" ${onChecked ? "checked" : ""} ${autoOn ? "disabled" : ""} aria-label="${esc(label)} on"></td>
+      <th scope="row">${esc(label)}</th>
+      <td>
+        <div class="seg-wrap">
+          <div class="seg" role="radiogroup" aria-label="${esc(label)}">
+            ${opt("on", "On")}${opt("off", "Off")}
+          </div>${hint}
+        </div>
+      </td>
     </tr>`;
   }).join("");
-  return `<table class="section-table"><thead><tr><th scope="col">Section</th><th scope="col">Auto</th><th scope="col">On</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="section-table"><thead><tr><th scope="col">Section</th><th scope="col">Include</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
-function wireSectionTables(info) {
+function applySections(o) {
+  const incoming = { ...(o.sections || {}) };
+  o.sections = { ...incoming };
   (SCH.sections || []).forEach(sid => {
-    const auto = $("#sec_" + sid + "_auto"), on = $("#sec_" + sid + "_on");
-    if (!auto || !on) return;
-    const sync = () => {
-      on.disabled = auto.checked;
-      if (auto.checked) on.checked = !!((info || {})[sid] || {}).included_if_auto;
-    };
-    auto.addEventListener("change", sync);
-  });
-}
-function applySections(o, origSec) {
-  o.sections = { ...(o.sections || {}) };
-  (SCH.sections || []).forEach(sid => {
-    const auto = $("#sec_" + sid + "_auto"), on = $("#sec_" + sid + "_on");
-    if (!auto) return;
-    const cur = o.sections[sid];
-    const mode = auto.checked ? "auto" : (on.checked ? "on" : "off");
-    if (mode === "auto") {
-      if (cur && typeof cur === "object") {
-        delete cur.enabled;
-        if (!Object.keys(cur).length) delete o.sections[sid];
-        else o.sections[sid] = cur;
-      } else delete o.sections[sid];
-    } else {
-      const val = mode === "on";
-      if (cur && typeof cur === "object") { cur.enabled = val; o.sections[sid] = cur; }
-      else o.sections[sid] = val;
-    }
+    const picked = document.querySelector(`input[name="sec_${sid}"]:checked`);
+    if (!picked) return;
+    writeSectionMode(o, sid, sectionSaveMode(picked.value, sectionMode(incoming, sid)));
   });
 }
 
@@ -681,7 +685,7 @@ const VIEWS = {
           ${field("about_author", "About the author", d.about_author, { area: true, rows: 4 })}
         </fieldset>
         <fieldset><legend>Front and back matter</legend>
-          <p class="lede">Auto includes a section when it has content. Uncheck Auto to turn it on or off yourself.</p>
+          <p class="lede">On includes a section when it has content. Off leaves it out.</p>
           <div class="section-grid">
             <div><h3 class="nav-group" style="margin:0 0 .4rem">Front matter</h3>${sectionTable(FRONT_SECTIONS, sec, info)}</div>
             <div><h3 class="nav-group" style="margin:0 0 .4rem">Back matter</h3>${sectionTable(BACK_SECTIONS, sec, info)}</div>
@@ -700,7 +704,6 @@ const VIEWS = {
         </fieldset>
         <div class="save-bar"><button class="btn primary" type="submit">Save settings</button></div>
       </form>`;
-    wireSectionTables(info);
     $("#sf").onsubmit = async e => {
       e.preventDefault();
       const v = id => $("#" + id).value.trim();
