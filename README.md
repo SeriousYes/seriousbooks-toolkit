@@ -11,18 +11,59 @@ Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yam
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
 
-v0.2.3. Install as `seriousbooks-toolkit` (`python -m seriousbooks_toolkit`, or the `seriousbooks` command; `seriousbooks-toolkit` is an alias).
+v0.3.0. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
 
-## Install
+## Install (Windows)
+
+You do not need to type any commands, install Git, or know what a virtual environment is.
+
+1. Download **[Install-SeriousBooks.bat](https://raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/master/install/windows/Install-SeriousBooks.bat)** (if your browser shows the text of the file, use **Save As** and keep the `.bat` ending).
+2. Double-click the downloaded file.
+3. If Windows warns that the file came from the internet, click **More info** and then **Run anyway**. The installer is a short open-source script; you can open it in Notepad first if you want to read it.
+4. When it says **All set**, close the window. Double-click the new **SeriousBooks Toolkit** shortcut on your Desktop (or in the Start menu). The toolkit opens in your browser.
+
+The installer puts the program in `C:\Users\YourName\seriousbooks` and creates a `_master` folder there for your shared author info, copyright, and Also By list. Your book projects can live in that same folder.
+
+To update later, open the Start menu and choose **Update SeriousBooks Toolkit**. To remove the program, choose **Uninstall SeriousBooks Toolkit**. Uninstall never deletes your books or the `_master` folder.
+
+A future [GitHub Release](https://github.com/SeriousYes/seriousbooks-toolkit/releases) will also attach this installer as a file on the Releases page, so you can download it from there too. (No release has been published yet.)
+
+### Mac and Linux
+
+In a terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/master/install/mac-linux/install.sh -o install-seriousbooks.sh
+chmod +x install-seriousbooks.sh
+./install-seriousbooks.sh
+```
+
+You can read the script before running it. It installs the toolkit into `~/seriousbooks`, creates your `_master` folder, and adds a launcher (a desktop app on Linux, an app and a Desktop shortcut on a Mac).
+
+You need Python 3.10 or newer already installed (`python3 --version`). If it is missing, the script will tell you how to get it. To update later, run the installer again.
+
+## Advanced (manual install)
 
 ```bash
 git clone https://github.com/SeriousYes/seriousbooks-toolkit.git
 cd seriousbooks-toolkit
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"      # dev adds pytest and epubcheck
 # just want epubcheck for `check --epubcheck`?   pip install -e ".[epubcheck]"   (and install Java 11+)
 seriousbooks --help           # or: python -m seriousbooks_toolkit --help
 ```
+
+If you are on Windows, already have Python 3.10+, and would rather not use the installer, you do not need Git. In Command Prompt (you can skip activating a virtual environment):
+
+```
+mkdir %USERPROFILE%\seriousbooks
+cd /d %USERPROFILE%\seriousbooks
+python -m venv .venv
+.venv\Scripts\python -m pip install https://github.com/SeriousYes/seriousbooks-toolkit/archive/refs/heads/master.zip
+.venv\Scripts\seriousbooks gui
+```
+
+If PowerShell will not run `.venv\Scripts\activate` and talks about an execution policy, you do not need to change that policy. Call `.venv\Scripts\python` and `.venv\Scripts\seriousbooks` by their full path, as above.
 
 Python 3.10+. Dependencies: PyYAML, Markdown, python-docx, Pillow, ReportLab, pypdf.
 

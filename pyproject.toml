@@ -25,6 +25,9 @@ epubcheck = ["epubcheck>=5"]
 seriousbooks = "seriousbooks_toolkit.cli:main"
 seriousbooks-toolkit = "seriousbooks_toolkit.cli:main"
 
+[project.gui-scripts]
+seriousbooks-gui = "seriousbooks_toolkit.gui_launch:main"
+
 [tool.setuptools.packages.find]
 where = ["src"]
 
