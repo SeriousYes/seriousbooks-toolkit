@@ -414,6 +414,14 @@ def new_handler(token: str, port_getter):
             if path == "/api/wizard/defaults":
                 from . import wizard as wiz
                 return S(200, wiz.defaults())
+            if path == "/api/wizard/import" and method == "POST":
+                import time
+                from . import wizard as wiz
+                from .importers import import_manuscript
+                stage = pr.toolkit_home() / ".imports" / time.strftime("%Y%m%d-%H%M%S")
+                r = import_manuscript(str(body.get("source") or ""), stage)
+                rows = wiz.scan_chapters("", [str(f) for f in r["files"]])
+                return S(200, {"chapters": rows, "kind": r["kind"], "notes": r["notes"]})
             if path == "/api/wizard/chapters" and method == "POST":
                 from . import wizard as wiz
                 rows = wiz.scan_chapters(str(body.get("folder") or ""), body.get("files") or [])

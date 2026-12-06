@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.0
+
+- Import chapters from Google Docs and Scrivener. `seriousbooks import SOURCE BOOK` reads a Google Docs export (`.docx`, zipped `.html`, `.md`, `.txt` or `.rtf`) and splits it into chapters at each Heading 1, keeping italics, bold and scene breaks. It also reads a Scrivener `.scriv` project: it follows the Draft binder order, joins a folder's scenes with scene breaks, skips items not included in compile, and converts RTF with the pure-Python `striprtf` package (a new dependency). It writes numbered Markdown chapter files, never overwrites anything, and never changes the original.
+- The New book wizard's Chapters step has **Google Docs export** and **Scrivener project** import buttons, with one-line instructions.
+
 ## 0.6.0
 
 - New book wizard in the GUI for first-time authors. It opens automatically when there are no projects yet, and a New book button on Projects and Library starts it any time. Five steps with a progress indicator and Back/Next: book basics (author prefilled from the master author.yaml); chapters (pick a folder or .docx/.md/.txt files, or start empty, then reorder with drag or Up/Down and see word counts); front and back matter (On/Off pills with a one-line explanation; dedication can be typed in; Copyright, About, Also By and Follow come from the master); cover (choose an image, or generate later on the Cover page); review and Create book, which writes `<home>/<slug>/book.yaml`, copies the chosen chapters (originals are never moved or deleted), runs the build and KDP check, and lands on the dashboard with links to the EPUB and the check results.

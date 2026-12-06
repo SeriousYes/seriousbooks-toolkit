@@ -93,6 +93,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `setup` | Author profile wizard: legal name, pen name, license, website, newsletter, socials, AI usage defaults. Saved to `~/.config/seriousbooks-toolkit/author.yaml` (override with `SERIOUSBOOKS_CONFIG_DIR`). New books inherit it; `book.yaml` always wins; `profile: false` or `--no-profile` ignores it. Non-interactive: `setup --yes --legal-name ... --social x=@handle`. |
 | `build DIR\|book.yaml` | EPUB3 (`--edition author` adds reference sections, `--print` adds the paperback PDF, `--no-check`, `--no-version`, `--no-snapshot`, `--git-tag`). |
 | `check DIR\|book.yaml\|file.epub` | KDP compliance report (`--epubcheck` also runs epubcheck and exits 1 if it is missing; `--strict` fails on warnings too). Exit 1 on errors. For a config it also prints KDP AI-disclosure guidance. |
+| `import SOURCE DIR` | Import chapters from a Google Docs export (`.docx`, `.html`, `.zip`, `.md`, `.txt`, `.rtf`) or a Scrivener `.scriv` project into `DIR`'s chapters folder (see [Importing](#importing-from-google-docs-or-scrivener)). `--no-split` keeps one chapter. |
 | `print book.yaml` | Paperback interior PDF only. |
 | `cover book.yaml` | Typographic eBook cover (`--kind ebook\|wrap\|both`, `--theme midnight\|ember\|forest\|paper\|noir`, `--art file`, `--no-art`, `--grok-art`, `-o path`). `cover generate book.yaml --template classic\|minimal\|bold\|sci-fi` (or `--grok --prompt ... --count N`) writes versioned files in `cover/generated/` (`--use` sets the first as the book cover and keeps the old file). |
 | `review book.yaml` | Draft report: repeated words and phrases, AI-isms; `--grok` adds timeline and plot checks. |
@@ -121,6 +122,19 @@ my-book/
 ```
 
 Chapter titles: Markdown first `# Heading`; `.txt` first line when followed by a blank line; `.docx` first Title/Heading 1; otherwise the file name. `***`, `---` or `* * *` on its own line becomes a scene break (set `scene_break:` to change the mark). Inline images in Markdown (`![alt](../images/x.png)`) are copied into the EPUB.
+
+## Importing from Google Docs or Scrivener
+
+The importer only reads your original; it never changes it. It writes numbered Markdown files (`01-chapter-title.md`, ...) into the book's `chapters/` folder, continuing the numbering if chapters are already there, and never overwrites a file. In the GUI, the New book wizard's Chapters step has **Google Docs export** and **Scrivener project** buttons that do the same thing.
+
+```bash
+seriousbooks import "My Novel.docx" my-book        # Google Docs export
+seriousbooks import "My Novel.scriv" my-book       # Scrivener project folder
+```
+
+**Google Docs.** In your document, give each chapter title the **Heading 1** style (Format > Paragraph styles). Then use **File > Download** and choose **Microsoft Word (.docx)** (best), **Web page (.html, zipped)** or **Markdown (.md)**. Pass the downloaded file to `import` (the `.zip` works as is). Each Heading 1 (or Title) starts a new chapter; italics and bold are kept; `***` lines become scene breaks. A short bit of text before the first heading (a title page) is skipped; a longer one becomes a chapter called "Opening". Images are not imported; put them in `images/` by hand. Plain text and RTF exports split at lines that start with Chapter, Prologue, Epilogue or Part.
+
+**Scrivener (2 or 3, Mac or Windows).** Pass the `.scriv` project folder (on a Mac, it looks like a single file, but you can still drag it into the terminal or pick it in the GUI). The binder order of the Draft/Manuscript folder is kept: each top-level item becomes one chapter, named after its binder title, and the text documents inside a folder are joined with scene breaks. Items with **Include in Compile** unticked are skipped. Text formatting (italics) is not carried over from Scrivener's RTF; the text itself is. Close Scrivener first so the project is fully saved.
 
 ## Sections: toggle and order
 

@@ -587,3 +587,5 @@ p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
   .chap-list li { grid-template-columns: 1.2rem 1fr auto; }
   .chap-meta { grid-column: 2; }
 }
+.import-row { align-items: center; }
+.import-label { font-size: 0.9rem; color: var(--muted, #667); margin-right: 0.2rem; }

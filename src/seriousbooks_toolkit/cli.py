@@ -272,6 +272,25 @@ def cmd_review(a) -> int:
     return 0
 
 
+def cmd_import(a) -> int:
+    from .config import find_config
+    from .importers import import_manuscript
+    target = Path(a.project).expanduser()
+    if target.is_file():
+        target = target.parent
+    cfg = find_config(target) if target.is_dir() else None
+    dest = Path(a.chapters_dir) if a.chapters_dir else (load_config(cfg, use_profile=False).chapters_dir if cfg else target / "chapters")
+    r = import_manuscript(a.source, dest, split=not a.no_split)
+    print(f"imported {len(r['files'])} chapter(s), {r['words']:,} words, from {r['kind']} into {dest}")
+    for f in r["files"]:
+        print(f"  {f.name}")
+    for n in r["notes"]:
+        print(f"note: {n}")
+    if not cfg:
+        print(f"tip: run `seriousbooks init {target}` (or the GUI New book wizard) to add a book.yaml")
+    return 0
+
+
 def cmd_grok(a) -> int:
     from .grok import run
     print(f"wrote {run(_book(a), a.output, a.model)}  (review it, nothing was applied)")
@@ -460,6 +479,12 @@ def main(argv: list[str] | None = None) -> int:
     p = add("review", cmd_review, "draft-check report (repeats, phrases, AI-isms; Grok: timeline, plot)")
     p.add_argument("--only"); p.add_argument("--skip"); p.add_argument("--grok", action="store_true", help="include the Grok checks")
     p.add_argument("--model"); p.add_argument("-o", "--output")
+    p = sub.add_parser("import", help="import chapters from a Google Docs export (.docx/.html/.zip/.md/.txt/.rtf) or a Scrivener .scriv project")
+    p.set_defaults(fn=cmd_import)
+    p.add_argument("source", help="the exported file, or the .scriv project folder")
+    p.add_argument("project", help="book folder (chapters go into its chapters folder)")
+    p.add_argument("--chapters-dir", help="write chapter files here instead")
+    p.add_argument("--no-split", action="store_true", help="keep everything in one chapter (do not split at Heading 1 / Chapter lines)")
     p = add("grok", cmd_grok, "draft description, keywords, tagline, characters with the xAI API")
     p.add_argument("-o", "--output", default="grok-suggestions.md"); p.add_argument("--model")
     p = add("social", cmd_social, "launch post copy, graphics and script ideas (never posts)")

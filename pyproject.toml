@@ -4,13 +4,13 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seriousbooks-toolkit"
-version = "0.6.0"
+version = "0.7.0"
 description = "A universal open-source author toolkit: draft checks to KDP-ready EPUB and print."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "Yes Serious" }]
-dependencies = ["PyYAML>=6", "Markdown>=3.4", "python-docx>=1.0", "Pillow>=10", "reportlab>=4", "pypdf>=4", "tzdata>=2024", "tomli>=2; python_version<'3.11'"]
+dependencies = ["PyYAML>=6", "Markdown>=3.4", "python-docx>=1.0", "Pillow>=10", "reportlab>=4", "pypdf>=4", "tzdata>=2024", "striprtf>=0.0.26", "tomli>=2; python_version<'3.11'"]
 
 [project.urls]
 Homepage = "https://github.com/SeriousYes/seriousbooks-toolkit"

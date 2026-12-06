@@ -523,6 +523,16 @@ async function addWizardChapters(folder, files) {
     say("Found " + incoming.length + " chapter file" + (incoming.length === 1 ? "" : "s") + ".");
   } catch (e) { say("Error: " + e.message, "error"); }
 }
+async function importWizard(source) {
+  try {
+    const r = await api("/api/wizard/import", { source });
+    const incoming = r.chapters || [];
+    incoming.forEach(c => wizard.chapters.push(c));
+    wizard.empty = false;
+    const kind = r.kind === "scrivener" ? "Scrivener" : "Google Docs";
+    say(`Imported ${incoming.length} chapter${incoming.length === 1 ? "" : "s"} from ${kind}. Your original was not changed.` + ((r.notes || []).length ? " Note: " + r.notes.join(" ") : ""));
+  } catch (e) { say("Error: " + e.message, "error"); }
+}
 function wizardMatterTable() {
   const defs = wizard.defaults || {};
   const blurbs = defs.blurbs || {};
@@ -560,6 +570,12 @@ function wizardStepBody() {
         <button type="button" class="btn secondary" id="w-files">Choose files</button>
         <button type="button" class="btn ghost" id="w-empty">Start empty</button>
       </div>
+      <div class="btn-row import-row">
+        <span class="import-label">Or import:</span>
+        <button type="button" class="btn secondary" id="w-gdocs">Google Docs export</button>
+        <button type="button" class="btn secondary" id="w-scriv">Scrivener project</button>
+      </div>
+      <p class="hint" style="margin-left:0">Google Docs: File, then Download, then Microsoft Word (.docx), Web page or Markdown. Each Heading 1 starts a new chapter. Scrivener: choose the .scriv folder; the Draft order is kept.</p>
       ${wizardChapterList()}`;
   }
   if (s === 2) {
@@ -624,6 +640,10 @@ function renderWizard(m) {
   if (folder) folder.onclick = () => browseInto(null, "directory", paths => { if (paths && paths[0]) addWizardChapters(paths[0], []).then(() => renderWizard(m)); });
   const files = $("#w-files");
   if (files) files.onclick = () => browseInto(null, "files", paths => { if (paths && paths.length) addWizardChapters("", paths).then(() => renderWizard(m)); });
+  const gd = $("#w-gdocs");
+  if (gd) gd.onclick = () => browseInto(null, "file", paths => { if (paths && paths[0]) importWizard(paths[0]).then(() => renderWizard(m)); });
+  const sc = $("#w-scriv");
+  if (sc) sc.onclick = () => browseInto(null, "directory", paths => { if (paths && paths[0]) importWizard(paths[0]).then(() => renderWizard(m)); });
   const empty = $("#w-empty");
   if (empty) empty.onclick = () => { wizard.empty = true; wizard.chapters = []; renderWizard(m); };
   const ded = $("#w-ded");
