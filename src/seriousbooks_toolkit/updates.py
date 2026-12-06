@@ -56,6 +56,8 @@ def parse(v: str) -> tuple:
 def how_to_update() -> str:
     if sys.platform.startswith("win"):
         return "Open the Start menu and choose Update SeriousBooks Toolkit."
+    if sys.platform == "darwin":
+        return "Open Update SeriousBooks Toolkit in the Applications folder in your home folder."
     return "Run the SeriousBooks installer again to update (see the README)."
 
 

@@ -133,7 +133,15 @@ APP
 open "$HOME/Applications/SeriousBooks Toolkit.app"
 CMD
   chmod +x "$DESK"
+  UPD="$HOME/Applications/Update SeriousBooks Toolkit.command"
+  cat > "$UPD" <<CMD
+#!/bin/bash
+bash "$HOME_DIR/install.sh"
+read -r -n 1 -s -p "  Press any key to close this window."
+CMD
+  chmod +x "$UPD"
   say "Added: $HOME/Applications/SeriousBooks Toolkit.app"
+  say "Added: $UPD"
   say "Added: $DESK"
 else
   APPS="${XDG_DATA_HOME:-$HOME/.local/share}/applications"

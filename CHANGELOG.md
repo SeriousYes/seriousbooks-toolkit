@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.0
+
+- A double-click Mac installer: `install/mac/Install-SeriousBooks.command` (also shipped as `Install-SeriousBooks.zip`, so it stays double-clickable after a browser download). It runs the regular `install.sh`, downloading it if needed, then opens the app. The Mac install adds **SeriousBooks Toolkit** and a new **Update SeriousBooks Toolkit** launcher to `~/Applications`. It isn't code-signed, so the first open needs right-click > Open (documented in the README). CI lints it with shellcheck.
+- The update banner's instructions on a Mac now point to the Update launcher.
+
 ## 0.12.0
 
 - Update notice in the GUI: a small banner says when a newer version is on GitHub and how to get it (on Windows, Start menu > **Update SeriousBooks Toolkit**). It reads the version from the repo's `pyproject.toml` at most once a day, with a 3-second timeout, and says nothing when offline or blocked. "Not now" hides it until the next version. You can turn it off under **About** or with `SERIOUSBOOKS_NO_UPDATE_CHECK=1`. It never downloads or installs anything.

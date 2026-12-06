@@ -89,7 +89,7 @@ jobs:
 
       - name: Lint the macOS/Linux installer
         if: runner.os == 'Linux'
-        run: shellcheck -x install/mac-linux/install.sh
+        run: shellcheck -x install/mac-linux/install.sh install/mac/Install-SeriousBooks.command
 
   epubcheck:
     name: Sample book epubcheck

@@ -29,9 +29,15 @@ To update later, open the Start menu and choose **Update SeriousBooks Toolkit**.
 
 A future [GitHub Release](https://github.com/SeriousYes/seriousbooks-toolkit/releases) will also attach this installer as a file on the Releases page, so you can download it from there too. (No release has been published yet.)
 
-### Mac and Linux
+### Mac (double-click)
 
-In a terminal:
+1. Download **[Install-SeriousBooks.zip](https://github.com/SeriousYes/seriousbooks-toolkit/raw/master/install/mac/Install-SeriousBooks.zip)** and double-click it to unzip. You get **Install-SeriousBooks.command**.
+2. Double-click **Install-SeriousBooks.command**. The first time, macOS may say it's from an unidentified developer (the script isn't code-signed). If so, **right-click** (or Control-click) the file, choose **Open**, then **Open** again. You can open it in TextEdit first to read it.
+3. A Terminal window shows the progress. When it says **All set**, the toolkit opens in your browser.
+
+It installs the toolkit into `~/seriousbooks`, creates your `_master` folder, and adds **SeriousBooks Toolkit** and **Update SeriousBooks Toolkit** to the Applications folder in your home folder (`~/Applications`), plus a Desktop shortcut. Drag the app to your Dock if you like. To update later, open **Update SeriousBooks Toolkit** (or double-click the installer again). You need Python 3.10 or newer (`python3 --version` in Terminal); if it is missing, the installer tells you how to get it ([python.org](https://www.python.org/downloads/) or `brew install python`).
+
+### Linux (or Mac from a terminal)
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/master/install/mac-linux/install.sh -o install-seriousbooks.sh
@@ -39,9 +45,7 @@ chmod +x install-seriousbooks.sh
 ./install-seriousbooks.sh
 ```
 
-You can read the script before running it. It installs the toolkit into `~/seriousbooks`, creates your `_master` folder, and adds a launcher (a desktop app on Linux, an app and a Desktop shortcut on a Mac).
-
-You need Python 3.10 or newer already installed (`python3 --version`). If it is missing, the script will tell you how to get it. To update later, run the installer again.
+You can read the script before running it. It installs the toolkit into `~/seriousbooks`, creates your `_master` folder, and adds a launcher (a desktop app on Linux; the same app and Update launcher as above on a Mac). You need Python 3.10 or newer already installed (`python3 --version`). To update later, run the installer again.
 
 ## Advanced (manual install)
 

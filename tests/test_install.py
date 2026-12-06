@@ -136,3 +136,39 @@ def test_gui_launch_help_does_not_start_server(capsys):
     assert ei.value.code == 0
     out = capsys.readouterr().out
     assert "gui" in out.lower() or "port" in out.lower() or "browser" in out.lower()
+
+
+MAC = ROOT / "install" / "mac"
+
+
+def test_mac_command_installer():
+    cmd = MAC / "Install-SeriousBooks.command"
+    text = cmd.read_text(encoding="utf-8")
+    assert text.startswith("#!/bin/bash")
+    assert "install.sh" in text and "raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/master/install/mac-linux/install.sh" in text
+    assert "Applications/SeriousBooks Toolkit.app" in text
+    if os.name != "nt":
+        assert os.access(cmd, os.X_OK), "the .command must be executable so it can be double-clicked"
+    import zipfile
+    with zipfile.ZipFile(MAC / "Install-SeriousBooks.zip") as z:
+        info = z.getinfo("Install-SeriousBooks.command")
+        assert z.read(info) == cmd.read_bytes(), "run python install/mac/make_zip.py after editing the .command"
+        assert (info.external_attr >> 16) & 0o111, "the zipped .command must keep its execute bit"
+    assert "Update SeriousBooks Toolkit.command" in (UNIX / "install.sh").read_text(encoding="utf-8")
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), reason="needs bash")
+def test_mac_command_runs_the_installer_next_to_it(tmp_path):
+    shutil.copy(MAC / "Install-SeriousBooks.command", tmp_path / "Install-SeriousBooks.command")
+    (tmp_path / "install.sh").write_text("#!/bin/bash\necho STUB-INSTALLER-RAN\n", encoding="utf-8")
+    r = subprocess.run(["bash", str(tmp_path / "Install-SeriousBooks.command")], capture_output=True, text=True,
+                       stdin=subprocess.DEVNULL, env={**os.environ, "HOME": str(tmp_path), "TERM": "dumb"}, timeout=30)
+    assert r.returncode == 0 and "STUB-INSTALLER-RAN" in r.stdout
+
+
+def test_shellcheck_mac_command_if_available():
+    exe = shutil.which("shellcheck")
+    if not exe:
+        pytest.skip("shellcheck is not installed")
+    r = subprocess.run([exe, str(MAC / "Install-SeriousBooks.command")], check=False, capture_output=True, text=True)
+    assert r.returncode == 0, r.stdout + r.stderr
