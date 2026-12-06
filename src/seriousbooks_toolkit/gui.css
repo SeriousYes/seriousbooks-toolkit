@@ -29,7 +29,9 @@
   --radius: 8px;
   --font: system-ui, "Segoe UI", "SF Pro Text", Roboto, Ubuntu, "Helvetica Neue", sans-serif;
   --mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, monospace;
-  --nav-label: #57534e; /* ~7.5:1 on white; clearly lighter than --text */
+  --nav-label: #57534e;
+  --nav-band: color-mix(in srgb, var(--accent) 14%, var(--surface));
+  --nav-band-text: var(--accent);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) { color-scheme: dark;
@@ -40,7 +42,9 @@
     --ok: #4ade80; --ok-soft: #14301d; --warn: #fbbf24; --warn-soft: #3a2a10;
     --focus: #5ee0d4; --input-bg: #161513; --code-bg: #0f0e0c; --code-fg: #f3f0ea;
     --row-hover: #2a2824; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
-    --nav-label: #c4bfb5; /* ~9:1 on #1f1e1b; dimmer than --text */
+    --nav-label: #c4bfb5;
+    --nav-band: color-mix(in srgb, var(--accent) 18%, var(--surface));
+    --nav-band-text: var(--accent);
   }
 }
 :root[data-theme="dark"] { color-scheme: dark;
@@ -52,6 +56,8 @@
   --focus: #5ee0d4; --input-bg: #161513; --code-bg: #0f0e0c; --code-fg: #f3f0ea;
   --row-hover: #2a2824; --shadow: 0 1px 2px rgba(0,0,0,.4), 0 8px 24px rgba(0,0,0,.35);
   --nav-label: #c4bfb5;
+  --nav-band: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  --nav-band-text: var(--accent);
 }
 
 * { box-sizing: border-box; }
@@ -92,9 +98,11 @@ body {
 .current-book strong { display: block; font-size: 0.95rem; color: var(--text); font-weight: 650; }
 .current-book .path { display: block; color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; margin-top: 0.15rem; }
 .theme-side { margin-top: 0.6rem; width: 100%; }
-.nav-section { margin-top: 0.85rem; padding-top: 0.7rem; border-top: 1px solid var(--border); }
-.nav-section:first-child { margin-top: 0.2rem; padding-top: 0; border-top: 0; }
-.sidebar .nav-group, .nav-group {
+.nav-section { margin: 0.7rem -0.75rem 0; padding: 0; border: 0; }
+.nav-section:first-child { margin-top: 0.45rem; }
+.nav-section [role="tablist"] { padding: 0.35rem 0.75rem 0; }
+/* In-page labels (e.g. Front matter) stay plain typographic headings. */
+.nav-group {
   margin: 0 0 0.3rem;
   padding: 0 0.55rem;
   font-size: 0.68rem;
@@ -108,7 +116,34 @@ body {
   background: none;
   border: 0;
 }
-.sidebar .nav-group { font-family: var(--font); }
+/* Sidebar section bands: full-width tint, left bar, not a pill or button. */
+.sidebar .nav-group {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 6px 12px;
+  font-family: var(--font);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  line-height: 1.3;
+  color: var(--nav-band-text, var(--accent));
+  background: var(--nav-band);
+  border: 0;
+  border-radius: 0;
+  border-left: 4px solid var(--accent);
+  cursor: default;
+  pointer-events: none;
+}
+.sidebar .nav-group:hover,
+.sidebar .nav-group:active,
+.sidebar .nav-group:focus {
+  color: var(--nav-band-text, var(--accent));
+  background: var(--nav-band);
+  cursor: default;
+}
 .nav-section [role="tablist"], [role="tablist"] { display: flex; flex-direction: column; gap: 0.15rem; }
 .nav-section [role="tablist"] button, [role="tablist"] button {
   display: block; width: 100%; text-align: left;

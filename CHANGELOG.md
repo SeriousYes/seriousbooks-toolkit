@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.3
+
+- Sidebar section headings (Library, Book, Account) are full-width accent-tinted bands with a left accent bar, so they clearly read as section labels rather than buttons (no hover, pointer or pill shape). Dark mode uses a darker tint with AA contrast.
+
 ## 0.3.2
 
 - Sidebar group headings (Library, Book, Account) are clearly section labels: small uppercase, letter-spaced, a muted colour with contrast in light and dark mode, no hover or pointer, more space and a thin divider. They are headings in a `role="group"` with `aria-labelledby`, and are not focusable.
