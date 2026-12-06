@@ -1,6 +1,11 @@
 """Local browser GUI (standard library only). Binds 127.0.0.1; every POST needs the per-run token.
 
 The GUI calls the same code as the CLI: actions run `cli.main([...])` in-process and show its output.
+
+The page sends a heartbeat every few seconds. If no tab has pinged for a short
+while, the server stops (after a startup grace period, and never while a job is
+still running). A Quit button stops it on purpose. Starting the app again while
+it is already running opens the existing window instead of a second copy.
 """
 from __future__ import annotations
 
@@ -8,10 +13,14 @@ import contextlib
 import io
 import json
 import mimetypes
+import os
 import secrets
+import sys
 import threading
 import time
+import urllib.error
 import urllib.parse
+import urllib.request
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -351,6 +360,7 @@ def start_job(fn, *, name: str, argv: list[str] | None = None, book: str = "",
         finally:
             job["done"] = True
             diaglog.job_end(job.get("code"), time.monotonic() - t0, err=job.get("error") or "")
+            _on_job_finished()
 
     threading.Thread(target=work, daemon=True, name="sb-job-" + name[:40]).start()
     return job_id
@@ -488,7 +498,356 @@ def serve_preview(method: str, path: str, q: dict, token: str, S):
     return S(404, {"error": "not found"})
 
 
-def new_handler(token: str, port_getter):
+
+# Auto-shutdown and single-instance. Times are seconds.
+IDLE_SECONDS = 30.0
+STARTUP_GRACE_SECONDS = 45.0
+WATCH_SECONDS = 1.0
+INSTANCE_NAME = "gui-instance.json"
+_QUERY_TOKEN_PATHS = {"/file", "/preview/doc", "/preview/asset", "/api/heartbeat", "/api/quit"}
+_CURRENT_HTTPD: ThreadingHTTPServer | None = None
+
+
+def job_is_running() -> bool:
+    with _JOBS_LOCK:
+        return any(not j["done"] for j in _JOBS.values())
+
+
+class GuiLife:
+    """Heartbeat + idle/quit policy for one GUI server.
+
+    A page pings every few seconds. After a startup grace period, the server
+    stops when no page has pinged for ``idle`` seconds. A job (build, Grok
+    review, ...) blocks shutdown until it finishes. Quit is explicit but also
+    waits for a running job so the work is not cut off.
+    """
+
+    def __init__(self, idle: float = IDLE_SECONDS, grace: float = STARTUP_GRACE_SECONDS,
+                 watch: float = WATCH_SECONDS, now=time.monotonic):
+        self.idle = float(idle)
+        self.grace = float(grace)
+        self.watch = float(watch)
+        self._now = now
+        self.started = now()
+        self.last_ping: float | None = None
+        self.tabs: dict[str, float] = {}
+        self.quit_requested = False
+        self.shutdown_reason: str | None = None
+        self._lock = threading.Lock()
+        self._stop = threading.Event()
+        self._stopping = False
+        self._logged_idle_wait = False
+
+    def close(self) -> None:
+        self._stop.set()
+
+    @property
+    def closed(self) -> bool:
+        return self._stop.is_set()
+
+    def ping(self, tab: str = "", leaving: bool = False) -> dict:
+        """Record a heartbeat (or a pagehide leave hint). Returns a small status dict."""
+        tab = str(tab or "").strip() or "anon"
+        now = self._now()
+        new_tab = False
+        with self._lock:
+            if leaving:
+                existed = tab in self.tabs
+                self.tabs.pop(tab, None)
+            else:
+                new_tab = tab not in self.tabs
+                self.tabs[tab] = now
+                self.last_ping = now
+            n = len(self.tabs)
+        try:
+            from . import diaglog
+            if leaving:
+                diaglog.info("gui tab left id=%s tabs=%s (pagehide hint)", tab[:24], n)
+            elif new_tab:
+                diaglog.info("gui tab opened id=%s tabs=%s", tab[:24], n)
+        except Exception:
+            pass
+        return {"ok": True, "tabs": n, "job": job_is_running(), "quit": self.quit_requested}
+
+    def request_quit(self) -> None:
+        with self._lock:
+            first = not self.quit_requested
+            self.quit_requested = True
+        if first:
+            try:
+                from . import diaglog
+                if job_is_running():
+                    diaglog.info("gui quit requested; waiting for a running job to finish")
+                else:
+                    diaglog.info("gui quit requested")
+            except Exception:
+                pass
+
+    def mark_stopping(self, reason: str) -> bool:
+        """Return True if shutdown was already started (caller should not start another)."""
+        with self._lock:
+            if self._stopping:
+                return True
+            self._stopping = True
+            self.shutdown_reason = reason
+            return False
+
+    def should_shutdown(self, job_running: bool | None = None) -> str | None:
+        """Reason to stop now, or None. Does not stop on its own."""
+        if job_running is None:
+            job_running = job_is_running()
+        now = self._now()
+        with self._lock:
+            if self._stopping:
+                return None
+            quit = self.quit_requested
+            last = self.last_ping
+            started = self.started
+        if quit:
+            if job_running:
+                return None
+            return "quit"
+        # Grace only applies until the first real ping (browser still opening).
+        if last is None and (now - started) < self.grace:
+            return None
+        age_from = last if last is not None else started
+        if (now - age_from) < self.idle:
+            return None
+        if job_running:
+            if not self._logged_idle_wait:
+                self._logged_idle_wait = True
+                try:
+                    from . import diaglog
+                    diaglog.info("gui idle; a job is still running, will quit when it finishes")
+                except Exception:
+                    pass
+            return None
+        return "idle"
+
+
+def instance_path() -> Path:
+    return pr.config_dir() / INSTANCE_NAME
+
+
+def read_instance() -> dict | None:
+    path = instance_path()
+    if not path.is_file():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def write_instance(port: int, token: str, pid: int | None = None, url: str = "") -> Path:
+    path = instance_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pid = os.getpid() if pid is None else int(pid)
+    url = url or f"http://127.0.0.1:{int(port)}/"
+    data = {"pid": pid, "port": int(port), "token": token, "url": url, "started": int(time.time())}
+    path.write_text(json.dumps(data), encoding="utf-8")
+    return path
+
+
+def clear_instance(pid: int | None = None) -> None:
+    """Remove the instance file, but only if it belongs to this process (or pid is omitted as a force)."""
+    path = instance_path()
+    data = read_instance()
+    if not data:
+        return
+    if pid is not None and int(data.get("pid") or 0) != int(pid):
+        return
+    try:
+        path.unlink()
+    except FileNotFoundError:
+        pass
+
+
+def pid_is_running(pid: int) -> bool:
+    try:
+        pid = int(pid)
+    except (TypeError, ValueError):
+        return False
+    if pid <= 0:
+        return False
+    if sys.platform == "win32":
+        import ctypes
+        kernel32 = ctypes.windll.kernel32
+        PROCESS_QUERY_LIMITED_INFORMATION = 0x1000
+        SYNCHRONIZE = 0x100000
+        STILL_ACTIVE = 259
+        handle = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, False, pid)
+        if not handle:
+            return False
+        exit_code = ctypes.c_ulong()
+        ok = kernel32.GetExitCodeProcess(handle, ctypes.byref(exit_code))
+        kernel32.CloseHandle(handle)
+        return bool(ok) and exit_code.value == STILL_ACTIVE
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+    return True
+
+
+def probe_instance(port: int, token: str, timeout: float = 0.6) -> bool:
+    """True if a SeriousBooks GUI is accepting requests on this localhost port with this token."""
+    try:
+        port = int(port)
+    except (TypeError, ValueError):
+        return False
+    if port <= 0 or not token:
+        return False
+    url = f"http://127.0.0.1:{port}/api/schema"
+    req = urllib.request.Request(url, headers={"X-Token": token, "Host": "127.0.0.1"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            if r.status != 200:
+                return False
+            data = json.loads(r.read().decode("utf-8", "replace") or "{}")
+            return isinstance(data, dict)
+    except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError, json.JSONDecodeError, ValueError):
+        return False
+
+
+def find_running_instance() -> dict | None:
+    """Return the live instance record, or None if the file is missing or stale."""
+    data = read_instance()
+    if not data:
+        return None
+    port, token = data.get("port"), data.get("token") or ""
+    pid = data.get("pid")
+    # A dead pid means the file is stale; do not treat a reused port as our app.
+    if pid is not None and not pid_is_running(pid):
+        return None
+    if probe_instance(port, token):
+        data["url"] = data.get("url") or f"http://127.0.0.1:{int(port)}/"
+        return data
+    return None
+
+
+@contextlib.contextmanager
+def _instance_lock():
+    """Best-effort exclusive lock around instance-file check-and-write."""
+    path = pr.config_dir() / "gui.lock"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    f = open(path, "a+b")
+    locked = False
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+            f.seek(0)
+            if not f.read(1):
+                f.write(b"*")
+                f.flush()
+            f.seek(0)
+            try:
+                msvcrt.locking(f.fileno(), msvcrt.LK_LOCK, 1)
+                locked = True
+            except OSError:
+                pass
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX)
+            locked = True
+        yield f
+    finally:
+        if locked:
+            try:
+                if sys.platform == "win32":
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f.fileno(), fcntl.LOCK_UN)
+            except OSError:
+                pass
+        f.close()
+
+
+def adopt_existing(open_browser: bool = True) -> dict | None:
+    """If a GUI is already running, open it and return its record; otherwise None."""
+    existing = find_running_instance()
+    if not existing:
+        return None
+    url = existing.get("url") or f"http://127.0.0.1:{existing['port']}/"
+    try:
+        from . import diaglog
+        diaglog.info("gui already running pid=%s port=%s; opening the existing window",
+                     existing.get("pid"), existing.get("port"))
+    except Exception:
+        pass
+    print(f"SeriousBooks Toolkit is already running at {url}")
+    if open_browser:
+        webbrowser.open(url)
+    return existing
+
+
+def shutdown_server(httpd: ThreadingHTTPServer, reason: str) -> None:
+    life = getattr(httpd, "life", None)
+    if life is not None and life.mark_stopping(reason):
+        return
+    try:
+        from . import diaglog
+        diaglog.info("gui shutdown: %s", reason)
+    except Exception:
+        pass
+    if life is not None:
+        life.close()
+
+    def _stop():
+        try:
+            httpd.shutdown()
+        except Exception:
+            pass
+
+    threading.Thread(target=_stop, daemon=True, name="sb-gui-shutdown").start()
+
+
+def start_watchdog(httpd: ThreadingHTTPServer) -> threading.Thread:
+    life: GuiLife = httpd.life
+    if getattr(httpd, "_watchdog", None) and httpd._watchdog.is_alive():
+        return httpd._watchdog
+
+    def _watch():
+        while not life.closed:
+            if life._stop.wait(life.watch):
+                break
+            reason = life.should_shutdown()
+            if reason:
+                shutdown_server(httpd, reason)
+                break
+
+    t = threading.Thread(target=_watch, daemon=True, name="sb-gui-watch")
+    httpd._watchdog = t
+    t.start()
+    return t
+
+
+def _on_job_finished() -> None:
+    httpd = _CURRENT_HTTPD
+    if httpd is None:
+        return
+    life = getattr(httpd, "life", None)
+    if life is None or life.closed:
+        return
+    reason = life.should_shutdown()
+    if reason:
+        shutdown_server(httpd, reason)
+
+
+def _bind_current(httpd: ThreadingHTTPServer) -> None:
+    global _CURRENT_HTTPD
+    _CURRENT_HTTPD = httpd
+
+
+def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServer):
     class H(BaseHTTPRequestHandler):
         def log_message(self, *a):
             pass
@@ -516,18 +875,26 @@ def new_handler(token: str, port_getter):
             try:
                 if method == "GET" and u.path == "/":
                     return self._send(200, page_html(token), "text/html")
-                qtoken_ok = method == "GET" and u.path in ("/file", "/preview/doc", "/preview/asset") and q.get("t") == token
+                qtoken_ok = u.path in _QUERY_TOKEN_PATHS and q.get("t") == token
                 if self.headers.get("X-Token") != token and not qtoken_ok:
                     return self._send(403, {"error": "missing or wrong token"})
                 body = {}
                 if method == "POST":
                     n = int(self.headers.get("Content-Length") or 0)
-                    body = json.loads(self.rfile.read(n) or b"{}")
+                    raw = self.rfile.read(n) if n else b""
+                    if raw.strip():
+                        try:
+                            parsed = json.loads(raw)
+                            body = parsed if isinstance(parsed, dict) else {}
+                        except json.JSONDecodeError:
+                            if u.path not in ("/api/heartbeat", "/api/quit"):
+                                raise
+                            body = {}
                 try:
                     from . import diaglog
                     act = (body or {}).get("action") or q.get("action") or ""
                     book = (body or {}).get("path") or q.get("path") or ""
-                    if u.path not in ("/api/job", "/preview/doc", "/preview/asset", "/file", "/"):
+                    if u.path not in ("/api/job", "/api/heartbeat", "/preview/doc", "/preview/asset", "/file", "/"):
                         diaglog.gui_request(method, u.path, action=str(act or ""), book=str(book or ""))
                 except Exception:
                     pass
@@ -541,6 +908,16 @@ def new_handler(token: str, port_getter):
 
         def _route(self, method, path, q, body):
             S = self._send
+            if path == "/api/heartbeat":
+                tab = (body or {}).get("tab") or q.get("tab") or ""
+                leave = bool((body or {}).get("leave") or q.get("leave") in ("1", "true", "yes"))
+                return S(200, life.ping(tab, leaving=leave))
+            if path == "/api/quit" and method == "POST":
+                life.request_quit()
+                waiting = job_is_running()
+                if not waiting:
+                    shutdown_server(httpd, "quit")
+                return S(200, {"ok": True, "waiting": waiting})
             if path == "/api/job":
                 jid = q.get("id") or (body or {}).get("id") or (body or {}).get("job") or ""
                 snap = job_snapshot(jid)
@@ -799,27 +1176,60 @@ def new_handler(token: str, port_getter):
     return H
 
 
-def make_server(port: int = 0) -> tuple[ThreadingHTTPServer, str]:
+def make_server(port: int = 0, *, life: GuiLife | None = None) -> tuple[ThreadingHTTPServer, str]:
     token = secrets.token_urlsafe(24)
+    life = life or GuiLife()
     httpd = ThreadingHTTPServer(("127.0.0.1", port), lambda *a, **k: None)  # replaced below
-    httpd.RequestHandlerClass = new_handler(token, lambda: httpd.server_address[1])
+    httpd.life = life
+    httpd.token = token
+    httpd.RequestHandlerClass = new_handler(token, lambda: httpd.server_address[1], life, httpd)
+    _bind_current(httpd)
     return httpd, token
 
 
-def serve(port: int = 0, open_browser: bool = True, project: str | None = None) -> None:
+def serve(port: int = 0, open_browser: bool = True, project: str | None = None,
+          life: GuiLife | None = None) -> None:
     from . import master as mst
     mst.ensure_default_master()
-    httpd, token = make_server(port)
-    url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+    if adopt_existing(open_browser=open_browser):
+        return
+    httpd = None
+    with _instance_lock():
+        if adopt_existing(open_browser=open_browser):
+            return
+        httpd, token = make_server(port, life=life)
+        url = f"http://127.0.0.1:{httpd.server_address[1]}/"
+        write_instance(httpd.server_address[1], token, url=url)
     if project:
         remember(str(project_dir(project)))
-    print(f"SeriousBooks Toolkit GUI running at {url}  (local only; press Ctrl+C to stop)")
+    start_watchdog(httpd)
+    print(f"SeriousBooks Toolkit GUI running at {url}  (local only; close the last tab, click Quit, or press Ctrl+C to stop)")
+    try:
+        from . import diaglog
+        diaglog.info("gui start port=%s pid=%s", httpd.server_address[1], os.getpid())
+    except Exception:
+        pass
     if open_browser:
         webbrowser.open(url)
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
+        if getattr(httpd, "life", None):
+            httpd.life.close()
         print("stopped")
+    finally:
+        if getattr(httpd, "life", None):
+            httpd.life.close()
+        try:
+            httpd.server_close()
+        except Exception:
+            pass
+        clear_instance(os.getpid())
+        try:
+            from . import diaglog
+            diaglog.info("gui stopped port=%s", httpd.server_address[1] if httpd else "")
+        except Exception:
+            pass
 
 
 

@@ -37,6 +37,66 @@ async function api(p, body) {
   return j;
 }
 
+const TAB_ID = (crypto.randomUUID && crypto.randomUUID()) || ("t" + Math.random().toString(36).slice(2));
+const HEARTBEAT_MS = 5000;
+let hbTimer = null;
+let hbMisses = 0;
+let quitting = false;
+
+function goneHtml(waiting) {
+  const extra = waiting
+    ? "<p>A task is finishing in the background, then the app will stop. You can close this tab.</p>"
+    : "<p>SeriousBooks Toolkit has stopped. To open it again, use the Desktop or Start menu shortcut (or Applications on a Mac).</p>";
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SeriousBooks Toolkit</title>
+<style>body{font-family:system-ui,Segoe UI,sans-serif;max-width:32rem;margin:15vh auto;padding:1.5rem;line-height:1.5;color:#1c1917}h1{font-size:1.5rem;letter-spacing:-0.02em}</style>
+</head><body><h1>You can close this tab</h1>${extra}</body></html>`;
+}
+
+function showGonePage(waiting) {
+  quitting = true;
+  if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+  document.open();
+  document.write(goneHtml(waiting));
+  document.close();
+}
+
+function heartbeatUrl(leaving) {
+  return "/api/heartbeat?t=" + encodeURIComponent(T) + "&tab=" + encodeURIComponent(TAB_ID) + (leaving ? "&leave=1" : "");
+}
+
+function sendHeartbeat(leaving) {
+  if (quitting) return;
+  const url = heartbeatUrl(leaving);
+  if (leaving && navigator.sendBeacon) {
+    try { navigator.sendBeacon(url); } catch (e) {}
+    return;
+  }
+  api("/api/heartbeat", { tab: TAB_ID, leave: !!leaving }).then(() => { hbMisses = 0; }).catch(() => {
+    hbMisses += 1;
+    if (hbMisses >= 2) showGonePage(false);
+  });
+}
+
+function startHeartbeat() {
+  if (quitting) return;
+  sendHeartbeat(false);
+  if (hbTimer) clearInterval(hbTimer);
+  hbTimer = setInterval(() => sendHeartbeat(false), HEARTBEAT_MS);
+}
+
+async function quitApp() {
+  const jobNote = "If a task is still running, it will finish first. ";
+  if (!confirm("Quit SeriousBooks Toolkit? " + jobNote + "You can close this tab afterwards.")) return;
+  quitting = true;
+  if (hbTimer) { clearInterval(hbTimer); hbTimer = null; }
+  let waiting = false;
+  try {
+    const r = await api("/api/quit", {});
+    waiting = !!(r && r.waiting);
+  } catch (e) {}
+  showGonePage(waiting);
+}
+
 async function watchJob(start, onLog) {
   if (start && start.error && !start.job) throw new Error(start.error);
   if (!start || !start.job) return start || {};
@@ -1673,6 +1733,10 @@ $("#nav-toggle").onclick = () => { $("#sidebar").classList.contains("open") ? cl
 $("#nav-backdrop").onclick = closeDrawer;
 $("#log-toggle").onclick = () => setLogOpen($("#logdock").classList.contains("collapsed"));
 setupBrowseModal();
+$("#quit-app").onclick = quitApp;
+document.addEventListener("pagehide", () => sendHeartbeat(true));
+document.addEventListener("pageshow", startHeartbeat);
+startHeartbeat();
 api("/api/schema").then(s => { SCH = s; }).catch(() => {});
 async function checkUpdate() {
   try {

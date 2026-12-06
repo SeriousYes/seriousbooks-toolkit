@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.3
+
+- Closing the last browser tab now stops the app. The page pings the local server every 5 seconds; if no tab has pinged for about 30 seconds (after a short grace period at startup), the server quits. Reloads and extra tabs are fine. A build or Grok review that is still running keeps it alive until that job finishes, then it quits if no tab is open. Closing the Chrome tab used to leave `seriousbooks-gui.exe` running in the background, which also blocked Windows updates (WinError 32).
+- A **Quit** button at the bottom of the sidebar stops the server and shows a "You can close this tab" page. If a task is running, it finishes first.
+- Opening the app while it is already running opens the existing window instead of starting a second copy. These events are written to the diagnostic log.
+
+
 ## 0.13.2
 
 - Draft review with Grok no longer sits on "Running..." with no output. The GUI now streams live progress (for example "Reading chapter 3 of 42: Title...", then "Checking continuity...", then the saved report path). Errors (missing key, network, timeout, or a crash in the worker) show in the output in plain English and the job ends; it never hangs silently. The same live progress and error handling apply to Grok drafts, the social launch kit, and cover generation. Chapter digest calls run a few at a time (up to 4), each with a 120-second timeout and one retry. The GUI is safe under pythonw on Windows, where stdout can be None.

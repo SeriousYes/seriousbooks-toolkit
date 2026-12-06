@@ -94,6 +94,9 @@ body {
   position: sticky; top: 0; height: 100vh; overflow: auto;
 }
 .sidebar-head { padding: 0 0.45rem 0.6rem; border-bottom: 1px solid var(--border); }
+#nav { flex: 1; min-height: 0; overflow: auto; }
+.sidebar-foot { margin-top: auto; padding: 0.75rem 0.45rem 0; border-top: 1px solid var(--border); }
+.sidebar-foot #quit-app { width: 100%; }
 .current-book { margin: 0.65rem 0 0; font-size: 0.85rem; }
 .current-book strong { display: block; font-size: 0.95rem; color: var(--text); font-weight: 650; }
 .current-book .path { display: block; color: var(--muted); font-size: 0.75rem; overflow-wrap: anywhere; margin-top: 0.15rem; }
