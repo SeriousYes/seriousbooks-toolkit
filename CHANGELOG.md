@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- GUI restyle: a left sidebar (Library / Projects; the open book's screens; Master settings and About) replaces the wrapping tab bar, with the current title at the top and a Menu drawer on narrow windows.
+- Light and dark mode (follows the system, plus a toggle that is remembered), compact label-left forms, stat cards and readable local dates on the Dashboard, status pills, styled tables, and a clear empty state when no book is open.
+- Browse buttons on folder and file fields. A native picker is used when a desktop is available; otherwise a folder list in the page. Windows drive letters and `C:\\` paths are handled.
+- Toolkit home is `~/seriousbooks` (override with `SERIOUSBOOKS_HOME` or `home:` in the setup profile). `seriousbooks master init` with no path, and the first GUI run, create `<home>/_master` and register it as the default master without overwriting existing files. New GUI projects default to `<home>/<title-slug>/`.
+- Master settings is one page for Author, Copyright, Also By, AI usage, typography defaults and reusable pages (the separate Author profile screen is gone). Empty `author.yaml` is filled from an older setup profile without overwriting real values.
+- Book settings use an Auto / On table for front and back matter, with a "(no content yet)" hint.
+
+
 ## 0.2.3
 
 - Bare ` ``` ` fences with no language tag no longer crash (`IndexError` in the fence parser). An empty info string is treated as no language, so the block is a normal code fence.

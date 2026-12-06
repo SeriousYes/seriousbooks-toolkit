@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "seriousbooks-toolkit"
-version = "0.2.3"
+version = "0.3.0"
 description = "A universal open-source author toolkit: draft checks to KDP-ready EPUB and print."
 readme = "README.md"
 license = { text = "MIT" }
@@ -29,7 +29,7 @@ seriousbooks-toolkit = "seriousbooks_toolkit.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-seriousbooks_toolkit = ["style.css", "aiisms.txt", "fonts/README.md", "fonts/*/*"]
+seriousbooks_toolkit = ["style.css", "aiisms.txt", "fonts/README.md", "fonts/*/*", "gui.html", "gui.css", "gui.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

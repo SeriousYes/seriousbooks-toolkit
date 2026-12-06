@@ -500,12 +500,13 @@ def test_gui_library_and_master(tmp_path):
         assert call("/api/settings", {"path": proj, "data": {**json.loads(call("/api/settings?path=" + proj)[1]), "subtitle": "Via GUI"}})[0] == 200
         m = json.loads(call("/api/master")[1])
         assert m["exists"] and "author.yaml" in m["files"] and "about-the-author" in m["pages"]
-        assert call("/api/master", {"action": "save", "name": "defaults.yaml", "text": "publisher: Saved Press\n"})[0] == 200
+        libm = str((tmp_path / "lib" / "_master").resolve())
+        assert call("/api/master", {"action": "save", "dir": libm, "name": "defaults.yaml", "text": "publisher: Saved Press\n"})[0] == 200
         assert "Saved Press" in (tmp_path / "lib" / "_master" / "defaults.yaml").read_text()
-        assert call("/api/master", {"action": "save", "name": "defaults.yaml", "text": "a: [unclosed"})[0] == 400
-        assert call("/api/master", {"action": "save", "name": "../evil.yaml", "text": "x: 1"})[0] == 400
-        assert call("/api/master", {"action": "save", "page": 1, "name": "../evil", "text": "x"})[0] == 400
-        assert call("/api/master", {"action": "save", "page": 1, "name": "new-page", "text": "# Hi\n\nThere.\n"})[0] == 200
+        assert call("/api/master", {"action": "save", "dir": libm, "name": "defaults.yaml", "text": "a: [unclosed"})[0] == 400
+        assert call("/api/master", {"action": "save", "dir": libm, "name": "../evil.yaml", "text": "x: 1"})[0] == 400
+        assert call("/api/master", {"action": "save", "dir": libm, "page": 1, "name": "../evil", "text": "x"})[0] == 400
+        assert call("/api/master", {"action": "save", "dir": libm, "page": 1, "name": "new-page", "text": "# Hi\n\nThere.\n"})[0] == 200
         assert (tmp_path / "lib" / "_master" / "pages" / "new-page.md").is_file()
         assert call("/api/master", {"action": "init", "dir": str(tmp_path / "fresh-master")})[0] == 200
         assert (tmp_path / "fresh-master" / "author.yaml").is_file()

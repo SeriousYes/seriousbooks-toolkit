@@ -705,3 +705,22 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
         for p in P:
             put(z, f"OEBPS/{p.fn}", _page(p.title, xml_safe(p.body), book.language))
     return BuildResult(out, bld.warnings, P)
+
+
+def section_presence(book, edition: str = "reader") -> dict:
+    """For each front/back matter section: whether it has content, and whether auto would include it."""
+    b = Builder(book, edition)
+    skip = {"chapters", "cover"}
+    out = {}
+    for sid in DEFAULT_ORDER:
+        if sid in skip:
+            continue
+        has = bool(b.build_section(sid, book.spec(sid)))
+        if sid in REFERENCE and edition != "author":
+            auto = False
+        elif sid in ("praise", "ai_disclosure"):
+            auto = False
+        else:
+            auto = has
+        out[sid] = {"has_content": has, "included_if_auto": auto}
+    return out

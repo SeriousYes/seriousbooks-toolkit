@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SeriousBooks Toolkit</title>
+<style>/*__CSS__*/</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="app">
+  <header class="topbar">
+    <button type="button" class="btn ghost nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="sidebar">Menu</button>
+    <div class="brand-mark">SeriousBooks</div>
+    <p class="book-chip" id="book-chip">No book open</p>
+    <button type="button" class="btn ghost" id="theme-toggle">Dark mode</button>
+  </header>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head">
+        <div class="brand">SeriousBooks</div>
+        <p class="brand-sub">Toolkit</p>
+        <div id="proj-line" class="current-book">No book open</div>
+        <button type="button" class="btn ghost theme-side" id="theme-toggle-side">Dark mode</button>
+      </div>
+      <nav role="tablist" aria-label="Sections" id="nav"></nav>
+    </aside>
+    <div class="backdrop" id="nav-backdrop" hidden></div>
+    <div class="main-col">
+      <main id="main" tabindex="-1"></main>
+      <section class="log-dock collapsed" id="logdock">
+        <button type="button" class="log-toggle" id="log-toggle" aria-expanded="false">Output log</button>
+        <div id="log" role="log" aria-live="polite" aria-label="Command output" tabindex="0">
+          <pre id="logtext">Nothing run yet.</pre>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<p id="msg" class="toast" role="status" aria-live="polite"></p>
+<dialog id="browse-modal" class="modal" aria-labelledby="browse-title">
+  <form method="dialog" class="modal-card">
+    <h2 id="browse-title">Choose a folder</h2>
+    <div class="browse-toolbar">
+      <button type="button" class="btn secondary" id="browse-home">Home</button>
+      <button type="button" class="btn secondary" id="browse-up">Up a level</button>
+    </div>
+    <p class="browse-path" id="browse-path"></p>
+    <div id="browse-drives" class="browse-drives" hidden></div>
+    <ul id="browse-list" class="browse-list"></ul>
+    <div class="modal-actions">
+      <button type="button" class="btn secondary" id="browse-cancel" value="cancel">Cancel</button>
+      <button type="button" class="btn primary" id="browse-select" value="select">Select</button>
+    </div>
+  </form>
+</dialog>
+<script>
+const T="__TOKEN__";
+/*__JS__*/
+</script>
+</body>
+</html>

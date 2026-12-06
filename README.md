@@ -62,7 +62,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `backup book.yaml`, `export --to dropbox\|gdrive\|rclone` | Timestamped zip with retention; optional cloud upload. |
 | `status book.yaml --json` | Machine-readable project summary for dashboards. |
 | `library ROOT [--json] [--also-by FILE] [--exclude PATTERN]` | Every toolkit project under a folder in one sorted list (see [Library](#library-many-books)). |
-| `master init\|link\|show` | A shared folder of author material every book inherits (see [Master folder](#master-folder-write-it-once)). |
+| `master init\|link\|show` | A shared folder of author material every book inherits. `master init` with no path uses `<home>/_master` (see [Master folder](#master-folder-write-it-once)). |
 | `gui [book-folder]` | Local browser GUI on 127.0.0.1. |
 
 ## Project layout
@@ -272,7 +272,9 @@ A project is any folder holding `book.yaml` (or the other config names); `output
 
 ## Master folder: write it once
 
-Put your established author material in one **master folder** and every book inherits it, so nothing is recreated per book. Create one with `seriousbooks master init ~/books/_master` (it is seeded from your `setup` profile if you have one). All files are optional:
+Put your established author material in one **master folder** and every book inherits it, so nothing is recreated per book.
+
+Your **toolkit home** is `~/seriousbooks` (on Windows, `C:\Users\<you>\seriousbooks`). Override it with `SERIOUSBOOKS_HOME` or `home:` in the setup profile. `seriousbooks master init` with no path creates `<home>/_master` (seeded from your `setup` profile if you have one) and registers it as the default master, so every book uses it unless the book sets `master:` or `master: false`. Existing files are never overwritten. You can still pass a path, e.g. `seriousbooks master init ~/books/_master`. All files are optional:
 
 ```text
 _master/
@@ -289,7 +291,7 @@ _master/
 
 1. In that book's `book.yaml`: `master: ../_master` (or run `seriousbooks master link my-book ~/books/_master`, which adds the line). `master: false` opts out.
 2. Environment variable `SERIOUSBOOKS_MASTER=~/books/_master`.
-3. The setup profile: `seriousbooks setup --master ~/books/_master` (or the GUI's "Use this folder for all my books").
+3. The setup profile: `seriousbooks setup --master ~/books/_master` (or the GUI's Change location on Master settings). `master init` with no path writes this for you.
 4. Nothing to do: a folder named `_master` in the book's folder or any parent folder (for example `~/books/_master` beside `~/books/my-book`) is found automatically. When a book inherits a master this way (or from the environment or setup profile) and `book.yaml` does not set `master:` itself, `build` and `status` print a non-fatal note naming the path. Set `master: false` in `book.yaml` to opt out.
 
 **Precedence:** `book.yaml` > master folder > setup profile > built-in defaults. It is a deep merge: dictionaries merge key by key, so a book states only what differs (for example just `copyright: {holder: Someone Else}`); a list or text value in `book.yaml` replaces the master's. The author's `name`/pen name fills `author:` when a book omits it, `bio` becomes the About the Author text unless the book has its own file or a `pages/about-the-author.md` exists, and the master Also By list is used unless the book sets `also_by:`.
@@ -369,7 +371,11 @@ Kindle Vella is not included: Amazon closed it on 26 Feb 2025 ([KDP notice](http
 
 ## GUI and status
 
-`seriousbooks gui` serves a local page at `http://127.0.0.1:<port>/` (random free port unless `--port`) and opens your browser (`--no-browser` to skip). It binds to localhost only, requires a per-run token on every request and checks the Host header. Tabs: **Library** (all books under a folder; search by title, filter by series or status, click a book to open its dashboard and settings), projects (add/new), dashboard, book settings (metadata, license, section toggles and order, AI usage), chapters with word counts, build/check/review/cover/social/serial/backup with output logs and download links, history with diff and restore, serial schedule, author profile, **Master settings** (create the master folder, edit its files and reusable pages), about. It calls the same code as the CLI. Keyboard-operable (tab roles with arrow keys, skip link), every control labeled, all status shown as text in a live region, no audio. Saving settings rewrites `book.yaml` (comments are lost; `book.yaml.bak` keeps the previous copy).
+`seriousbooks gui` serves a local page at `http://127.0.0.1:<port>/` (random free port unless `--port`) and opens your browser (`--no-browser` to skip). It binds to localhost only, requires a per-run token on every request and checks the Host header. A left sidebar groups the screens: **Library** and **Projects**; for the open book, **Dashboard**, **Book settings**, **Chapters**, **Typography**, **Build & tools**, **History** and **Serial**; then **Master settings** and **About**. The current book's title sits at the top of the sidebar. On a narrow window the sidebar collapses behind a Menu button.
+
+**Library** lists every book under a folder (search by title, filter by series or status, click a title to open its dashboard). **Projects** adds an existing folder or creates a new one, defaulting to `<home>/<title-slug>/`. Folder and file fields have a **Browse** button (a native folder picker when the desktop allows it, otherwise a folder list in the page). **Dashboard** shows word, chapter, version, last-build and check-status cards, with dates in a readable local form. **Book settings** covers metadata, license, an Auto/On table for front and back matter, and AI usage. **Master settings** is the one place for established author material: Author, Copyright, Also By, AI usage, typography defaults and reusable pages. The default `<home>/_master` is created and registered on first run (existing files are never overwritten). If an older setup-profile still has author details and `author.yaml` is empty, those details are copied in without overwriting anything. The path is shown read-only, with **Change location** to pick another folder.
+
+Light and dark mode follow the system preference; a Light mode / Dark mode button saves your choice. The GUI calls the same code as the CLI. Keyboard-operable (sidebar tab roles with arrow keys, skip link), every control labeled, visible focus rings, all status shown as text in a live region, no audio, no network fonts. Saving book settings rewrites `book.yaml` (comments are lost; `book.yaml.bak` keeps the previous copy).
 
 `status book.yaml --json` prints version, build, last build with KDP status, word counts per chapter, serial buffer, last backup and revision info (add `--epubcheck` to include epubcheck).
 

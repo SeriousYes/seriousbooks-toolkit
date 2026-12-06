@@ -262,6 +262,89 @@ Reference a page from a book with, e.g.:  about_author: {page: about-the-author}
 """
 
 
+
+
+PROFILE_AUTHOR_KEYS = ("legal_name", "pen_name", "copyright_name", "bio", "photo", "website", "newsletter", "social", "custom_links")
+_TEMPLATE_NAMES = {"jordan example", "j. example"}
+
+
+def _is_placeholder(val) -> bool:
+    if val in (None, "", [], {}):
+        return True
+    if isinstance(val, str):
+        s = val.strip().lower()
+        if s in _TEMPLATE_NAMES or "example.com" in s or "replace with your real bio" in s:
+            return True
+    return False
+
+
+def author_data_empty(data: dict | None) -> bool:
+    if not data:
+        return True
+    return all(_is_placeholder(data.get(k)) for k in PROFILE_AUTHOR_KEYS)
+
+
+def profile_has_author(profile: dict | None) -> bool:
+    if not profile:
+        return False
+    return any(not _is_placeholder(profile.get(k)) for k in PROFILE_AUTHOR_KEYS)
+
+
+def fill_author_from_profile(master: Path, profile: dict | None = None) -> bool:
+    """Copy missing or placeholder keys in author.yaml from the setup profile. Never overwrites real values."""
+    from .profile import load_profile
+    prof = profile if profile is not None else load_profile()
+    path = Path(master) / "author.yaml"
+    current = _read_mapping(path) if path.is_file() else {}
+    changed = False
+    out = dict(current)
+    for k in PROFILE_AUTHOR_KEYS:
+        incoming = prof.get(k) if prof else None
+        if _is_placeholder(incoming):
+            continue
+        if _is_placeholder(out.get(k)):
+            out[k] = incoming
+            changed = True
+        elif k == "social" and isinstance(incoming, dict):
+            soc = dict(out.get("social") or {})
+            for sk, sv in incoming.items():
+                if sv and _is_placeholder(soc.get(sk)):
+                    soc[sk] = sv
+                    changed = True
+            out["social"] = soc
+    if changed:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("# Seeded from your setup profile. Edit freely; a book's book.yaml still wins.\n"
+                        + yaml.safe_dump(out, sort_keys=False, allow_unicode=True), encoding="utf-8")
+    return changed
+
+
+def default_master_dir() -> Path:
+    from .profile import toolkit_home
+    return toolkit_home() / MASTER_DIRNAME
+
+
+def ensure_default_master(register: bool = True) -> tuple[Path, list[Path]]:
+    """Create ``<home>/_master`` with starter files (never overwrites existing ones).
+
+    If the setup profile has no ``master:`` (or it points at a missing folder), register this
+    path so every book inherits it unless the book sets ``master:`` or ``master: false``.
+    """
+    from . import profile as pr
+    dest = default_master_dir()
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    made = init_master(dest, pr.load_profile())
+    if fill_author_from_profile(dest, pr.load_profile()):
+        pass
+    if register:
+        prof = pr.load_profile()
+        existing = prof.get("master")
+        if not existing or not Path(str(existing)).expanduser().is_dir():
+            prof["master"] = str(dest.resolve())
+            pr.save_profile(prof)
+    return dest.resolve(), made
+
+
 def init_master(path: str | Path, seed_profile: dict | None = None) -> list[Path]:
     """Create a master folder with starter files (never overwrites). Seeds from the setup profile when it has data."""
     root = Path(path).expanduser()

@@ -6,6 +6,7 @@ Per-book config always wins. No secrets belong here; API keys stay in environmen
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 import yaml
@@ -36,6 +37,27 @@ PLATFORMS = {  # id: (label, url prefix used when the author gives only a handle
 
 def config_dir() -> Path:
     return Path(os.environ.get("SERIOUSBOOKS_CONFIG_DIR") or Path.home() / ".config" / "seriousbooks-toolkit")
+
+
+
+def toolkit_home() -> Path:
+    """Folder where books and the default master live.
+
+    ``SERIOUSBOOKS_HOME``, then ``home:`` in the setup profile, then ``~/seriousbooks``.
+    """
+    env = os.environ.get("SERIOUSBOOKS_HOME")
+    if env:
+        return Path(env).expanduser().resolve()
+    home = load_profile().get("home")
+    if home:
+        return Path(str(home)).expanduser().resolve()
+    return (Path.home() / "seriousbooks").expanduser().resolve()
+
+
+def book_slug(title: str) -> str:
+    """A filesystem-friendly folder name from a book title."""
+    slug = re.sub(r"[^a-z0-9]+", "-", (title or "").lower()).strip("-")
+    return slug or "new-book"
 
 
 def profile_path() -> Path:

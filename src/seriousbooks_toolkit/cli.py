@@ -324,15 +324,23 @@ def cmd_library(a) -> int:
 def cmd_master(a) -> int:
     from . import master as mst, profile as pr
     if a.action == "init":
-        if not a.path:
-            raise ConfigError("master init needs a folder: seriousbooks master init <path>")
-        made = mst.init_master(a.path, pr.load_profile())
-        print(f"master folder ready: {Path(a.path).expanduser()}")
+        if a.path:
+            dest = Path(a.path).expanduser()
+            made = mst.init_master(dest, pr.load_profile())
+        else:
+            dest, made = mst.ensure_default_master()
+        print(f"master folder ready: {dest}")
         for m in made:
-            print("  created", m.relative_to(Path(a.path).expanduser()))
+            try:
+                print("  created", m.relative_to(dest))
+            except ValueError:
+                print("  created", m)
         if not made:
             print("  nothing to create; every starter file already exists")
-        print("next: edit the files, then point a book at it: `seriousbooks master link <book> " + str(a.path) + "`")
+        if a.path:
+            print("next: edit the files, then point a book at it: `seriousbooks master link <book> " + str(dest) + "`")
+        else:
+            print("this folder is the default master in your setup profile; every book inherits it unless it sets master: or master: false")
         return 0
     if a.action == "link":
         if not a.path or not a.master_path:
@@ -431,7 +439,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--epubcheck", action="store_true", help="also run epubcheck on each last build (slow: one Java start per book)")
     p = sub.add_parser("master", help="shared master folder: init, link a book, show the merged values"); p.set_defaults(fn=cmd_master)
     p.add_argument("action", choices=["init", "show", "link"])
-    p.add_argument("path", nargs="?", help="init: new master folder; show/link: the book folder or book.yaml")
+    p.add_argument("path", nargs="?", help="init: new master folder (default: <home>/_master); show/link: the book folder or book.yaml")
     p.add_argument("master_path", nargs="?", help="link: the master folder")
     p.add_argument("--json", action="store_true"); p.add_argument("--no-profile", action="store_true")
     p = sub.add_parser("gui", help="local browser GUI on 127.0.0.1"); p.set_defaults(fn=cmd_gui)
