@@ -32,6 +32,7 @@ $IconUrl = 'https://raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/ma
 $PythonVer = '3.12.10'
 $script:Failed = $false
 $script:HomeDir = $null
+$script:ClosedGui = $false
 
 function Write-Banner {
     param([string]$Title)
@@ -214,16 +215,56 @@ function Ensure-Venv {
     return $venvPy
 }
 
+function Stop-ToolkitProcesses {
+    param([string]$HomeDir)
+    # pip cannot replace seriousbooks-gui.exe / pythonw.exe while the app is open (WinError 32).
+    $venvDir = Join-Path $HomeDir '.venv'
+    if (-not (Test-Path -LiteralPath $venvDir)) { return }
+    $venvPrefix = [System.IO.Path]::GetFullPath($venvDir).TrimEnd('\', '/') + '\'
+
+    $ids = New-Object System.Collections.Generic.List[int]
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        foreach ($p in @(Get-Process -ErrorAction SilentlyContinue)) {
+            $path = $null
+            try { $path = $p.Path } catch { $path = $null }
+            if ($path -and $path.StartsWith($venvPrefix, [System.StringComparison]::OrdinalIgnoreCase)) {
+                [void]$ids.Add($p.Id)
+            }
+        }
+    } catch { Write-Verbose $_ }
+    finally { $ErrorActionPreference = $prev }
+
+    if ($ids.Count -eq 0) { return }
+
+    Write-Step 'Closing SeriousBooks Toolkit so it can update...'
+    $script:ClosedGui = $true
+    foreach ($id in $ids) {
+        try { Stop-Process -Id $id -Force -ErrorAction Stop } catch { Write-Verbose $_ }
+    }
+    Start-Sleep -Seconds 2
+}
+
 function Install-Toolkit {
     param([string]$VenvPython)
     Write-Step 'Installing the toolkit (this may take a minute)...'
-    & $VenvPython -m pip install --upgrade pip
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Could not update the installer tools (pip). Check your internet connection and try again.'
-    }
-    & $VenvPython -m pip install --upgrade $ToolkitZip
-    if ($LASTEXITCODE -ne 0) {
-        throw 'Could not download and install the toolkit. Check your internet connection and try again.'
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        & $VenvPython -m pip install --upgrade pip
+        if ($LASTEXITCODE -ne 0) {
+            throw 'Could not update the installer tools (pip). Check your internet connection and try again.'
+        }
+        $pipOut = & $VenvPython -m pip install --upgrade $ToolkitZip 2>&1 | Out-String
+        if ($LASTEXITCODE -ne 0) {
+            if ($pipOut -match 'WinError 32|being used by another process') {
+                throw 'Could not update because SeriousBooks Toolkit is still open. Close the app, then run Update again.'
+            }
+            throw 'Could not download and install the toolkit. Check your internet connection and try again. If the app is open, close it and retry.'
+        }
+    } finally {
+        $ErrorActionPreference = $prev
     }
     Write-Ok 'The toolkit is installed.'
 }
@@ -487,6 +528,7 @@ function Install-Or-Update {
     }
     Write-Ok ("Found Python " + $py.Version)
 
+    Stop-ToolkitProcesses -HomeDir $HomeDir
     $venvPy = Ensure-Venv -HomeDir $HomeDir -PythonExe $py.Exe
     Install-Toolkit -VenvPython $venvPy
     Init-MasterFolder -HomeDir $HomeDir
@@ -512,6 +554,35 @@ function Install-Or-Update {
     }
     Write-Host '  To update later, open the Start menu and choose'
     Write-Host '  "Update SeriousBooks Toolkit".'
+
+    if (($Kind -eq 'Update') -or $script:ClosedGui) {
+        Start-ToolkitGui -HomeDir $HomeDir
+    }
+}
+
+function Start-ToolkitGui {
+    param([string]$HomeDir)
+    $vbs = Join-Path $HomeDir 'launch-gui.vbs'
+    $guiExe = Join-Path $HomeDir (Join-Path '.venv' (Join-Path 'Scripts' 'seriousbooks-gui.exe'))
+    $wscript = Join-Path $env:SystemRoot 'System32\wscript.exe'
+    Write-Step 'Opening SeriousBooks Toolkit...'
+    $prev = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if (Test-Path -LiteralPath $vbs) {
+            Start-Process -FilePath $wscript -ArgumentList ('"' + $vbs + '"') -WorkingDirectory $HomeDir | Out-Null
+        } elseif (Test-Path -LiteralPath $guiExe) {
+            Start-Process -FilePath $guiExe -WorkingDirectory $HomeDir | Out-Null
+        } else {
+            Write-Note 'The toolkit was updated. Open the SeriousBooks Toolkit shortcut to start it.'
+            return
+        }
+        Write-Ok 'The toolkit is opening in your browser.'
+    } catch {
+        Write-Note 'The toolkit was updated. Open the SeriousBooks Toolkit shortcut to start it.'
+    } finally {
+        $ErrorActionPreference = $prev
+    }
 }
 
 try {
@@ -532,6 +603,11 @@ try {
     }
     Write-Host ''
     Write-Host '  Nothing else will be changed. You can run this installer again at any time.'
+    $errText = ''
+    if ($_.Exception -and $_.Exception.Message) { $errText = $_.Exception.Message } else { $errText = "$_" }
+    if ($errText -match 'still open|WinError 32|being used by another process' -or $script:ClosedGui) {
+        Write-Host '  If SeriousBooks Toolkit is still open, close it and run Update again.'
+    }
     Write-Host '  If you need help, send a screenshot of this window.'
 }
 

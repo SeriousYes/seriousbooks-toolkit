@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.1
+
+- Update closes a running toolkit before installing, so Windows no longer fails with WinError 32 (`seriousbooks-gui.exe` is being used by another process) when **Update SeriousBooks Toolkit** is run while the app is open. It prints "Closing SeriousBooks Toolkit so it can update...", waits briefly, and reopens the GUI after a successful update. If the install still cannot replace a file, it says to close the app and retry. The Mac/Linux installer does the same with `pkill`.
+
+
 ## 0.13.0
 
 - A double-click Mac installer: `install/mac/Install-SeriousBooks.command` (also shipped as `Install-SeriousBooks.zip`, so it stays double-clickable after a browser download). It runs the regular `install.sh`, downloading it if needed, then opens the app. The Mac install adds **SeriousBooks Toolkit** and a new **Update SeriousBooks Toolkit** launcher to `~/Applications`. It isn't code-signed, so the first open needs right-click > Open (documented in the README). CI lints it with shellcheck.

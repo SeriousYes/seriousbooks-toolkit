@@ -130,6 +130,23 @@ def test_shellcheck_install_sh_if_available():
     assert r.returncode == 0, r.stdout + r.stderr
 
 
+
+def test_installers_stop_running_gui_before_pip():
+    """Update must close a running toolkit before pip, or Windows hits WinError 32."""
+    ps1 = (WIN / "install.ps1").read_text(encoding="utf-8")
+    sh = (UNIX / "install.sh").read_text(encoding="utf-8")
+    msg = "Closing SeriousBooks Toolkit so it can update..."
+    assert msg in ps1
+    assert msg in sh
+    assert "Stop-ToolkitProcesses" in ps1
+    assert "Stop-Process" in ps1
+    assert ps1.index("Stop-ToolkitProcesses -HomeDir") < ps1.index("Install-Toolkit -VenvPython")
+    assert "pkill" in sh
+    assert sh.index(msg) < sh.index("pip install --upgrade")
+    assert "Close the app, then run Update again." in ps1
+    assert "close it and run the installer again" in sh
+
+
 def test_gui_launch_help_does_not_start_server(capsys):
     with pytest.raises(SystemExit) as ei:
         gui_launch.main(["--help"])

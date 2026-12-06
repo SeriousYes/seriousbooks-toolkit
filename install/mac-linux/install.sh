@@ -45,6 +45,25 @@ mkdir -p "$HOME_DIR"
 VENV="$HOME_DIR/.venv"
 VENV_PY="$VENV/bin/python"
 
+# pip cannot replace binaries in .venv while the GUI is running.
+CLOSED_GUI=0
+stop_toolkit_processes() {
+  local venv="$1"
+  local venv_abs
+  [ -d "$venv" ] || return 0
+  venv_abs="$(cd -- "$venv" && pwd)"
+  if pgrep -f "$venv_abs" >/dev/null 2>&1; then
+    step "Closing SeriousBooks Toolkit so it can update..."
+    CLOSED_GUI=1
+    pkill -f "$venv_abs" 2>/dev/null || true
+    sleep 2
+    # A second pass in case a process was slow to exit.
+    pkill -f "$venv_abs" 2>/dev/null || true
+    sleep 1
+  fi
+}
+stop_toolkit_processes "$VENV"
+
 if [ -x "$VENV_PY" ]; then
   if ! "$VENV_PY" -c 'import sys; raise SystemExit(0 if sys.version_info >= (3, 10) else 1)' 2>/dev/null; then
     say "The existing toolkit program folder looks broken. Recreating it..."
@@ -59,7 +78,7 @@ fi
 
 step "Installing the toolkit (this may take a minute)..."
 "$VENV_PY" -m pip install --upgrade pip >/dev/null
-"$VENV_PY" -m pip install --upgrade "$ZIP_URL" || die "Could not download and install the toolkit. Check your internet connection and try again."
+"$VENV_PY" -m pip install --upgrade "$ZIP_URL" || die "Could not download and install the toolkit. If SeriousBooks Toolkit is open, close it and run the installer again. Otherwise check your internet connection and try again."
 say "The toolkit is installed."
 
 SB="$VENV/bin/seriousbooks"
@@ -195,4 +214,17 @@ if [ -d "$MASTER" ]; then
 fi
 say ""
 say "To update later, run this installer again."
+
+if [ "${CLOSED_GUI:-0}" -eq 1 ]; then
+  step "Opening SeriousBooks Toolkit..."
+  if [ "${UNAME:-}" = "Darwin" ] && [ -d "$HOME/Applications/SeriousBooks Toolkit.app" ]; then
+    open "$HOME/Applications/SeriousBooks Toolkit.app" || true
+  elif [ -x "$VENV/bin/seriousbooks-gui" ]; then
+    nohup "$VENV/bin/seriousbooks-gui" >/dev/null 2>&1 &
+    disown 2>/dev/null || true
+  elif [ -x "$SB" ]; then
+    nohup "$SB" gui >/dev/null 2>&1 &
+    disown 2>/dev/null || true
+  fi
+fi
 printf '\n'
