@@ -164,7 +164,40 @@ def cmd_setup(a) -> int:
     return _setup_interactive(a)
 
 
+def cmd_cover_generate(a) -> int:
+    from . import cover as cv
+    book = _book(a)
+    mode = "grok" if a.grok else "template"
+    if mode == "grok" and not cv.has_xai_key():
+        print(cv.NO_KEY_MSG)
+        return 3
+    count = a.count if a.count is not None else (3 if mode == "grok" else 1)
+    r = cv.generate_covers(
+        book, mode=mode, preset=a.template or "classic", palette=a.palette, font_id=a.font,
+        art_path=a.art, prompt=a.prompt, count=count, pages=a.pages, paper=a.paper,
+        use=getattr(a, "use_cover", False),
+    )
+    if r["pages_src"].startswith("estimate"):
+        print(f"note: spine uses {r['pages']} pages ({r['pages_src']})")
+    for i, opt in enumerate(r["options"], 1):
+        print(f"option {i}: {opt['ebook']['path']}")
+        print(f"          {opt['wrap']['path']}")
+        print(f"          {opt['audiobook']['path']}")
+    if r.get("used"):
+        print(f"now using {r['used']['rel']} as the book cover (previous cover file kept)")
+        if r.get("ai_disclosure"):
+            print("note: ai_disclosure now includes cover_art. KDP asks you to disclose AI-generated cover art when you publish.")
+    return 0
+
+
 def cmd_cover(a) -> int:
+    if getattr(a, "target", None) == "generate" or getattr(a, "cover_cmd", None) == "generate":
+        if not getattr(a, "config", None):
+            from .config import ConfigError
+            raise ConfigError("cover generate needs a project folder or path to book.yaml")
+        return cmd_cover_generate(a)
+    if getattr(a, "target", None) and not getattr(a, "config", None):
+        a.config = a.target
     from . import cover as cv, versioning as v
     from PIL import Image
     book = _book(a)
@@ -403,12 +436,23 @@ def main(argv: list[str] | None = None) -> int:
     for f in ("legal-name", "pen-name", "license", "website", "newsletter", "master"):
         p.add_argument(f"--{f}")
     p.add_argument("--social", action="append", metavar="PLATFORM=HANDLE")
-    p = add("cover", cmd_cover, "generate eBook cover and/or paperback wrap")
+    p = add("cover", cmd_cover, "generate eBook cover and/or paperback wrap, or typographic / Grok covers", config=False)
+    p.add_argument("target", help="project folder or book.yaml, or 'generate' followed by the project")
+    p.add_argument("config", nargs="?", help="project folder or book.yaml (when the first argument is generate)")
+    p.add_argument("--no-profile", action="store_true", help="ignore the saved author profile")
     p.add_argument("--kind", choices=["ebook", "wrap", "both"], default="ebook")
-    p.add_argument("--theme"); p.add_argument("--art", help="image file to use as cover art"); p.add_argument("-o", "--output", help="output path (.jpg added for the eBook cover, .png for the wrap, if you give no extension)")
+    p.add_argument("--theme"); p.add_argument("--art", help="image file to use as cover art (or a background for generate)")
+    p.add_argument("-o", "--output", help="output path (.jpg added for the eBook cover, .png for the wrap, if you give no extension)")
     p.add_argument("--no-art", action="store_true", help="wrap: do not reuse the book's front cover file as art")
     p.add_argument("--grok-art", action="store_true", help="generate art with the xAI images API (paid, needs XAI_API_KEY)")
     p.add_argument("--pages", type=int); p.add_argument("--paper", choices=["white", "cream", "color", "standard_color"])
+    p.add_argument("--template", help="generate: typographic preset (minimal, bold, classic, sci-fi)")
+    p.add_argument("--grok", action="store_true", help="generate: ask Grok for cover art (paid, needs XAI_API_KEY)")
+    p.add_argument("--prompt", help="generate: image prompt (default is built from the book's description and genre)")
+    p.add_argument("--count", type=int, help="generate: how many options (Grok default 3, template default 1)")
+    p.add_argument("--palette", help="generate: colour palette (midnight, ember, forest, paper, noir, scifi, ivory, slate)")
+    p.add_argument("--font", help="generate: bundled font id (eb-garamond, libre-baskerville, merriweather, source-sans-3, crimson-pro)")
+    p.add_argument("--use", action="store_true", dest="use_cover", help="generate: set the first option as the book cover (keeps the old file)")
     p = add("backup", cmd_backup, "timestamped zip of the project in backups/"); p.add_argument("--keep", type=int)
     p = add("export", cmd_export, "upload a backup/EPUB to dropbox, gdrive or rclone")
     p.add_argument("--to", required=True, choices=["dropbox", "gdrive", "rclone"]); p.add_argument("--what", default="backup", choices=["backup", "epub", "both"])

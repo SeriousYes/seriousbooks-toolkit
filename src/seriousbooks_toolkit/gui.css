@@ -433,3 +433,36 @@ code { font-family: var(--mono); font-size: 0.85em; }
   .nav-toggle { display: none; }
   #theme-toggle { display: none; }
 }
+
+/* Cover page */
+p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
+.cover-previews { display: grid; grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); gap: 1rem; align-items: start; margin: 0.5rem 0 1.25rem; }
+.cover-front .cover-hero {
+  display: block; width: 100%; height: auto; border-radius: 4px;
+  box-shadow: var(--shadow); background: var(--surface-2);
+}
+.cover-meta { margin: 0.5rem 0 0.25rem; font-size: 0.85rem; color: var(--muted); }
+.cover-reason { display: block; font-size: 0.85rem; color: var(--muted); margin: 0.2rem 0 0; }
+.cover-wrap .wrap-stage {
+  position: relative; display: block; width: 100%; background: var(--surface-2);
+  border-radius: 4px; overflow: hidden; box-shadow: var(--shadow);
+}
+.wrap-stage img { display: block; width: 100%; height: auto; }
+.wrap-guides { position: absolute; inset: 0; pointer-events: none; }
+.wrap-guides .guide { position: absolute; box-sizing: border-box; }
+.wrap-guides .guide.trim { border: 1px dashed rgba(255, 220, 80, 0.95); }
+.wrap-guides .guide.spine { background: rgba(80, 200, 255, 0.18); border-left: 1px solid rgba(80, 200, 255, 0.95); border-right: 1px solid rgba(80, 200, 255, 0.95); }
+.wrap-guides .guide.barcode { border: 1px solid rgba(255, 80, 80, 0.9); background: rgba(255, 80, 80, 0.08); }
+.guide-toggle { display: inline-flex; align-items: center; gap: 0.4rem; margin: 0.6rem 0 0; font-size: 0.9rem; }
+.cover-thumbs, .cover-options { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.75rem; margin: 0.6rem 0 1.2rem; }
+.cover-thumb, .cover-option { margin: 0; }
+.cover-thumb img, .cover-option img { display: block; width: 100%; height: auto; border-radius: 4px; background: var(--surface-2); }
+.cover-thumb figcaption, .cover-option .cover-meta { font-size: 0.8rem; }
+.cover-thumb figcaption strong { display: block; }
+.cover-thumb figcaption span { display: block; color: var(--muted); }
+.cover-option { padding: 0.6rem; }
+#cover-generate { margin-top: 0.5rem; }
+#cover-generate .seg-wrap { margin: 0 0 0.8rem; }
+@media (max-width: 800px) {
+  .cover-previews { grid-template-columns: 1fr; }
+}

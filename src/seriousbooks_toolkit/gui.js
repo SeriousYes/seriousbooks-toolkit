@@ -9,7 +9,7 @@ let bookTitle = "";
 
 const NAV = [
   { label: "Library", items: [["library", "Library"], ["projects", "Projects"]] },
-  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["chapters", "Chapters"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
+  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["chapters", "Chapters"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
   { label: "Account", items: [["master", "Master settings"], ["about", "About"]] },
 ];
 const TABS = NAV.flatMap(g => g.items);
@@ -789,6 +789,220 @@ const VIEWS = {
       catch (er) { say("Not saved: " + er.message, "error"); }
     };
     preview();
+  },
+
+
+  async cover(m) {
+    const fileUrl = (rel, bust) => "/file?path=" + encodeURIComponent(proj) + "&rel=" + encodeURIComponent(rel) + "&t=" + T + (bust ? "&v=" + Date.now() : "");
+    const metrics = info => {
+      if (!info || !info.width) return "";
+      const bits = [info.width + "\u00d7" + info.height + " px"];
+      if (info.dpi) bits.push(Math.round(info.dpi) + " DPI");
+      if (info.ratio) bits.push(info.ratio === 1 ? "1:1" : "1:" + Number(info.ratio).toFixed(2).replace(/\.?0+$/, ""));
+      return bits.join(" \u00b7 ");
+    };
+    const pill = info => {
+      if (!info) return "";
+      return `<span class="pill ${esc(info.level)}" title="${esc(info.reason)}">${esc(info.level)}</span><span class="cover-reason">${esc(info.reason)}</span>`;
+    };
+    const pct = (n, t) => t ? ((n / t) * 100).toFixed(3) + "%" : "0%";
+    const guidesHtml = (g, src) => {
+      if (!g || !src) return `<p class="lede">No paperback wrap yet. Generate a cover or click Rebuild wrap.</p>`;
+      const W = g.width_px, H = g.height_px;
+      const box = (cls, b) => `<i class="${cls}" style="left:${pct(b.x,W)};top:${pct(b.y,H)};width:${pct(b.w,W)};height:${pct(b.h,H)}"></i>`;
+      const bleed = g.bleed || {x:g.bleed_px,y:g.bleed_px,w:W-2*g.bleed_px,h:H-2*g.bleed_px};
+      return `<div class="wrap-stage" id="wrap-stage">
+        <img src="${esc(src)}" alt="Paperback wrap (back, spine, front)">
+        <div class="wrap-guides" id="wrap-guides">
+          ${box("guide trim", g.back_trim)}
+          ${box("guide trim", g.front_trim)}
+          ${box("guide spine", g.spine)}
+          ${box("guide barcode", g.barcode)}
+        </div>
+      </div>`;
+    };
+    const thumb = a => {
+      if (!a || !a.rel) return "";
+      return `<figure class="cover-thumb">
+        <a href="${fileUrl(a.rel)}" download title="Download ${esc(a.label)}"><img src="${fileUrl(a.rel, 1)}" alt="${esc(a.label)}"></a>
+        <figcaption><strong>${esc(a.label)}</strong><span>${esc(metrics(a))}</span>${pill(a)}</figcaption>
+      </figure>`;
+    };
+
+    let st = await api("/api/cover?path=" + encodeURIComponent(proj));
+    const render = (state, extra) => {
+      st = state || st;
+      const ebook = st.current || (st.assets || []).find(a => a.kind === "ebook");
+      const wrap = st.wrap || (st.assets || []).find(a => a.kind === "wrap");
+      const others = (st.assets || []).filter(a => a.kind !== "ebook" && a.kind !== "wrap");
+      const presets = st.presets || SCH.cover_presets || {};
+      const palettes = Object.fromEntries((st.palettes || SCH.cover_palettes || []).map(k => [k, k]));
+      const fonts = st.fonts || SCH.cover_fonts || {};
+      const ebookSrc = ebook && ebook.rel ? fileUrl(ebook.rel, 1) : "";
+      const wrapSrc = wrap && wrap.rel ? fileUrl(wrap.rel, 1) : "";
+      m.innerHTML = `<h2>Cover</h2>
+        <p class="lede">See the ebook front and the paperback wrap, check KDP sizes, or generate a new cover. Generated files are saved as versions; using one does not delete the old cover.</p>
+        <div class="btn-row">
+          ${field("cv-choose", "Choose cover image", "", { path: 1, kind: "file" })}
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn secondary" id="cv-import">Use chosen file</button>
+          <button type="button" class="btn secondary" id="cv-open">Open folder</button>
+          ${ebook && ebook.rel ? `<a class="btn secondary" id="cv-download" href="${fileUrl(ebook.rel)}" download>Download front</a>` : ""}
+          ${wrap && wrap.rel ? `<a class="btn secondary" href="${fileUrl(wrap.rel)}" download>Download wrap</a>` : ""}
+          <button type="button" class="btn secondary" id="cv-rebuild">Rebuild wrap</button>
+        </div>
+        ${field("cv-pages", "Page count", st.pages || "", { number: 1, short: 1 })}
+        <p class="hint">Spine width uses this page count (${esc(st.pages_src || "")}). Build the print PDF first for an accurate number.</p>
+        <div class="cover-previews">
+          <section class="card cover-front">
+            <h3>Ebook front cover</h3>
+            ${ebookSrc ? `<img class="cover-hero" src="${ebookSrc}" alt="Ebook front cover">` : `<p class="lede">No front cover yet.</p>`}
+            <p class="cover-meta">${ebook ? esc(metrics(ebook)) : ""}</p>
+            ${ebook ? pill(ebook) : ""}
+          </section>
+          <section class="card cover-wrap">
+            <h3>Paperback wrap</h3>
+            ${guidesHtml(st.guides && wrapSrc ? (wrap && wrap.guides) || st.guides : st.guides, wrapSrc)}
+            <label class="guide-toggle"><input type="checkbox" id="cv-guides" checked> Show trim, bleed and spine guides</label>
+            <p class="cover-meta">${wrap ? esc(metrics(wrap)) : (st.guides ? st.guides.width_px + "\u00d7" + st.guides.height_px + " px expected at 300 DPI" : "")}</p>
+            ${wrap ? pill(wrap) : ""}
+          </section>
+        </div>
+        ${others.length ? `<h3>Other cover assets</h3><div class="cover-thumbs">${others.map(thumb).join("")}</div>` : ""}
+        <section class="card" id="cover-generate">
+          <h3>Generate cover</h3>
+          <div class="seg-wrap" role="radiogroup" aria-label="Generate mode">
+            <label class="seg-opt"><input type="radio" name="cv-mode" value="template" checked><span>Template (free)</span></label>
+            <label class="seg-opt"><input type="radio" name="cv-mode" value="grok"><span>Grok art (optional)</span></label>
+          </div>
+          <div id="cv-template-fields">
+            <p class="lede">A typographic cover from the title, subtitle, series and author. No API key needed.</p>
+            ${fieldSelect("cv-preset", "Preset", sel("cv-preset", presets, "classic"))}
+            ${fieldSelect("cv-palette", "Palette", sel("cv-palette", palettes, (presets.classic && st.palettes && "midnight") || "midnight"))}
+            ${fieldSelect("cv-font", "Font", sel("cv-font", fonts, "eb-garamond"))}
+            ${field("cv-bg", "Background image", "", { path: 1, kind: "file" })}
+          </div>
+          <div id="cv-grok-fields" hidden>
+            <p class="lede">Grok paints the background. Title and author are lettered on top so the spelling stays sharp. Image generation is billed by xAI.</p>
+            ${st.has_key ? "" : `<div class="status warn">Add your xAI API key to use this. Create a key at <a href="https://console.x.ai" target="_blank" rel="noopener">console.x.ai</a>, then set the <code>XAI_API_KEY</code> environment variable and restart the toolkit. The key is read from the environment only and is never stored.</div>`}
+            ${field("cv-prompt", "Prompt", st.prompt || "", { area: 1, rows: 5 })}
+            ${field("cv-count", "Options", "3", { number: 1, short: 1 })}
+            <p class="hint">${esc(st.ai_disclosure_note || "")}</p>
+          </div>
+          <div class="btn-row"><button type="button" class="btn primary" id="cv-go">Generate</button></div>
+          <p id="cv-msg" class="hint" hidden></p>
+          <div id="cv-options" class="cover-options"></div>
+        </section>`;
+      bindBrowse(m);
+      const syncMode = () => {
+        const mode = (m.querySelector("[name=cv-mode]:checked") || {}).value || "template";
+        $("#cv-template-fields").hidden = mode !== "template";
+        $("#cv-grok-fields").hidden = mode !== "grok";
+        const go = $("#cv-go");
+        if (mode === "grok" && !st.has_key) {
+          go.disabled = true;
+          go.title = "Add your xAI API key to use this";
+        } else {
+          go.disabled = false;
+          go.title = "";
+        }
+      };
+      m.querySelectorAll("[name=cv-mode]").forEach(r => r.onchange = syncMode);
+      const presetSel = $("#cv-preset");
+      const paletteFor = { minimal: "ivory", bold: "noir", classic: "midnight", "sci-fi": "scifi" };
+      const fontFor = { minimal: "libre-baskerville", bold: "merriweather", classic: "eb-garamond", "sci-fi": "source-sans-3" };
+      presetSel.onchange = () => {
+        const v = presetSel.value;
+        if (paletteFor[v] && $("#cv-palette")) $("#cv-palette").value = paletteFor[v];
+        if (fontFor[v] && $("#cv-font")) $("#cv-font").value = fontFor[v];
+      };
+      const guidesBox = $("#cv-guides");
+      const applyGuides = () => {
+        const g = $("#wrap-guides");
+        if (g) g.hidden = guidesBox && !guidesBox.checked;
+      };
+      if (guidesBox) guidesBox.onchange = applyGuides;
+      applyGuides();
+      $("#cv-import").onclick = async () => {
+        const src = $("#cv-choose").value.trim();
+        if (!src) return say("Choose an image first.", "error");
+        try {
+          const r = await api("/api/cover", { path: proj, action: "choose", file: src });
+          say("Cover updated: " + r.rel);
+          render(r.state);
+        } catch (e) { say(e.message, "error"); }
+      };
+      $("#cv-open").onclick = async () => {
+        try {
+          const r = await api("/api/cover", { path: proj, action: "open" });
+          say(r.opened ? "Opened " + r.path : "Cover folder: " + r.path);
+        } catch (e) { say(e.message, "error"); }
+      };
+      $("#cv-rebuild").onclick = async () => {
+        try {
+          say("Rebuilding wrap...");
+          const r = await api("/api/cover", { path: proj, action: "rebuild", pages: $("#cv-pages").value });
+          say("Wrap rebuilt" + (r.pages_src && r.pages_src.startsWith("estimate") ? " (using an estimated page count)." : "."));
+          render(r.state);
+        } catch (e) { say(e.message, "error"); }
+      };
+      const showOptions = (opts, ai) => {
+        const box = $("#cv-options");
+        if (!opts || !opts.length) { box.innerHTML = ""; return; }
+        box.innerHTML = opts.map((o, i) => `<article class="card cover-option" data-i="${i}">
+          <img src="${fileUrl(o.ebook.rel, 1)}" alt="Option ${i + 1}">
+          <p class="cover-meta">${esc(metrics(o.ebook))}</p>
+          ${pill(o.ebook)}
+          <div class="btn-row"><button type="button" class="btn primary cv-use" data-rel="${esc(o.ebook.rel)}" data-ai="${ai ? "1" : ""}">Use this cover</button>
+          ${o.wrap ? `<a class="btn secondary" href="${fileUrl(o.wrap.rel)}" download>Wrap</a>` : ""}
+          ${o.audiobook ? `<a class="btn secondary" href="${fileUrl(o.audiobook.rel)}" download>Audiobook</a>` : ""}</div>
+        </article>`).join("");
+        box.querySelectorAll(".cv-use").forEach(b => b.onclick = async () => {
+          try {
+            const r = await api("/api/cover", { path: proj, action: "use", rel: b.dataset.rel, ai: b.dataset.ai === "1" });
+            say("Now using " + r.rel + (r.ai || b.dataset.ai === "1" ? ". Remember to disclose AI-generated cover art to KDP." : "") + ". The previous cover file was kept.");
+            render(r.state);
+          } catch (e) { say(e.message, "error"); }
+        });
+      };
+      if (extra && extra.options) showOptions(extra.options, extra.ai_disclosure);
+      $("#cv-go").onclick = async () => {
+        const mode = (m.querySelector("[name=cv-mode]:checked") || {}).value || "template";
+        const msg = $("#cv-msg");
+        msg.hidden = false;
+        msg.textContent = mode === "grok" ? "Asking Grok for cover art (this is billed by xAI)..." : "Rendering cover...";
+        $("#cv-go").disabled = true;
+        try {
+          const r = await api("/api/cover", {
+            path: proj, action: "generate", mode,
+            template: $("#cv-preset").value, palette: $("#cv-palette").value, font: $("#cv-font").value,
+            art: ($("#cv-bg") && $("#cv-bg").value) || "",
+            prompt: ($("#cv-prompt") && $("#cv-prompt").value) || "",
+            count: ($("#cv-count") && $("#cv-count").value) || (mode === "grok" ? 3 : 1),
+            pages: $("#cv-pages").value
+          });
+          if (!r.ok) {
+            msg.textContent = r.error || "Generation did not finish.";
+            if (r.need_key) say("Add your xAI API key to use Grok art.", "error");
+            else say(r.error || "Generation failed.", "error");
+            return;
+          }
+          msg.textContent = r.options.length === 1 ? "Cover ready. Use this cover to set it as the book cover (the old file is kept)." : r.options.length + " options ready. Pick one to use; the old cover file is kept.";
+          st = r.state || st;
+          showOptions(r.options, r.ai_disclosure);
+          say("Cover generated.");
+        } catch (e) {
+          msg.textContent = e.message;
+          say(e.message, "error");
+        } finally {
+          $("#cv-go").disabled = false;
+          syncMode();
+        }
+      };
+      syncMode();
+    };
+    render(st);
   },
 
   async chapters(m) {

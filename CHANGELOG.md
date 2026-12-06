@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.0
+
+- Cover page in the GUI (under Book): previews the ebook front cover and the paperback wrap, with toggleable trim, bleed and spine guides, plus thumbnails of other cover assets (audiobook square, launch graphics). Each asset shows its pixel size, DPI, ratio and a KDP check pill (ok, warn or error) in plain words.
+- Choose cover image (Browse copies the file into `cover/` and updates `book.yaml`), Open folder, Download, and Rebuild wrap when the page count changes. Previous cover files are kept.
+- Generate cover, two modes. Template (free): typographic covers from the title, subtitle, series and author, with Minimal, Bold, Classic and Sci-fi presets, palette and font pickers, and an optional background image. Renders a 1600×2560 ebook front, a matching print wrap (blurb on the back, author on the spine, barcode-safe area left blank) and a 3000×3000 audiobook square, using Pillow and the bundled fonts. Grok art (optional, needs `XAI_API_KEY` from the environment; the key is never stored): a prompt prefilled from the description and genre, 2–4 option cards, typographic lettering overlaid so the text stays crisp. If there is no key, a friendly message links to console.x.ai and nothing crashes. KDP's AI-generated cover disclosure is noted, and `ai_disclosure` is updated with `cover_art` when Grok art is used. Versions are saved in `cover/generated/`.
+- CLI: `seriousbooks cover generate [--template NAME | --grok --prompt ...] [--count N]`. The image API is `POST https://api.x.ai/v1/images/generations` with model `grok-imagine-image-2.0` (configurable via `XAI_IMAGE_MODEL` / `XAI_IMAGE_URL`; see https://docs.x.ai/docs/guides/image-generation).
+
 ## 0.3.3
 
 - Sidebar section headings (Library, Book, Account) are full-width accent-tinted bands with a left accent bar, so they clearly read as section labels rather than buttons (no hover, pointer or pill shape). Dark mode uses a darker tint with AA contrast.

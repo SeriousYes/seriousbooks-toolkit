@@ -196,11 +196,15 @@ def run_cli(argv: list[str]) -> dict:
 
 
 def schema() -> dict:
+    from . import cover as cv
     from .typography import BUNDLED, THEMES
     import os
     return {"sections": DEFAULT_ORDER, "licenses": {k: v[0] for k, v in pr.LICENSES.items()}, "levels": {k: v[0] for k, v in LEVELS.items()},
             "uses": USES, "contributions": CONTRIBUTIONS, "platforms": {k: v[0] for k, v in pr.PLATFORMS.items()},
             "typography_themes": list(THEMES), "typography_fonts": {k: v["name"] for k, v in BUNDLED.items()},
+            "cover_presets": {k: v["label"] for k, v in cv.PRESETS.items()}, "cover_palettes": list(cv.PALETTES),
+            "cover_fonts": {k: v["name"] for k, v in BUNDLED.items()},
+            "has_xai_key": cv.has_xai_key(), "xai_image_model": cv.IMAGE_MODEL, "xai_image_docs": cv.IMAGE_DOCS,
             "home": str(pr.toolkit_home()), "sep": os.sep, "default_master": str(pr.toolkit_home() / "_master")}
 
 
@@ -354,6 +358,59 @@ def new_handler(token: str, port_getter):
                 kind = "file" if (q.get("kind") or (body or {}).get("kind")) == "file" else "directory"
                 start = q.get("path") or (body or {}).get("path") or ""
                 return S(200, list_browse(str(start), kind))
+            if path == "/api/cover":
+                from . import cover as cv
+                from PIL import Image
+                pth = project_dir(q.get("path") or (body or {}).get("path") or "")
+                book = load_config(pth)
+                if method != "POST":
+                    return S(200, cv.cover_state(book))
+                act = body.get("action") or ""
+                if act == "choose":
+                    return S(200, {"ok": True, **cv.import_cover(book, body.get("file") or body.get("src") or ""),
+                                   "state": cv.cover_state(load_config(pth))})
+                if act == "use":
+                    rel = str(body.get("rel") or "")
+                    src = (pth / rel).resolve()
+                    if pth not in src.parents or not src.is_file():
+                        raise ConfigError("that cover file was not found in this book folder")
+                    mark = bool(body.get("ai") or body.get("mark_ai"))
+                    return S(200, {"ok": True, **cv.use_generated_cover(book, src, mark_ai=mark),
+                                   "state": cv.cover_state(load_config(pth))})
+                if act == "rebuild":
+                    pages = body.get("pages")
+                    paper = body.get("paper")
+                    art = None
+                    if src := cv.default_art(book):
+                        art = Image.open(src).copy()
+                    theme = str(book.data.get("cover_theme") or "midnight")
+                    page_count, pages_src = cv.resolve_pages(book, int(pages) if pages else None)
+                    paper = paper or (book.data.get("print") or {}).get("paper") or "white"
+                    info = cv.make_wrap_cover(book, pth / "cover" / "wrap.png", page_count, None, paper, theme, art)
+                    return S(200, {"ok": True, "pages": page_count, "pages_src": pages_src,
+                                   "png": info["png"].relative_to(pth).as_posix(),
+                                   "pdf": info["pdf"].relative_to(pth).as_posix(),
+                                   "guides": info.get("guides"), "state": cv.cover_state(load_config(pth))})
+                if act == "open":
+                    return S(200, cv.open_cover_folder(book))
+                if act == "generate":
+                    mode = str(body.get("mode") or "template")
+                    if mode == "grok" and not cv.has_xai_key():
+                        return S(200, {"ok": False, "need_key": True, "error": cv.NO_KEY_MSG,
+                                       "console": "https://console.x.ai"})
+                    try:
+                        r = cv.generate_covers(
+                            book, mode=mode, preset=body.get("template") or body.get("preset") or "classic",
+                            palette=body.get("palette"), font_id=body.get("font"),
+                            art_path=body.get("art") or body.get("background") or None,
+                            prompt=body.get("prompt"), count=int(body["count"]) if body.get("count") else (3 if mode == "grok" else 1),
+                            pages=int(body["pages"]) if body.get("pages") else None,
+                            paper=body.get("paper"), use=bool(body.get("use")),
+                        )
+                    except ConfigError as e:
+                        return S(200, {"ok": False, "error": str(e), "need_key": "XAI_API_KEY" in str(e)})
+                    return S(200, {"ok": True, **r, "state": cv.cover_state(load_config(pth))})
+                raise ConfigError(f"unknown cover action {act}")
             if path == "/api/typography/preview":
                 from .typography import resolve, preview_document
                 book = None
