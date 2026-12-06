@@ -441,7 +441,7 @@ class Builder:
                 body = mark_first_paragraph(body)
                 section = f'<section epub:type="{etype}" class="chapter">{head}{body}</section>'
             else:
-                section = f'<section epub:type="{etype}"><h1>{esc(ch.title)}</h1>{body}</section>'
+                section = f'<section epub:type="{etype}" class="chapter"><h1>{esc(ch.title)}</h1>{body}</section>'
             pages.append(Page(f"ch{i:03d}", f"ch{i:03d}.xhtml", ch.title, section))
         return pages
 

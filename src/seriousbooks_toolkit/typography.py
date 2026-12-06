@@ -360,6 +360,8 @@ def epub_css(typo: Typography) -> str:
     sink = typo.sink
     lines.append(f".chapter .ch-head {{ text-align: center; margin-top: {sink}; margin-bottom: 1.5em; }}")
     lines.append(".chapter .ch-head h1 { page-break-before: avoid; margin: 0.3em 0 0; }")
+    lines.append(".title-page h1, .title-page .book-title, .copyright h1, .copyright-title, "
+                 ".dedication h1, .epigraph h1 { page-break-before: auto; }")
     lines.append(".ch-num { text-indent: 0; margin: 0 0 0.3em; letter-spacing: 0.06em; font-size: 0.95em; }")
     lines.append(".ornament { text-indent: 0; margin: 0 0 0.6em; font-size: 1.3em; }")
     if typo.drop_cap:

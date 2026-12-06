@@ -1,5 +1,6 @@
 """Fixes from a real 33-chapter test build, plus the library and master-folder features. Invented content only."""
 import json
+from pathlib import Path
 import re
 import zipfile
 
@@ -161,7 +162,11 @@ def test_cover_output_without_extension_gets_png(tmp_path):
 
 # ---- 5. one word counter -------------------------------------------------------------------
 def test_count_words_definition():
+    # Hyphenated compounds count as one word, the way Microsoft Word does.
     assert wordcount.count_words("Don't stop-gap it \u2014 well-known, 3 times; yes--no") == 8
+    assert wordcount.count_words("state-of-the-art") == 1
+    assert wordcount.count_words("well\u2010known well\u2011known well\u00adknown") == 3  # Unicode / nb / soft hyphen
+    assert wordcount.count_words(wordcount._plain_body("a well-<em>known</em> idea")) == 3
     assert wordcount.count_words("* * *") == 0
 
 
@@ -510,3 +515,50 @@ def test_gui_library_and_master(tmp_path):
         assert "Master settings" in page_html and "Library" in page_html
     finally:
         httpd.shutdown()
+
+
+# ---- print PDF front matter (v0.2.1 regression) --------------------------------
+def test_print_front_matter_title_and_page_count(tmp_path):
+    """Title is on page 1; copyright heading + AI usage share a page; page count is stable.
+
+    Uses ReportLab's bundled Vera so the count does not depend on which system fonts are installed.
+    """
+    import subprocess
+    import reportlab
+    from seriousbooks_toolkit.print import build_print_pdf
+
+    vera = Path(reportlab.__file__).parent / "fonts"
+    fonts = {k: str(vera / n) for k, n in (
+        ("regular", "Vera.ttf"), ("bold", "VeraBd.ttf"),
+        ("italic", "VeraIt.ttf"), ("bolditalic", "VeraBI.ttf"))}
+    para = "The invented keeper walked the invented shore at dusk, counting the bells. " * 6
+    body = "\n\n".join(para for _ in range(16))
+    chapters = tuple(f"# Chapter {i}\n\n{body}\n" for i in range(1, 9))
+    root = mk(tmp_path / "harbour", "The Harbour Bell", chapters=chapters,
+              subtitle="An Invented Tale",
+              copyright={"year": 2026, "holder": "Ann Invented", "lines": [
+                  "This is a work of fiction. Names, places and events are invented.",
+                  "First edition. This invented wording stands in for a longer notice the author might add.",
+              ]},
+              dedication="For every invented reader who keeps a light on.",
+              sections={"ai_disclosure": True},
+              ai_disclosure={"level": "assisted", "uses": ["spellcheck", "brainstorming"],
+                             "contributions": ["concept", "plot", "characters", "drafting", "revision", "approval"],
+                             "tools": ["A grammar checker"],
+                             "note": "Every invented word in this sample was reviewed and approved by its author."},
+              print={"trim": "6x9", "paper": "white", "chapters_start_recto": True, "fonts": fonts})
+    book = load_config(root / "book.yaml", use_profile=False)
+    r = build_print_pdf(book, tmp_path / "harbour.pdf")
+    assert r["pages"] == 38
+    text = subprocess.check_output(["pdftotext", "-layout", str(tmp_path / "harbour.pdf"), "-"], text=True)
+    pages = text.split("\f")
+    page1 = " ".join(pages[0].split())
+    assert "The Harbour Bell" in page1 and "An Invented Tale" in page1 and "Ann Invented" in page1
+    # Title must not be missing (the v0.2.0 bug left only the subtitle and author on page 1)
+    assert not page1.startswith("An Invented Tale")
+    same = next(p for p in pages if "COPYRIGHT" in p or "Copyright" in " ".join(p.split())[:20])
+    body = " ".join(same.split())
+    assert "COPYRIGHT" in body and "AI Usage" in body and "Copyright © 2026 Ann Invented" in body
+    # No blank page between copyright and the AI usage page
+    idx = next(i for i, p in enumerate(pages) if "COPYRIGHT" in " ".join(p.split()))
+    assert "AI Usage" in " ".join(pages[idx].split())

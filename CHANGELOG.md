@@ -1,7 +1,11 @@
 # Changelog
 
-## 0.2.0
+## 0.2.1
 
+- Print PDF: the book title is back on page 1. Front-matter h1s (title, copyright, AI usage, dedication) no longer trigger chapter page breaks or forced right-hand blanks, so the copyright heading and the AI usage page stay together when they fit. Chapter starts still open on a recto page. EPUB CSS scopes `page-break-before` to chapter headings the same way.
+- Word counts treat hyphenated compounds as one word, matching Microsoft Word (`well-known`, `state-of-the-art`, Unicode and non-breaking hyphens; soft hyphens are ignored). Documented in the README.
+
+## 0.2.0
 Fixes from a real 33-chapter test build, plus multi-book library and a shared master folder.
 
 ### Fixed

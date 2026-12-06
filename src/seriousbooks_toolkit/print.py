@@ -214,6 +214,11 @@ def _styles(size: float, leading: float, typo=None, language: str = "en"):
     h2font = _heading_font(typo, "heading")
     st["title"] = ParagraphStyle("title", parent=st["c"], fontName=h2font, fontSize=size * 2.4, leading=size * 3, spaceAfter=leading)
     st["h1"] = ParagraphStyle("h1", parent=st["c"], fontName=h1font, fontSize=size * 1.7, leading=size * 2.1, spaceAfter=leading * 1.5)
+    # Subtle copyright heading: must not look like a chapter title or force a new page
+    st["cr_h"] = ParagraphStyle("cr_h", parent=st["c"], fontName=h2font, fontSize=size * 0.85, leading=leading,
+                               spaceAfter=leading * 1.2)
+    st["h1_front"] = ParagraphStyle("h1_front", parent=st["c"], fontName=h2font, fontSize=size * 1.25, leading=size * 1.6,
+                                    spaceBefore=leading, spaceAfter=leading)
     st["h2"] = ParagraphStyle("h2", parent=st["c"], fontName=h2font, fontSize=size * 1.2, leading=size * 1.5, spaceBefore=leading, spaceAfter=leading * .5)
     st["dt"] = ParagraphStyle("dt", parent=base, fontName="Body-Bold", firstLineIndent=0, spaceBefore=leading * .6, alignment=0)
     st["dd"] = ParagraphStyle("dd", parent=base, firstLineIndent=0, leftIndent=0.25 * inch, alignment=0)
@@ -254,11 +259,11 @@ class Converter:
     def __init__(self, st, images: dict[str, bytes], width: float, height: float):
         self.st, self.images, self.w, self.h = st, images, width, height
 
-    def convert(self, body: str, cls_hint: str = "") -> list:
+    def convert(self, body: str, skip_h1: bool = False) -> list:
         root = etree.fromstring(f'<div xmlns="{XHTML}" xmlns:epub="http://www.idpf.org/2007/ops">{body}</div>')
-        return self.walk(root, False)
+        return self.walk(root, False, skip_h1)
 
-    def walk(self, el, centered: bool) -> list:
+    def walk(self, el, centered: bool, skip_h1: bool = False) -> list:
         out, st, first = [], self.st, True
         for ch in el:
             t = _local(ch)
@@ -279,10 +284,23 @@ class Converter:
                         out.append(Paragraph(inline(sub), style))
                     first = True
                 else:
-                    out += self.walk(ch, center)
+                    out += self.walk(ch, center, skip_h1)
                     first = True
             elif t == "h1":
-                continue  # headings are added by the caller so they can carry the TOC entry
+                if skip_h1:
+                    continue  # chapter/part headings are added by the caller so they can carry the TOC entry
+                cls_h = (ch.get("class") or "")
+                if "book-title" in cls_h:
+                    style = st["title"]
+                    text = inline(ch)
+                elif "copyright-title" in cls_h:
+                    style = st["cr_h"]
+                    text = inline(ch).upper()
+                else:
+                    style = st["h1_front"]
+                    text = inline(ch)
+                out.append(Paragraph(text, style))
+                first = True
             elif t == "h2":
                 out.append(Paragraph(inline(ch), st["h2"]))
                 first = True
@@ -398,21 +416,33 @@ def build_print_pdf(book: Book, out: Path | None = None, edition: str = "reader"
         toc.levelStyles = [ParagraphStyle("t0", fontName="Body", fontSize=size, leading=lead * 1.3)]
         toc.dotsMinLevel = 0
         story: list = []
+        # Chapter (and part) starts may be forced onto a right-hand page. Front matter must not:
+        # an h1 on the title, copyright, AI usage or dedication page is not a chapter break.
+        FRONT = {"title", "copyright", "ai_disclosure", "dedication", "epigraph", "praise",
+                 "contents", "foreword", "preface", "maps"}
+        prev_id = None
         for p in P:
-            if p.id == "copyright":
-                story += [PageBreak(), Spacer(1, h * 0.55)]
+            if p.id == "ai_disclosure" and prev_id == "copyright":
+                story.append(Spacer(1, lead * 1.5))  # same page as copyright when they fit
+            elif p.id == "copyright":
+                story += [PageBreak(), Spacer(1, h * 0.12)]  # modest inset; the old 55% pushed text onto a new page
             elif story:
-                story += [PageBreak(), Blank()] if recto else [PageBreak()]
+                if p.id in FRONT:
+                    story.append(PageBreak())
+                else:
+                    story += [PageBreak(), Blank()] if recto else [PageBreak()]
             if p.id in ("title", "dedication", "epigraph", "praise") or p.id.startswith("part"):
                 story.append(Spacer(1, h * 0.3))
             if p.id == "contents":
-                story += [Paragraph("Contents", st["h1"]), toc]
+                story += [Paragraph("Contents", st["h1_front"]), toc]
                 continue
-            if "<h1>" in p.body or p.id.startswith("ch"):
+            # Only chapter and part headings are injected here (TOC + chapter sink + recto).
+            # Front-matter h1s (book title, Copyright, AI Usage) are converted in place.
+            chapterish = p.id.startswith("ch") or p.id.startswith("part")
+            if chapterish or (p.in_toc and p.id not in FRONT):
                 if p.id.startswith("ch") or (p.in_toc and not p.id.startswith("part")):
                     sink = _em_pts(typo.sink, size) if typo else 0.8 * inch
                     story.append(Spacer(1, max(0.5 * inch, sink)))
-                label = p.title
                 if typo and p.id.startswith("ch"):
                     n = int(p.id[2:])
                     num = format_chapter_number(n, typo.number_style)
@@ -429,7 +459,8 @@ def build_print_pdf(book: Book, out: Path | None = None, edition: str = "reader"
                 hd = Heading(label, st["h1"])
                 hd.toc = (p.title, p.id.startswith("ch")) if p.in_toc else None
                 story.append(hd)
-            story += conv.convert(p.body)
+            story += conv.convert(p.body, skip_h1=chapterish or (p.in_toc and p.id not in FRONT))
+            prev_id = p.id
         story += [Spacer(1, 1)] + [x for _ in range(pad) for x in (PageBreak(), Spacer(1, 1))]
         doc.multiBuild(story)
         pages = doc.page

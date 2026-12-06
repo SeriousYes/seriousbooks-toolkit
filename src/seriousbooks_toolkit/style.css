@@ -1,6 +1,10 @@
 /* seriousbooks default stylesheet. Body text is left at reader defaults (KDP text guidelines:
    no forced font, size, line height, colour or background on body text). */
-h1 { text-align: center; margin: 2em 0 1em; font-size: 1.6em; page-break-before: always; }
+h1 { text-align: center; margin: 2em 0 1em; font-size: 1.6em; }
+/* Chapter starts only. Title, copyright, AI usage and dedication h1s must not force a new page. */
+.chapter > h1, .chapter .ch-head, section[epub\:type="chapter"] > h1 { page-break-before: always; }
+.title-page h1, .title-page .book-title, .copyright h1, .copyright-title,
+.dedication h1, .epigraph h1, .back > h1 { page-break-before: auto; }
 h2 { text-align: center; margin: 1.5em 0 1em; font-size: 1.2em; }
 p { text-indent: 1.2em; margin: 0; }
 h1 + p, h2 + p, p.sb + p, p.noindent { text-indent: 0; }
@@ -12,13 +16,13 @@ p.sb { text-align: center; text-indent: 0; margin: 1.2em 0; }
 .fig .cap { font-size: .9em; font-style: italic; text-indent: 0; text-align: center; }
 .title-page { margin-top: 25%; text-align: center; }
 .title-page p { text-indent: 0; }
-.title-page .book-title { font-size: 2em; font-weight: bold; margin: 0 0 .3em; text-indent: 0; }
+.title-page .book-title { font-size: 2em; font-weight: bold; margin: 0 0 .3em; text-indent: 0; page-break-before: auto; }
 .title-page .subtitle { font-style: italic; margin: 0 0 2em; }
 .title-page .author { font-size: 1.2em; }
 .title-page .edition { margin-top: 2em; font-size: .9em; }
 .copyright { margin-top: 15%; font-size: .9em; }
 .copyright p { text-indent: 0; margin: 0 0 1em; text-align: center; }
-.copyright .copyright-title { font-size: .8em; font-weight: normal; letter-spacing: .15em; text-transform: uppercase; text-align: center; margin: 0 0 1.5em; }
+.copyright .copyright-title { font-size: .8em; font-weight: normal; letter-spacing: .15em; text-transform: uppercase; text-align: center; margin: 0 0 1.5em; page-break-before: auto; }
 .copyright .cr-book { margin-bottom: .2em; }
 .dedication, .epigraph { margin-top: 25%; text-align: center; font-style: italic; }
 .dedication p, .epigraph p { text-indent: 0; text-align: center; margin: 0 0 .8em; }
