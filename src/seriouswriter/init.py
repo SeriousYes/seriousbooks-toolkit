@@ -1,4 +1,4 @@
-"""`epubbuilder init`: scaffold a book project."""
+"""`seriouswriter init`: scaffold a book project."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -14,7 +14,7 @@ language: en
 # subtitle: ""
 # series: ""
 # description: ""
-# cover: cover/cover.jpg   # run `epubbuilder cover book.yaml` to generate one
+# cover: cover/cover.jpg   # run `seriouswriter cover book.yaml` to generate one
 
 copyright:
   lines:
@@ -54,5 +54,5 @@ def init_project(folder: str | Path, title: str = "My Book", author: str = "Auth
         (root / d / ".gitkeep").touch()
     (root / "book.yaml").write_text(TEMPLATE.format(title=title, author=author), encoding="utf-8")
     (root / "chapters" / "01-chapter-one.md").write_text(CH1, encoding="utf-8")
-    (root / ".gitignore").write_text("output/\nbackups/\n.epubbuilder-state.json\n.env\n", encoding="utf-8")
+    (root / ".gitignore").write_text("output/\nbackups/\n.seriouswriter-state.json\n.env\n", encoding="utf-8")
     return root

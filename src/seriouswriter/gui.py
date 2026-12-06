@@ -208,7 +208,7 @@ def serve(port: int = 0, open_browser: bool = True, project: str | None = None) 
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
     if project:
         remember(str(project_dir(project)))
-    print(f"epubbuilder GUI running at {url}  (local only; press Ctrl+C to stop)")
+    print(f"SeriousWriter GUI running at {url}  (local only; press Ctrl+C to stop)")
     if open_browser:
         webbrowser.open(url)
     try:
@@ -218,7 +218,7 @@ def serve(port: int = 0, open_browser: bool = True, project: str | None = None) 
 
 
 PAGE = r"""<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>epubbuilder</title><style>
+<title>SeriousWriter</title><style>
 body{font:16px/1.5 system-ui,sans-serif;max-width:60rem;margin:0 auto;padding:1rem;color:#111;background:#fff}
 :focus-visible{outline:3px solid #0050d0;outline-offset:2px}
 nav[role=tablist]{display:flex;flex-wrap:wrap;gap:.25rem;border-bottom:2px solid #444;margin:1rem 0}
@@ -230,7 +230,7 @@ pre{background:#f4f4f4;border:2px solid #888;padding:.6rem;overflow:auto;white-s
 .status{padding:.5rem;border:2px solid;margin:.5rem 0}.pass{border-color:#060}.warn{border-color:#a60}.fail{border-color:#b00}
 table{border-collapse:collapse;width:100%}td,th{border:1px solid #666;padding:.3rem;text-align:left}.skip{position:absolute;left:-999px}.skip:focus{left:0;background:#ff0}
 </style></head><body><a class="skip" href="#main">Skip to content</a>
-<h1>epubbuilder</h1><p id="proj-line">No project selected.</p>
+<h1>SeriousWriter</h1><p id="proj-line">No project selected.</p>
 <nav role="tablist" aria-label="Sections"></nav><main id="main" tabindex="-1"></main>
 <h2>Output log</h2><div id="log" role="log" aria-live="polite" aria-label="Command output" tabindex="0"><pre id="logtext">Nothing run yet.</pre></div>
 <p id="msg" role="status" aria-live="polite"></p>
@@ -292,7 +292,7 @@ async history(m){m.innerHTML=`<h2>History</h2><button class="act" id="h">Show hi
  $("#r").onclick=()=>{if($("#rr").value&&confirm("Restore "+($("#rf").value||"the whole project")+" to "+$("#rr").value+"? A safety snapshot is taken first."))runAct("restore",{rev:$("#rr").value,file:$("#rf").value})}},
 async serial(m){m.innerHTML='<h2>Serial schedule</h2><button class="act" id="s">Generate schedule and calendar</button><pre id="sp">Press the button.</pre><p>The .ics calendar and schedule.md appear in the file list below the log. Nothing is posted anywhere.</p><ul id="files"></ul>';
  $("#s").onclick=async()=>{await runAct("serial-schedule");try{const r=await fetch("/file?path="+encodeURIComponent(proj)+"&rel=output/serial/schedule.md&t="+T);$("#sp").textContent=await r.text()}catch(e){}}},
-async about(m){m.innerHTML=`<h2>About epubbuilder</h2><p>Free, open-source (MIT) EPUB, print and launch toolkit for indie authors. Every feature is free; nothing is locked.</p>
+async about(m){m.innerHTML=`<h2>About SeriousWriter</h2><p>Free, open-source (MIT) EPUB, print and launch toolkit for indie authors. Every feature is free; nothing is locked.</p>
  <h3>Support this project (optional)</h3><p>If it saves you time you can chip in, but you never have to.</p><ul>
  <li>GitHub Sponsors: <em>TODO: link coming once the account exists</em></li><li>Ko-fi: <em>TODO: link coming</em></li><li>Buy Me a Coffee: <em>TODO: link coming</em></li></ul>
  <p>Other ways to help: report bugs, share it with another author, or send a pull request.</p>`},

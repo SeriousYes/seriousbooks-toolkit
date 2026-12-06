@@ -1,6 +1,6 @@
 """Reusable author profile (legal name, pen name, license, links) that new books inherit.
 
-Stored at ~/.config/epubbuilder/author.yaml (override the folder with EPUBBUILDER_CONFIG_DIR).
+Stored at ~/.config/seriouswriter/author.yaml (override the folder with SERIOUSWRITER_CONFIG_DIR).
 Per-book config always wins. No secrets belong here; API keys stay in environment variables.
 """
 from __future__ import annotations
@@ -35,7 +35,7 @@ PLATFORMS = {  # id: (label, url prefix used when the author gives only a handle
 
 
 def config_dir() -> Path:
-    return Path(os.environ.get("EPUBBUILDER_CONFIG_DIR") or Path.home() / ".config" / "epubbuilder")
+    return Path(os.environ.get("SERIOUSWRITER_CONFIG_DIR") or Path.home() / ".config" / "seriouswriter")
 
 
 def profile_path() -> Path:
@@ -53,7 +53,7 @@ def load_profile() -> dict:
 def save_profile(data: dict) -> Path:
     p = profile_path()
     p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text("# epubbuilder author profile (inherited by new books; book.yaml overrides)\n"
+    p.write_text("# SeriousWriter author profile (inherited by new books; book.yaml overrides)\n"
                  + yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
     return p
 

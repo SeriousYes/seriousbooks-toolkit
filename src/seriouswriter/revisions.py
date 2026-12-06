@@ -22,7 +22,7 @@ from .config import Book, ConfigError
 from .convert import load_chapter
 
 SKIP_DIRS = {"output", "backups", "snapshots", ".git", ".venv", "venv", "__pycache__", "node_modules", ".pytest_cache"}
-SKIP_FILES = {".epubbuilder-state.json", ".env"}
+SKIP_FILES = {".seriouswriter-state.json", ".env"}
 MAX_BYTES = 25 * 1024 * 1024
 TEXT_EXT = (".md", ".markdown", ".txt", ".docx", ".yaml", ".yml", ".toml")
 
@@ -77,7 +77,7 @@ def revisions(book: Book) -> list[dict]:
 def get_rev(book: Book, ref) -> dict:
     revs = revisions(book)
     if not revs:
-        raise ConfigError("no revisions yet; run `epubbuilder snapshot` first")
+        raise ConfigError("no revisions yet; run `seriouswriter snapshot` first")
     s = str(ref).lower()
     if s in ("head", "latest", "last"):
         return revs[-1]
@@ -122,7 +122,7 @@ def snapshot(book: Book, message: str = "", version: str = "", build: int = 0, g
 
 # ---- git (optional mirror) ------------------------------------------------------
 def _git(book: Book, *a):
-    return subprocess.run(["git", "-C", str(book.base), "-c", "user.name=epubbuilder", "-c", "user.email=epubbuilder@localhost", *a],
+    return subprocess.run(["git", "-C", str(book.base), "-c", "user.name=seriouswriter", "-c", "user.email=seriouswriter@localhost", *a],
                           capture_output=True, text=True)
 
 
@@ -142,7 +142,7 @@ def git_commit(book: Book, message: str) -> str:
         return ""
     gi = book.base / ".gitignore"
     have = gi.read_text() if gi.exists() else ""
-    add = [x for x in ("output/", "backups/", "snapshots/", ".epubbuilder-state.json", ".env") if x not in have.splitlines()]
+    add = [x for x in ("output/", "backups/", "snapshots/", ".seriouswriter-state.json", ".env") if x not in have.splitlines()]
     if add:
         gi.write_text(have + ("" if have.endswith("\n") or not have else "\n") + "\n".join(add) + "\n")
     _git(book, "add", "-A")
@@ -162,7 +162,7 @@ def git_tag(book: Book, tag: str) -> str:
 def history_report(book: Book) -> str:
     revs = revisions(book)
     if not revs:
-        return "No revisions yet. Run `epubbuilder snapshot book.yaml -m \"message\"`.\n"
+        return "No revisions yet. Run `seriouswriter snapshot book.yaml -m \"message\"`.\n"
     out = ["# Revision history", "", "| Rev | Date | Version | Build | Words | Change | Message | Git |", "|---|---|---|---|---|---|---|---|"]
     prev = 0
     for r in revs:

@@ -8,7 +8,7 @@ publisher: Example Press
 description: >-
   When the lamp of Marrow Bay lighthouse goes dark, apprentice keeper Wren Tolliver
   has one night to find out who, or what, put it out. A short, invented story
-  for demonstrating epubbuilder.
+  for demonstrating seriouswriter.
 subjects: [Fiction, Mystery, Coastal]
 cover: cover/cover.jpg
 
@@ -17,7 +17,7 @@ copyright:
   holder: Sam Example
   lines:
     - "This is a work of fiction. Names, places and events are invented."
-    - "First edition. Made with epubbuilder."
+    - "First edition. Made with seriouswriter."
 
 dedication: For everyone who keeps a light on.
 epigraph:
@@ -71,7 +71,7 @@ author_links:
   - label: Sam Example on Mastodon
     url: https://example.social/@sam
 
-# Reader edition leaves these out. `epubbuilder build --edition author` includes them.
+# Reader edition leaves these out. `seriouswriter build --edition author` includes them.
 # To put one in the reader EPUB, set it explicitly: sections: { outline: true }
 sections:
   glossary: true
@@ -84,7 +84,7 @@ blurb: |
   When the lamp of Marrow Bay lighthouse goes dark, apprentice keeper Wren Tolliver has one
   night to find out who, or what, put it out.
 
-  A short, invented story for demonstrating epubbuilder.
+  A short, invented story for demonstrating seriouswriter.
 quotes:
   - text: "A cosy, salt-crusted delight."
     attribution: A. Reviewer

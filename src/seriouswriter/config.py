@@ -98,7 +98,7 @@ def load_config(path: str | Path, use_profile: bool = True) -> Book:
         raise ConfigError(f"'language' must be a language code like en or en-US, got {b.language!r}")
     # Stable id: the same title+author always gives the same urn unless you set one.
     b.identifier = str(data.get("identifier") or "") or "urn:uuid:" + str(
-        uuid.uuid5(uuid.NAMESPACE_URL, f"epubbuilder:{title}:{author}"))
+        uuid.uuid5(uuid.NAMESPACE_URL, f"seriouswriter:{title}:{author}"))
     b.publisher = str(data.get("publisher") or "")
     b.description = str(data.get("description") or "").strip()
     b.subjects = [str(s) for s in _as_list(data.get("subjects"), "subjects")]

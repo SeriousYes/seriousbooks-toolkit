@@ -3,9 +3,9 @@ import zipfile
 import pytest
 
 from conftest import rewrite
-from epubbuilder import kdp
-from epubbuilder.build import build_epub
-from epubbuilder.config import ConfigError, load_config
+from seriouswriter import kdp
+from seriouswriter.build import build_epub
+from seriouswriter.config import ConfigError, load_config
 
 
 def names(path):
@@ -68,7 +68,7 @@ def test_custom_order(proj, tmp_path):
 
 def test_bad_order_rejected(proj):
     b = rewrite(proj, lambda t: t + "\norder: [chapters, nonsense]\n")
-    from epubbuilder.build import Builder
+    from seriouswriter.build import Builder
     with pytest.raises(ConfigError):
         Builder(b).pages()
 

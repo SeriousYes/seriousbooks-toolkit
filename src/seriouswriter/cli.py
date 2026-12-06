@@ -1,4 +1,4 @@
-"""Command line interface. Run `epubbuilder --help`."""
+"""Command line interface. Run `seriouswriter --help`."""
 from __future__ import annotations
 
 import argparse
@@ -118,7 +118,7 @@ def cmd_init(a) -> int:
     print(f"created book project in {root}")
     if not a.yes and not a.no_setup and sys.stdin.isatty():
         _setup_interactive(None)
-    print(f"next: edit {root / 'book.yaml'}, add chapters to {root / 'chapters'}, then `epubbuilder build {root / 'book.yaml'}`")
+    print(f"next: edit {root / 'book.yaml'}, add chapters to {root / 'chapters'}, then `seriouswriter build {root / 'book.yaml'}`")
     return 0
 
 
@@ -296,8 +296,8 @@ def cmd_bump(a) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(prog="epubbuilder", description="Build KDP-ready EPUB3 (and print PDF, covers, launch kit) from a folder of chapters.")
-    ap.add_argument("--version", action="version", version=f"epubbuilder {__version__}")
+    ap = argparse.ArgumentParser(prog="seriouswriter", description="Build KDP-ready EPUB3 (and print PDF, covers, launch kit) from a folder of chapters.")
+    ap.add_argument("--version", action="version", version=f"SeriousWriter {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     def add(name, fn, help, config=True):

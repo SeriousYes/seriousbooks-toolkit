@@ -1,17 +1,19 @@
-# epubbuilder (placeholder name)
+# SeriousWriter
 
-A lean, open-source toolkit for indie authors publishing on **Amazon KDP**. Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yaml`; it builds a valid **EPUB3** (passes epubcheck) with a visible Contents page, front and back matter, and a KDP compliance report. It also does the paperback interior PDF, covers, launch graphics, web-serial exports, revision history, backups, a draft reviewer and a local GUI.
+A universal open-source author toolkit: draft checks to KDP-ready EPUB and print.
+
+Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yaml`; it builds a valid **EPUB3** (passes epubcheck) with a visible Contents page, front and back matter, and a KDP compliance report. It also does the paperback interior PDF, covers, launch graphics, web-serial exports, revision history, backups, a draft reviewer and a local GUI.
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
 
-> v0.1.0. The package name `epubbuilder` is a placeholder.
+v0.1.0. Install as `seriouswriter` (`python -m seriouswriter`, or the `seriouswriter` command).
 
 ## Install
 
 ```bash
 python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"      # dev adds pytest and the epubcheck jar wrapper (Java 11+ needed to run epubcheck)
-epubbuilder --help           # or: python -m epubbuilder --help
+seriouswriter --help           # or: python -m seriouswriter --help
 ```
 
 Python 3.10+. Dependencies: PyYAML, Markdown, python-docx, Pillow, ReportLab, pypdf.
@@ -19,20 +21,20 @@ Python 3.10+. Dependencies: PyYAML, Markdown, python-docx, Pillow, ReportLab, py
 ## Quick start
 
 ```bash
-epubbuilder init my-book --title "My Book" --author "Pen Name"   # scaffold + optional author-profile questions
+seriouswriter init my-book --title "My Book" --author "Pen Name"   # scaffold + optional author-profile questions
 cd my-book    # put chapters in chapters/ (01-intro.md, 02-next.txt, 03-more.docx), edit book.yaml
-epubbuilder build book.yaml          # EPUB in output/, KDP report printed
-epubbuilder check book.yaml --epubcheck
+seriouswriter build book.yaml          # EPUB in output/, KDP report printed
+seriouswriter check book.yaml --epubcheck
 ```
 
-Try the bundled example: `epubbuilder build examples/sample-book/book.yaml` (a pre-built copy is `examples/sample-book.epub`, all invented content).
+Try the bundled example: `seriouswriter build examples/sample-book/book.yaml` (a pre-built copy is `examples/sample-book.epub`, all invented content).
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `init DIR` | Scaffold `chapters/ front/ back/ reference/ images/ cover/ output/ backups/ book.yaml`; runs the setup questions unless `--yes`/`--no-setup`. |
-| `setup` | Author profile wizard: legal name, pen name, license, website, newsletter, socials, AI usage defaults. Saved to `~/.config/epubbuilder/author.yaml` (override with `EPUBBUILDER_CONFIG_DIR`). New books inherit it; `book.yaml` always wins; `profile: false` or `--no-profile` ignores it. Non-interactive: `setup --yes --legal-name ... --social x=@handle`. |
+| `setup` | Author profile wizard: legal name, pen name, license, website, newsletter, socials, AI usage defaults. Saved to `~/.config/seriouswriter/author.yaml` (override with `SERIOUSWRITER_CONFIG_DIR`). New books inherit it; `book.yaml` always wins; `profile: false` or `--no-profile` ignores it. Non-interactive: `setup --yes --legal-name ... --social x=@handle`. |
 | `build book.yaml` | EPUB3 (`--edition author` adds reference sections, `--print` adds the paperback PDF, `--no-check`, `--no-version`, `--no-snapshot`, `--git-tag`). |
 | `check book.yaml\|file.epub` | KDP compliance report (`--epubcheck` also runs epubcheck). Exit 1 on errors. For a config it also prints KDP AI-disclosure guidance. |
 | `print book.yaml` | Paperback interior PDF only. |
@@ -101,7 +103,7 @@ cover: cover/cover.jpg      # jpg/png; PNG, CMYK or gray covers are converted to
 chapters_dir: chapters
 scene_break: "* * *"
 extra_css: extra.css        # appended to the default stylesheet (checked by the KDP report)
-profile: true               # false = do not inherit ~/.config/epubbuilder/author.yaml
+profile: true               # false = do not inherit ~/.config/seriouswriter/author.yaml
 
 copyright:
   year: 2026
@@ -145,12 +147,12 @@ serial: {...}               # see Web serial
 
 ## Versioning and revision history
 
-With `version:` set, each `build` bumps a build number (`.epubbuilder-state.json`), names the file `Title_v1.2.0_b7.epub`, appends a `CHANGELOG.md` entry and records a **revision**. `snapshot -m "note"` records one by hand. A revision stores every project file's hash (content in `snapshots/objects`) and word counts per chapter, so `history`, `diff` and `restore` work without git. If git is installed, the book folder is also auto-initialised as a git repo (unless it sits inside another repo, which is never touched) and each revision is committed; `--git-tag` tags builds locally. Nothing is pushed.
+With `version:` set, each `build` bumps a build number (`.seriouswriter-state.json`), names the file `Title_v1.2.0_b7.epub`, appends a `CHANGELOG.md` entry and records a **revision**. `snapshot -m "note"` records one by hand. A revision stores every project file's hash (content in `snapshots/objects`) and word counts per chapter, so `history`, `diff` and `restore` work without git. If git is installed, the book folder is also auto-initialised as a git repo (unless it sits inside another repo, which is never touched) and each revision is committed; `--git-tag` tags builds locally. Nothing is pushed.
 
 ```bash
-epubbuilder history book.yaml                     # revisions with word-count change
-epubbuilder diff book.yaml r3 r5 -o diff.html     # file, word and line level (Markdown or HTML); b may be 'working'
-epubbuilder restore book.yaml r3 --file 04_      # one chapter; without --file restores the whole project
+seriouswriter history book.yaml                     # revisions with word-count change
+seriouswriter diff book.yaml r3 r5 -o diff.html     # file, word and line level (Markdown or HTML); b may be 'working'
+seriouswriter restore book.yaml r3 --file 04_      # one chapter; without --file restores the whole project
 ```
 
 Restore always takes a safety snapshot first, so you can undo a restore with another restore.
@@ -190,7 +192,7 @@ Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api
 
 ## Draft review
 
-`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/epubbuilder/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests, cross-checked against your `reference/` notes. Toggle each check with `--only`, `--skip` or `review.checks`.
+`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/seriouswriter/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests, cross-checked against your `reference/` notes. Toggle each check with `--only`, `--skip` or `review.checks`.
 
 ## Social launch kit
 
@@ -236,11 +238,11 @@ Kindle Vella is not included: Amazon closed it on 26 Feb 2025 ([KDP notice](http
 | Google Drive | `GDRIVE_ACCESS_TOKEN`, or `GDRIVE_REFRESH_TOKEN` + `GDRIVE_CLIENT_ID` + `GDRIVE_CLIENT_SECRET`; folder via `--remote` or `GDRIVE_FOLDER_ID` |
 | rclone | an installed, configured rclone; `--remote name:path` or `RCLONE_REMOTE` |
 
-**Scheduled backups.** Linux/macOS cron (`crontab -e`): `0 21 * * * cd /path/to/my-book && /path/to/.venv/bin/epubbuilder backup book.yaml && /path/to/.venv/bin/epubbuilder export book.yaml --to rclone --remote mydrive:books`. Windows Task Scheduler: create a daily task running `C:\path\.venv\Scripts\epubbuilder.exe backup C:\path\my-book\book.yaml` ("Start in" the book folder), add a second action for `export`. Put credential variables in the task/cron environment, not in the repo.
+**Scheduled backups.** Linux/macOS cron (`crontab -e`): `0 21 * * * cd /path/to/my-book && /path/to/.venv/bin/seriouswriter backup book.yaml && /path/to/.venv/bin/seriouswriter export book.yaml --to rclone --remote mydrive:books`. Windows Task Scheduler: create a daily task running `C:\path\.venv\Scripts\seriouswriter.exe backup C:\path\my-book\book.yaml` ("Start in" the book folder), add a second action for `export`. Put credential variables in the task/cron environment, not in the repo.
 
 ## GUI and status
 
-`epubbuilder gui` serves a local page at `http://127.0.0.1:<port>/` (random free port unless `--port`) and opens your browser (`--no-browser` to skip). It binds to localhost only, requires a per-run token on every request and checks the Host header. Tabs: projects (add/new), dashboard, book settings (metadata, license, section toggles and order, AI usage), chapters with word counts, build/check/review/cover/social/serial/backup with output logs and download links, history with diff and restore, serial schedule, author profile, about. It calls the same code as the CLI. Keyboard-operable (tab roles with arrow keys, skip link), every control labeled, all status shown as text in a live region, no audio. Saving settings rewrites `book.yaml` (comments are lost; `book.yaml.bak` keeps the previous copy).
+`seriouswriter gui` serves a local page at `http://127.0.0.1:<port>/` (random free port unless `--port`) and opens your browser (`--no-browser` to skip). It binds to localhost only, requires a per-run token on every request and checks the Host header. Tabs: projects (add/new), dashboard, book settings (metadata, license, section toggles and order, AI usage), chapters with word counts, build/check/review/cover/social/serial/backup with output logs and download links, history with diff and restore, serial schedule, author profile, about. It calls the same code as the CLI. Keyboard-operable (tab roles with arrow keys, skip link), every control labeled, all status shown as text in a live region, no audio. Saving settings rewrites `book.yaml` (comments are lost; `book.yaml.bak` keeps the previous copy).
 
 `status book.yaml --json` prints version, build, last build with KDP status, word counts per chapter, serial buffer, last backup and revision info (add `--epubcheck` to include epubcheck).
 
@@ -254,7 +256,7 @@ The Grok API, cloud APIs and image generation are mocked; no live calls, no mone
 
 ## Support this project (optional)
 
-epubbuilder is free and MIT licensed, with no locked features and no nags. If it helps you, you can chip in. These links are placeholders until the accounts exist:
+SeriousWriter is free and MIT licensed, with no locked features and no nags. If it helps you, you can chip in. These links are placeholders until the accounts exist:
 
 - GitHub Sponsors: TODO
 - Ko-fi: TODO

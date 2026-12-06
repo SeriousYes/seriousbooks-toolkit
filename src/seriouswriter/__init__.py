@@ -1,4 +1,4 @@
-"""epubbuilder: lean EPUB3 builder for indie authors."""
+"""SeriousWriter: a universal open-source author toolkit."""
 __version__ = "0.1.0"
 
 from .build import build_epub  # noqa: E402,F401

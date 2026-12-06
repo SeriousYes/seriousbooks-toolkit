@@ -1,4 +1,4 @@
-"""`epubbuilder review`: draft-check report in Markdown. Each check can be switched on or off.
+"""`seriouswriter review`: draft-check report in Markdown. Each check can be switched on or off.
 
 Local checks (no network): repeated words, repeated phrases, AI-isms.
 Grok checks (optional, XAI_API_KEY): timeline continuity, plot holes. Suggestions only; nothing is edited.
@@ -86,7 +86,7 @@ def repeated_phrases(chs: list[Chapter], min_count: int = 3, top: int = 25) -> s
 
 
 def load_ai_phrases(book: Book) -> list[str]:
-    lines = resources.files("epubbuilder").joinpath("aiisms.txt").read_text(encoding="utf-8").splitlines()
+    lines = resources.files("seriouswriter").joinpath("aiisms.txt").read_text(encoding="utf-8").splitlines()
     cfg = (book.data.get("review") or {})
     extra = cfg.get("ai_phrases_file")
     if extra:

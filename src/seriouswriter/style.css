@@ -1,4 +1,4 @@
-/* epubbuilder default stylesheet. Body text is left at reader defaults (KDP text guidelines:
+/* seriouswriter default stylesheet. Body text is left at reader defaults (KDP text guidelines:
    no forced font, size, line height, colour or background on body text). */
 h1 { text-align: center; margin: 2em 0 1em; font-size: 1.6em; page-break-before: always; }
 h2 { text-align: center; margin: 1.5em 0 1em; font-size: 1.2em; }

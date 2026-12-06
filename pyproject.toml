@@ -3,9 +3,9 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "epubbuilder"
+name = "seriouswriter"
 version = "0.1.0"
-description = "Lean EPUB3 builder for indie authors: chapters + one config file in, KDP-ready EPUB out."
+description = "A universal open-source author toolkit: draft checks to KDP-ready EPUB and print."
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
@@ -15,13 +15,13 @@ dependencies = ["PyYAML>=6", "Markdown>=3.4", "python-docx>=1.0", "Pillow>=10", 
 dev = ["pytest>=7", "epubcheck>=5"]
 
 [project.scripts]
-epubbuilder = "epubbuilder.cli:main"
+seriouswriter = "seriouswriter.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-epubbuilder = ["style.css", "aiisms.txt"]
+seriouswriter = ["style.css", "aiisms.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

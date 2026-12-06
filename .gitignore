@@ -13,4 +13,4 @@ output/
 backups/
 review-report*.md
 snapshots/
-.epubbuilder-state.json
+.seriouswriter-state.json

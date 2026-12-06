@@ -8,7 +8,7 @@ from pathlib import Path
 
 from .config import Book, ConfigError
 
-STATE = ".epubbuilder-state.json"
+STATE = ".seriouswriter-state.json"
 LEVELS = ("major", "minor", "patch")
 
 

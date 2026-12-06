@@ -1,4 +1,4 @@
-"""`epubbuilder social`: launch materials for review. Writes files only; never posts anything."""
+"""`seriouswriter social`: launch materials for review. Writes files only; never posts anything."""
 from __future__ import annotations
 
 import io

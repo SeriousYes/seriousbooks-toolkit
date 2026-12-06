@@ -4,8 +4,8 @@ import zipfile
 from PIL import Image
 
 from conftest import rewrite
-from epubbuilder import kdp
-from epubbuilder.build import build_epub
+from seriouswriter import kdp
+from seriouswriter.build import build_epub
 
 
 def jpeg(size, mode="RGB"):

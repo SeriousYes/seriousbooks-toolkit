@@ -160,10 +160,10 @@ def ics(book: Book, plan: dict, chs: list[Chapter]) -> str:
     def fmt(d):  # UTC form, no VTIMEZONE needed
         return d.astimezone(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     now = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//epubbuilder//serial//EN", "CALSCALE:GREGORIAN"]
+    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//seriouswriter//serial//EN", "CALSCALE:GREGORIAN"]
     for r in plan["releases"]:
         names = ", ".join(f"Ch {n}: {chs[n - 1].title}" for n in r["chapters"] if n <= len(chs))
-        lines += ["BEGIN:VEVENT", f"UID:{book.title.lower().replace(' ', '-')}-ch{r['chapters'][0]}@epubbuilder",
+        lines += ["BEGIN:VEVENT", f"UID:{book.title.lower().replace(' ', '-')}-ch{r['chapters'][0]}@seriouswriter",
                   f"DTSTAMP:{now}", f"DTSTART:{fmt(r['when'])}", f"DTEND:{fmt(r['when'] + dt.timedelta(minutes=30))}",
                   f"SUMMARY:Release: {book.title} ({names})".replace(",", "\\,"),
                   "DESCRIPTION:Paste and schedule using each site's own scheduler. Never auto-posted.".replace(",", "\\,"),
@@ -171,11 +171,11 @@ def ics(book: Book, plan: dict, chs: list[Chapter]) -> str:
     return "\r\n".join(lines + ["END:VCALENDAR", ""])
 
 
-CHECKLIST = ["Chapter proofread; title and number correct", "Exported with `epubbuilder serial export` for each platform",
+CHECKLIST = ["Chapter proofread; title and number correct", "Exported with `seriouswriter serial export` for each platform",
              "Author notes added (pre/post) and links checked against each site's rules",
              "Pasted into the site editor and previewed (spacing, italics, scene breaks)",
              "Release scheduled in the site's own scheduler (time and timezone checked)",
-             "Social post/announcement ready (`epubbuilder social`)", "Next chapter drafted (buffer still above threshold)"]
+             "Social post/announcement ready (`seriouswriter social`)", "Next chapter drafted (buffer still above threshold)"]
 
 
 def schedule_report(book: Book, plan: dict, chs: list[Chapter]) -> str:

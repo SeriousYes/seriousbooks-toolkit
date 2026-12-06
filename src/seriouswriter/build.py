@@ -467,7 +467,7 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
     md += [f"<dc:subject>{esc(s)}</dc:subject>" for s in book.subjects]
     md.append(f'<meta property="dcterms:modified">{now}</meta>')
     if version:
-        md.append(f'<meta name="epubbuilder:version" content="{esc(version)}"/>')
+        md.append(f'<meta name="seriouswriter:version" content="{esc(version)}"/>')
     man = ['<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
            '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
            '<item id="css" href="style.css" media-type="text/css"/>']
@@ -507,7 +507,7 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
                       if identifier.startswith("urn:uuid:") else identifier + "-author-edition")
     out = Path(output) if output else (book.output if book.output and edition == "reader" else default_output(book, edition, version))
     out.parent.mkdir(parents=True, exist_ok=True)
-    css = resources.files("epubbuilder").joinpath("style.css").read_text(encoding="utf-8")
+    css = resources.files("seriouswriter").joinpath("style.css").read_text(encoding="utf-8")
     extra = book.data.get("extra_css")
     if extra:
         css += "\n" + (book.base / str(extra)).read_text(encoding="utf-8")
