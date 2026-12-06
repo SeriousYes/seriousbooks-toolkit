@@ -152,7 +152,8 @@ def test_mac_command_installer():
     import zipfile
     with zipfile.ZipFile(MAC / "Install-SeriousBooks.zip") as z:
         info = z.getinfo("Install-SeriousBooks.command")
-        assert z.read(info) == cmd.read_bytes(), "run python install/mac/make_zip.py after editing the .command"
+        lf = lambda b: b.replace(b"\r\n", b"\n")  # noqa: E731  (a Windows checkout may add CRs)
+        assert lf(z.read(info)) == lf(cmd.read_bytes()), "run python install/mac/make_zip.py after editing the .command"
         assert (info.external_attr >> 16) & 0o111, "the zipped .command must keep its execute bit"
     assert "Update SeriousBooks Toolkit.command" in (UNIX / "install.sh").read_text(encoding="utf-8")
 
