@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.venv/
+.env
+*.env
+grok-suggestions.md
+# per-project build output, backups and reports (the shipped sample EPUB is kept)
+output/
+backups/
+review-report*.md

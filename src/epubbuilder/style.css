@@ -1,0 +1,38 @@
+/* epubbuilder default stylesheet. Body text is left at reader defaults (KDP text guidelines:
+   no forced font, size, line height, colour or background on body text). */
+h1 { text-align: center; margin: 2em 0 1em; font-size: 1.6em; page-break-before: always; }
+h2 { text-align: center; margin: 1.5em 0 1em; font-size: 1.2em; }
+p { text-indent: 1.2em; margin: 0; }
+h1 + p, h2 + p, p.sb + p, p.noindent { text-indent: 0; }
+p.sb { text-align: center; text-indent: 0; margin: 1.2em 0; }
+.cover { text-align: center; margin: 0; padding: 0; }
+.cover img, .fig img, p img { max-width: 100%; height: auto; }
+.fig { text-align: center; margin: 1em 0; }
+.fig p, .fig img { text-indent: 0; }
+.fig .cap { font-size: .9em; font-style: italic; text-indent: 0; text-align: center; }
+.title-page { margin-top: 25%; text-align: center; }
+.title-page p { text-indent: 0; }
+.title-page .book-title { font-size: 2em; font-weight: bold; margin: 0 0 .3em; }
+.title-page .subtitle { font-style: italic; margin: 0 0 2em; }
+.title-page .author { font-size: 1.2em; }
+.title-page .edition { margin-top: 2em; font-size: .9em; }
+.copyright { margin-top: 15%; font-size: .9em; }
+.copyright p { text-indent: 0; margin: 0 0 1em; text-align: center; }
+.dedication, .epigraph { margin-top: 25%; text-align: center; font-style: italic; }
+.dedication p, .epigraph p { text-indent: 0; text-align: center; margin: 0 0 .8em; }
+.epigraph .attr { font-style: normal; font-size: .9em; }
+.part { margin-top: 30%; text-align: center; }
+.part h1 { page-break-before: auto; margin-top: 0; }
+.part p { text-indent: 0; font-style: italic; }
+.toc ol { list-style: none; padding: 0; margin: 0; }
+.toc li { margin: .5em 0; }
+.back h1 { margin-bottom: .8em; }
+.back p { text-indent: 0; margin: 0 0 .8em; }
+dl.cast dt, dl.gloss dt { font-weight: bold; margin-top: 1em; }
+dl.cast dd, dl.gloss dd { margin: .2em 0 0 1em; }
+ul.plain { list-style: none; padding: 0; margin: 0; }
+ul.plain li { margin: 0 0 .8em; text-align: center; }
+ul.plain li p { text-indent: 0; }
+.ref pre, .ref code { white-space: pre-wrap; font-size: .85em; }
+.ref table { border-collapse: collapse; }
+.ref td, .ref th { border: 1px solid #999; padding: .2em .4em; }

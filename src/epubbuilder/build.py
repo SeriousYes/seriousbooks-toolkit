@@ -1,0 +1,484 @@
+"""Assemble the EPUB3 package: NCX + nav.xhtml + a visible Contents page in the spine."""
+from __future__ import annotations
+
+import datetime
+import re
+import zipfile
+from dataclasses import dataclass, field
+from importlib import resources
+from pathlib import Path
+
+from .config import Book, ConfigError
+from .convert import Chapter, esc, find_files, find_one, load_chapter, load_chapters, md_block, xml_safe
+
+MEDIA = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", ".gif": "image/gif"}
+NS = 'xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"'
+
+# id -> (default title, epub:type, listed in Contents, has <h1>)
+TEXT_SECTIONS = {
+    "dedication": ("Dedication", "dedication", False, False),
+    "epigraph": ("Epigraph", "epigraph", False, False),
+    "foreword": ("Foreword", "foreword", True, True),
+    "preface": ("Preface", "preface", True, True),
+    "afterword": ("Afterword", "afterword", True, True),
+    "authors_note": ("Author's Note", "afterword", True, True),
+    "acknowledgments": ("Acknowledgments", "acknowledgments", True, True),
+    "about_author": ("About the Author", "backmatter", True, True),
+    "sneak_peek": ("Sneak Peek", "backmatter", True, True),
+}
+REFERENCE = {  # author-side sections, sourced from reference/
+    "world_bible": "World Bible",
+    "outline": "Outline",
+    "questions": "Questions and Open Issues",
+    "author_dramatis": "Author's Dramatis Personae",
+    "build_outs": "Build-Outs",
+}
+DEFAULT_ORDER = [
+    "cover", "title_page", "copyright", "dedication", "epigraph", "contents", "foreword", "preface", "maps",
+    "chapters",
+    "afterword", "authors_note", "acknowledgments", "dramatis_personae", "glossary", "about_author",
+    "also_by", "sneak_peek", "author_links",
+    *REFERENCE,
+]
+
+
+@dataclass
+class Page:
+    id: str
+    fn: str
+    title: str
+    body: str
+    in_toc: bool = True
+
+
+@dataclass
+class BuildResult:
+    path: Path
+    warnings: list = field(default_factory=list)
+    pages: list = field(default_factory=list)
+
+
+class Assets:
+    """Images referenced from pages, copied into the EPUB as images/imgNNN.ext."""
+
+    def __init__(self):
+        self.files: dict[Path, str] = {}
+
+    def add(self, path: Path) -> str:
+        path = path.resolve()
+        if path.suffix.lower() not in MEDIA:
+            raise ConfigError(f"unsupported image type (use jpg/png/gif): {path}")
+        if not path.is_file():
+            raise ConfigError(f"image not found: {path}")
+        if path not in self.files:
+            self.files[path] = f"images/img{len(self.files) + 1:03d}{path.suffix.lower()}"
+        return self.files[path]
+
+    def rewrite(self, body: str, base_dir: Path) -> str:
+        def sub(m):
+            src = m.group(2)
+            if re.match(r"^(https?:|data:)", src):
+                return m.group(0)
+            return f'{m.group(1)}{self.add(base_dir / src)}"'
+        return re.sub(r'(<img\b[^>]*?\bsrc=")([^"]+)"', sub, body)
+
+
+def _page(title: str, body: str, lang: str) -> str:
+    return ('<?xml version="1.0" encoding="utf-8"?>\n<!DOCTYPE html>\n'
+            f'<html {NS} xml:lang="{lang}" lang="{lang}"><head><title>{esc(title)}</title>'
+            '<link rel="stylesheet" type="text/css" href="style.css"/></head>'
+            f'<body>{body}</body></html>\n')
+
+
+def _inline(text: str) -> str:
+    """Tiny markdown for list-item text: **bold**, *italic*, [label](url)."""
+    t = esc(text)
+    t = re.sub(r"\[([^\]]+)\]\((https?://[^)\s]+)\)", r'<a href="\2">\1</a>', t)
+    t = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", t)
+    return re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"<em>\1</em>", t)
+
+
+def _norm(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
+
+
+def also_by_entries(book: Book) -> list[dict]:
+    """The Also By list with the current book omitted (by title)."""
+    cur = {_norm(book.title), _norm(f"{book.title} {book.subtitle}")}
+    items = []
+    for e in book.spec("also_by").get("items", []):
+        e = {"title": e} if isinstance(e, str) else e
+        if not isinstance(e, dict) or not e.get("title"):
+            raise ConfigError("each also_by entry needs a 'title'")
+        if _norm(str(e["title"])) not in cur:
+            items.append({k: str(v) for k, v in e.items()})
+    return items
+
+
+class Builder:
+    def __init__(self, book: Book, edition: str = "reader"):
+        if edition not in ("reader", "author"):
+            raise ConfigError("edition must be 'reader' or 'author'")
+        self.book, self.edition = book, edition
+        self.assets = Assets()
+        self.warnings: list[str] = []
+
+    # ---- content lookup ------------------------------------------------
+    def _text(self, sid: str, spec: dict) -> Chapter | None:
+        """Chapter-like content for a text section: file, inline text, or loose file in front/back/."""
+        b = self.book
+        if spec.get("file"):
+            path = b.base / spec["file"]
+            if not path.is_file():
+                raise ConfigError(f"{sid}: file not found: {path}")
+            return load_chapter(path, b.scene_break)
+        if str(spec.get("text") or "").strip():
+            return Chapter("", md_block(str(spec["text"]).strip(), b.scene_break), "", None, False)
+        for d in b.matter_dirs:
+            if d.is_dir() and (f := find_one(d, sid.replace("_", "-")) or find_one(d, sid)):
+                return load_chapter(f, b.scene_break)
+        return None
+
+    def _imgs(self, body: str, base_dir: Path) -> str:
+        return self.assets.rewrite(body, base_dir)
+
+    # ---- section builders: each returns a list of Page ----------------
+    def build_section(self, sid: str, spec: dict) -> list[Page]:
+        b = self.book
+        title_override = spec.get("title")
+        if sid == "cover":
+            if not b.cover:
+                return []
+            return [Page("cover", "cover.xhtml", "Cover",
+                         f'<div class="cover"><img src="cover{b.cover.suffix.lower()}" '
+                         f'alt="{esc(b.title)} by {esc(b.author)}"/></div>', False)]
+        if sid == "title_page":
+            sub = f'<p class="subtitle">{esc(b.subtitle)}</p>' if b.subtitle else ""
+            ed = '<p class="edition">Author Edition</p>' if self.edition == "author" else ""
+            return [Page("title", "title.xhtml", "Title Page",
+                         f'<section epub:type="titlepage" class="title-page"><p class="book-title">{esc(b.title)}</p>'
+                         f'{sub}<p class="author">{esc(b.author)}</p>{ed}</section>', False)]
+        if sid == "copyright":
+            cr = spec
+            year = str(cr.get("year") or datetime.date.today().year)
+            lines = [f"Copyright &#169; {esc(year)} {esc(str(cr.get('holder') or b.author))}. All rights reserved."]
+            lines += [_inline(str(x)) for x in cr.get("lines") or []]
+            if cr.get("text"):
+                lines.append(_inline(str(cr["text"])))
+            if self.edition == "author":
+                lines.append("Author edition. Contains working notes. Not for sale or distribution.")
+            return [Page("copyright", "copyright.xhtml", "Copyright",
+                         '<section epub:type="copyright-page" class="copyright">'
+                         + "".join(f"<p>{x}</p>" for x in lines) + "</section>", False)]
+        if sid == "contents":
+            return [Page("contents", "contents.xhtml", "Contents", "", False)]  # filled in later
+        if sid == "epigraph" and isinstance(b.data.get("epigraph"), dict) and b.data["epigraph"].get("quote"):
+            e = b.data["epigraph"]
+            attr = f'<p class="attr">{_inline(str(e["attribution"]))}</p>' if e.get("attribution") else ""
+            return [Page("epigraph", "epigraph.xhtml", "Epigraph",
+                         f'<section epub:type="epigraph" class="epigraph">{md_block(str(e["quote"]))}{attr}</section>',
+                         False)]
+        if sid in TEXT_SECTIONS:
+            dtitle, etype, in_toc, heading = TEXT_SECTIONS[sid]
+            ch = self._text(sid, spec)
+            if ch is None:
+                return []
+            title = title_override or (ch.title if ch.explicit_title else "") or dtitle
+            if sid == "sneak_peek" and not title_override and not ch.explicit_title and spec.get("next_title"):
+                title = f"Sneak Peek: {spec['next_title']}"
+            body = self._imgs(ch.body, ch.source.parent if ch.source else b.base)
+            cls = {"dedication": "dedication", "epigraph": "epigraph"}.get(sid, "back")
+            h = f"<h1>{esc(title)}</h1>" if heading else ""
+            return [Page(sid, f"{sid}.xhtml", title, f'<section epub:type="{etype}" class="{cls}">{h}{body}</section>',
+                         in_toc)]
+        if sid == "maps":
+            return self._maps(spec)
+        if sid == "chapters":
+            return self._chapters(spec)
+        if sid == "dramatis_personae":
+            return self._cast(spec, title_override or "Dramatis Personae", "dramatis")
+        if sid == "glossary":
+            return self._glossary(spec, title_override or "Glossary")
+        if sid == "also_by":
+            others = also_by_entries(b)
+            if not others:
+                return []
+            li = ""
+            for e in others:
+                t = f"<em>{esc(e['title'])}</em>"
+                if e.get("url"):
+                    t = f'<a href="{esc(e["url"])}">{t}</a>'
+                if e.get("description"):
+                    t += f"<br/>{_inline(e['description'])}"
+                li += f"<li>{t}</li>"
+            t = title_override or f"Also by {b.author}"
+            return [Page("alsoby", "alsoby.xhtml", t, self._back(t, f'<ul class="plain">{li}</ul>'))]
+        if sid == "author_links":
+            items = [(str(i.get("label") or i["url"]), str(i["url"])) for i in spec.get("items", [])
+                     if isinstance(i, dict) and i.get("url")]
+            if b.data.get("newsletter_url"):
+                items.append((str(b.data.get("newsletter_label") or "Join the newsletter"), str(b.data["newsletter_url"])))
+            if not items:
+                return []
+            li = "".join(f'<li><a href="{esc(u)}">{esc(l)}</a></li>' for l, u in items)
+            t = title_override or f"Follow {b.author}"
+            return [Page("links", "links.xhtml", t, self._back(t, f'<ul class="plain">{li}</ul>'))]
+        if sid in REFERENCE:
+            return self._reference(sid, spec, title_override or REFERENCE[sid])
+        raise ConfigError(f"unknown section id: {sid}")
+
+    @staticmethod
+    def _back(title: str, inner: str, etype: str = "backmatter", cls: str = "back") -> str:
+        return f'<section epub:type="{etype}" class="{cls}"><h1>{esc(title)}</h1>{inner}</section>'
+
+    def _cast(self, spec, title, fid) -> list[Page]:
+        items = []
+        for it in spec.get("items", []):
+            if isinstance(it, str):
+                items.append((it, ""))
+            elif isinstance(it, dict) and it.get("name"):
+                items.append((str(it["name"]), str(it.get("description") or "")))
+            else:
+                raise ConfigError("each dramatis_personae entry needs a 'name'")
+        if not items:
+            ch = self._text("dramatis_personae", spec)
+            if ch is None:
+                return []
+            return [Page(fid, f"{fid}.xhtml", title, self._back(title, self._imgs(ch.body, self.book.base)))]
+        dl = "".join(f"<dt>{esc(n)}</dt><dd>{_inline(d)}</dd>" for n, d in items)
+        return [Page(fid, f"{fid}.xhtml", title, self._back(title, f'<dl class="cast">{dl}</dl>'))]
+
+    def _glossary(self, spec, title) -> list[Page]:
+        items = [(str(i["term"]), str(i.get("definition", ""))) for i in spec.get("items", [])
+                 if isinstance(i, dict) and i.get("term")]
+        if items:
+            dl = "".join(f"<dt>{esc(t)}</dt><dd>{_inline(d)}</dd>" for t, d in items)
+            inner = f'<dl class="gloss">{dl}</dl>'
+        else:
+            ch = self._text("glossary", spec)
+            if ch is None:
+                return []
+            inner = ch.body
+        return [Page("glossary", "glossary.xhtml", title, self._back(title, inner, "glossary"))]
+
+    def _maps(self, spec) -> list[Page]:
+        figs = ""
+        for it in spec.get("items", []):
+            it = {"image": it} if isinstance(it, str) else it
+            href = self.assets.add(self.book.base / it["image"])
+            alt = esc(str(it.get("alt") or it.get("caption") or "Map"))
+            cap = f'<p class="cap">{esc(str(it["caption"]))}</p>' if it.get("caption") else ""
+            figs += f'<div class="fig"><img src="{href}" alt="{alt}"/>{cap}</div>'
+        if not figs:
+            return []
+        t = spec.get("title") or "Maps"
+        return [Page("maps", "maps.xhtml", t, f'<section epub:type="frontmatter"><h1>{esc(t)}</h1>{figs}</section>')]
+
+    def _chapters(self, spec) -> list[Page]:
+        b = self.book
+        inter = (b.data.get("sections") or {}).get("interludes", True)
+        inter = inter.get("enabled", True) if isinstance(inter, dict) else inter
+        chapters = load_chapters(b.chapters_dir, b.scene_break, bool(inter))
+        parts = b.data.get("parts") or []
+        parts_on = (b.data.get("sections") or {}).get("part_dividers", True)
+        parts_on = parts_on.get("enabled", True) if isinstance(parts_on, dict) else parts_on
+        before: dict[int, dict] = {}
+        for p in parts if parts_on else []:
+            if not isinstance(p, dict) or not p.get("title"):
+                raise ConfigError("each parts entry needs a 'title' and 'before'")
+            idx = p.get("before")
+            if isinstance(idx, str):
+                idx = next((i for i, c in enumerate(chapters, 1) if c.source and c.source.stem == idx), None)
+            if not isinstance(idx, int) or not 1 <= idx <= len(chapters):
+                raise ConfigError(f"parts: 'before' must be a chapter number 1-{len(chapters)} or a file stem")
+            before[idx] = p
+        pages = []
+        for i, ch in enumerate(chapters, 1):
+            if i in before:
+                p = before[i]
+                sub = md_block(str(p["subtitle"])) if p.get("subtitle") else ""
+                pages.append(Page(f"part{i:03d}", f"part{i:03d}.xhtml", str(p["title"]),
+                                  f'<section epub:type="part" class="part"><h1>{esc(str(p["title"]))}</h1>{sub}</section>'))
+            etype = "chapter"
+            body = self._imgs(ch.body, ch.source.parent)
+            pages.append(Page(f"ch{i:03d}", f"ch{i:03d}.xhtml", ch.title,
+                              f'<section epub:type="{etype}"><h1>{esc(ch.title)}</h1>{body}</section>'))
+        return pages
+
+    def _reference(self, sid: str, spec: dict, title: str) -> list[Page]:
+        """reference/<sid>.md|txt|docx, or a reference/<sid>/ folder (one page per file)."""
+        b = self.book
+        d = b.reference_dir
+        single = spec.get("file") and b.base / spec["file"] or (find_one(d, sid.replace("_", "-")) or find_one(d, sid) if d.is_dir() else None)
+        folder = next((d / n for n in (sid, sid.replace("_", "-")) if (d / n).is_dir()), None) if d.is_dir() else None
+        wrap = lambda t, inner: f'<section epub:type="appendix" class="back ref"><h1>{esc(t)}</h1>{inner}</section>'  # noqa: E731
+        if single:
+            ch = load_chapter(Path(single), b.scene_break)
+            t = spec.get("title") or (ch.title if ch.explicit_title else title)
+            return [Page(sid, f"ref_{sid}.xhtml", t, wrap(t, self._imgs(ch.body, Path(single).parent)))]
+        if folder:
+            files = find_files(folder)
+            pages = [Page(sid, f"ref_{sid}.xhtml", title, wrap(title, "<p>" + esc(f"{len(files)} documents follow.") + "</p>"))]
+            for i, f in enumerate(files, 1):
+                ch = load_chapter(f, b.scene_break)
+                pages.append(Page(f"{sid}{i:02d}", f"ref_{sid}_{i:02d}.xhtml", ch.title,
+                                  wrap(ch.title, self._imgs(ch.body, f.parent))))
+            return pages if files else []
+        return []
+
+    # ---- orchestration --------------------------------------------------
+    def enabled(self, sid: str, pages_exist: bool) -> bool:
+        sec = (self.book.data.get("sections") or {}).get(sid)
+        explicit = sec if isinstance(sec, bool) else (sec.get("enabled") if isinstance(sec, dict) else None)
+        if explicit is None:
+            explicit = self.book.spec(sid).get("enabled")
+        if explicit is False:
+            return False
+        if explicit is True:
+            if not pages_exist:
+                self.warnings.append(f"section '{sid}' is enabled but has no content; skipped")
+            return pages_exist
+        if sid in REFERENCE and self.edition != "author":
+            return False
+        return pages_exist
+
+    def order(self) -> list[str]:
+        custom = self.book.data.get("order")
+        if not custom:
+            return list(DEFAULT_ORDER)
+        bad = [s for s in custom if s not in DEFAULT_ORDER]
+        if bad:
+            raise ConfigError(f"unknown section id(s) in 'order': {', '.join(bad)}. Valid: {', '.join(DEFAULT_ORDER)}")
+        if "chapters" not in custom:
+            raise ConfigError("'order' must include 'chapters'")
+        order = list(custom)
+        order += [s for s in REFERENCE if s not in order]  # reference sections never get lost
+        return order
+
+    def pages(self) -> list[Page]:
+        P: list[Page] = []
+        order = self.order()
+        for sid in order:
+            built = self.build_section(sid, self.book.spec(sid))
+            if self.enabled(sid, bool(built)):
+                P += built
+        if self.book.data.get("order"):
+            for sid in DEFAULT_ORDER:
+                if sid not in order and self.enabled(sid, bool(self.build_section(sid, self.book.spec(sid)))):
+                    self.warnings.append(f"section '{sid}' has content but is not in 'order'; skipped")
+        if not any(p.id == "contents" for p in P):
+            self.warnings.append("Contents page is disabled: KDP expects a linked table of contents")
+        if not any(p.id == "copyright" for p in P):
+            self.warnings.append("Copyright page is disabled")
+        toc = "".join(f'<li><a href="{p.fn}">{esc(p.title)}</a></li>' for p in P if p.in_toc)
+        for p in P:
+            if p.id == "contents":
+                p.body = f'<section class="toc"><h1>Contents</h1><ol>{toc}</ol></section>'
+        return P
+
+
+def _listed(P: list[Page]) -> list[Page]:
+    return [p for p in P if p.id == "contents" or p.in_toc]
+
+
+def _nav(book: Book, P: list[Page]) -> str:
+    li = "".join(f'<li><a href="{p.fn}">{esc(p.title)}</a></li>' for p in _listed(P))
+    lm = ""
+    if any(p.id == "cover" for p in P):
+        lm += '<li><a epub:type="cover" href="cover.xhtml">Cover</a></li>'
+    if any(p.id == "contents" for p in P):
+        lm += '<li><a epub:type="toc" href="contents.xhtml">Contents</a></li>'
+    first = next(p for p in P if p.id.startswith("ch"))
+    lm += f'<li><a epub:type="bodymatter" href="{first.fn}">Begin Reading</a></li>'
+    return _page("Navigation", f'<nav epub:type="toc" id="toc"><h1>Contents</h1><ol>{li}</ol></nav>'
+                 f'<nav epub:type="landmarks" id="landmarks" hidden="hidden"><ol>{lm}</ol></nav>', book.language)
+
+
+def _ncx(book: Book, identifier: str, P: list[Page]) -> str:
+    nav = "".join(f'<navPoint id="np{i}" playOrder="{i}"><navLabel><text>{esc(p.title)}</text></navLabel>'
+                  f'<content src="{p.fn}"/></navPoint>' for i, p in enumerate(_listed(P), 1))
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            '<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1">'
+            f'<head><meta name="dtb:uid" content="{esc(identifier)}"/><meta name="dtb:depth" content="1"/>'
+            '<meta name="dtb:totalPageCount" content="0"/><meta name="dtb:maxPageNumber" content="0"/></head>'
+            f'<docTitle><text>{esc(book.title)}</text></docTitle>'
+            f'<docAuthor><text>{esc(book.author)}</text></docAuthor><navMap>{nav}</navMap></ncx>\n')
+
+
+def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: str = "") -> str:
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    full_title = book.title + (f": {book.subtitle}" if book.subtitle else "")
+    md = [f'<dc:identifier id="uid">{esc(identifier)}</dc:identifier>', f"<dc:title>{esc(full_title)}</dc:title>",
+          f"<dc:creator>{esc(book.author)}</dc:creator>", f"<dc:language>{esc(book.language)}</dc:language>"]
+    if book.publisher:
+        md.append(f"<dc:publisher>{esc(book.publisher)}</dc:publisher>")
+    if book.description:
+        md.append(f"<dc:description>{esc(book.description)}</dc:description>")
+    md += [f"<dc:subject>{esc(s)}</dc:subject>" for s in book.subjects]
+    md.append(f'<meta property="dcterms:modified">{now}</meta>')
+    if version:
+        md.append(f'<meta name="epubbuilder:version" content="{esc(version)}"/>')
+    man = ['<item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>',
+           '<item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>',
+           '<item id="css" href="style.css" media-type="text/css"/>']
+    if book.cover and any(p.id == "cover" for p in P):
+        ext = book.cover.suffix.lower()
+        md.append('<meta name="cover" content="cover-img"/>')
+        man.append(f'<item id="cover-img" href="cover{ext}" media-type="{MEDIA[ext]}" properties="cover-image"/>')
+    man += [f'<item id="img{i}" href="{href}" media-type="{MEDIA[Path(href).suffix]}"/>'
+            for i, href in enumerate(assets.files.values(), 1)]
+    man += [f'<item id="{p.id}" href="{p.fn}" media-type="application/xhtml+xml"/>' for p in P]
+    spine = "".join(f'<itemref idref="{p.id}"/>' for p in P)
+    guide = ("<guide>" + ('<reference type="cover" title="Cover" href="cover.xhtml"/>' if any(p.id == "cover" for p in P) else "")
+             + ('<reference type="toc" title="Contents" href="contents.xhtml"/>' if any(p.id == "contents" for p in P) else "")
+             + "</guide>")
+    return ('<?xml version="1.0" encoding="utf-8"?>\n'
+            f'<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid" xml:lang="{esc(book.language)}">'
+            f'<metadata xmlns:dc="http://purl.org/dc/elements/1.1/">{"".join(md)}</metadata>'
+            f'<manifest>{"".join(man)}</manifest><spine toc="ncx">{spine}</spine>{guide}</package>\n')
+
+
+def default_output(book: Book, edition: str = "reader", version: str = "") -> Path:
+    slug = re.sub(r"[^A-Za-z0-9]+", "-", book.title).strip("-") or "book"
+    name = slug + (f"_v{version}" if version else "") + ("_author" if edition == "author" else "")
+    return book.base / "output" / f"{name}.epub"
+
+
+def build_epub(book: Book, output: str | Path | None = None, edition: str = "reader",
+               version: str = "") -> BuildResult:
+    bld = Builder(book, edition)
+    P = bld.pages()
+    if not any(p.id.startswith("ch") for p in P):
+        raise ConfigError("no chapters found")
+    identifier = book.identifier + ("-author-edition" if edition == "author" else "")
+    out = Path(output) if output else (book.output if book.output and edition == "reader" else default_output(book, edition, version))
+    out.parent.mkdir(parents=True, exist_ok=True)
+    css = resources.files("epubbuilder").joinpath("style.css").read_text(encoding="utf-8")
+    extra = book.data.get("extra_css")
+    if extra:
+        css += "\n" + (book.base / str(extra)).read_text(encoding="utf-8")
+
+    def put(z, name, data, stored=False):
+        zi = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))  # reproducible timestamps
+        zi.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+        zi.external_attr = 0o644 << 16
+        z.writestr(zi, data)
+
+    with zipfile.ZipFile(out, "w") as z:
+        put(z, "mimetype", "application/epub+zip", stored=True)
+        put(z, "META-INF/container.xml",
+            '<?xml version="1.0" encoding="utf-8"?>\n'
+            '<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles>'
+            '<rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/>'
+            '</rootfiles></container>\n')
+        put(z, "OEBPS/content.opf", _opf(book, identifier, P, bld.assets, version))
+        put(z, "OEBPS/toc.ncx", _ncx(book, identifier, P))
+        put(z, "OEBPS/nav.xhtml", _nav(book, P))
+        put(z, "OEBPS/style.css", css)
+        if book.cover and any(p.id == "cover" for p in P):
+            put(z, f"OEBPS/cover{book.cover.suffix.lower()}", book.cover.read_bytes())
+        for path, href in bld.assets.files.items():
+            put(z, f"OEBPS/{href}", path.read_bytes())
+        for p in P:
+            put(z, f"OEBPS/{p.fn}", _page(p.title, xml_safe(p.body), book.language))
+    return BuildResult(out, bld.warnings, P)

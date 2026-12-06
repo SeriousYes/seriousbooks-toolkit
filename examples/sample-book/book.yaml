@@ -1,0 +1,76 @@
+# Sample book config. Everything here is invented for demonstration.
+title: The Lighthouse at Marrow Bay
+subtitle: A Short Tale
+author: Sam Example
+language: en
+publisher: Example Press
+description: >-
+  When the lamp of Marrow Bay lighthouse goes dark, apprentice keeper Wren Tolliver
+  has one night to find out who, or what, put it out. A short, invented story
+  for demonstrating epubbuilder.
+subjects: [Fiction, Mystery, Coastal]
+cover: cover/cover.jpg
+
+copyright:
+  year: 2026
+  holder: Sam Example
+  lines:
+    - "This is a work of fiction. Names, places and events are invented."
+    - "First edition. Made with epubbuilder."
+
+dedication: For everyone who keeps a light on.
+epigraph:
+  quote: "The sea keeps its own counsel."
+  attribution: "Old saying of Marrow Bay"
+
+dramatis_personae:
+  - name: Wren Tolliver
+    description: Apprentice lighthouse keeper, sixteen, stubborn about knots.
+  - name: Old Hobb
+    description: Head keeper of Marrow Bay Light. Says little, notices everything.
+  - name: The Gull-Queen
+    description: A very large herring gull with opinions.
+
+glossary:
+  - term: Lamp room
+    definition: The glass chamber at the top of a lighthouse where the lamp burns.
+  - term: Keeper's log
+    definition: The daily record every keeper must write, even on quiet nights.
+
+parts:
+  - title: "Part One: Dusk"
+    before: 1
+
+maps:
+  - image: images/marrow-bay-map.jpg
+    caption: Marrow Bay and the approach to the light.
+    alt: Hand-drawn style map of a bay with a lighthouse on the northern point.
+
+about_author: |
+  Sam Example is an invented author who exists only to demonstrate this tool.
+  Sam enjoys fog, tea, and well-formed XML.
+
+also_by:
+  - title: The Lighthouse at Marrow Bay   # omitted automatically (this book)
+  - title: The Clockmaker's Tide
+    description: A sample mystery that does not exist.
+  - title: Salt and Ledger
+    description: Another made-up title for the example list.
+    url: https://example.com/salt-and-ledger
+
+sneak_peek:
+  title: "Sneak Peek: The Clockmaker's Tide"
+  text: |
+    The tide table in Mr. Pell's shop had been wrong for eleven days, and
+    nobody in Marrow Bay had the nerve to tell him.
+
+author_links:
+  - label: Author website
+    url: https://example.com/sam-example
+  - label: Sam Example on Mastodon
+    url: https://example.social/@sam
+
+# Reader edition leaves these out. `epubbuilder build --edition author` includes them.
+# To put one in the reader EPUB, set it explicitly: sections: { outline: true }
+sections:
+  glossary: true

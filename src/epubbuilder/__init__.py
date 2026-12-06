@@ -1,0 +1,5 @@
+"""epubbuilder: lean EPUB3 builder for indie authors."""
+__version__ = "0.1.0"
+
+from .build import build_epub  # noqa: E402,F401
+from .config import load_config  # noqa: E402,F401
