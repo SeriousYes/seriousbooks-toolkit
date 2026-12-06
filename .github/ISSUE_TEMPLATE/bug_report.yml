@@ -1,0 +1,59 @@
+name: Bug report
+description: Tell us about a problem so we can fix it.
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report this.
+
+        Please **do not attach unpublished manuscripts, personal data, or secrets**.
+        A tiny invented sample (a short chapter and a trimmed `book.yaml`) is enough
+        for us to reproduce the problem.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: What you did, one step at a time. Include the exact command or what you clicked in the GUI.
+      placeholder: |
+        1. Open the toolkit / run `seriousbooks ...`
+        2. ...
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you thought would happen.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: What happened instead. Paste the error text if there was one.
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      description: For example Windows 11, macOS 15, or Ubuntu 24.04.
+      placeholder: Windows 11
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Toolkit version
+      description: Run `seriousbooks --version` and paste the result.
+      placeholder: SeriousBooks Toolkit 0.4.0
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: Tiny sample (optional)
+      description: Invented content only. A short chapter and a trimmed book.yaml, or a description of the folder layout. Do not attach a real unpublished manuscript.

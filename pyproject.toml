@@ -36,3 +36,4 @@ seriousbooks_toolkit = ["style.css", "aiisms.txt", "fonts/README.md", "fonts/*/*
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]

@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: README and install steps
+    url: https://github.com/SeriousYes/seriousbooks-toolkit#readme
+    about: Start here for install, commands, and how the toolkit works.

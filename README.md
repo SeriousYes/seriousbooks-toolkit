@@ -1,5 +1,6 @@
 # SeriousBooks Toolkit
 
+[![CI](https://github.com/SeriousYes/seriousbooks-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/SeriousYes/seriousbooks-toolkit/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/SeriousYes/seriousbooks-toolkit/blob/master/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
@@ -427,6 +428,10 @@ pytest          # includes an epubcheck run when Java and the epubcheck jar are 
 ```
 
 The Grok API, cloud APIs and image generation are mocked; no live calls, no money spent. Last verified: see the release notes in the repository history.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Please use invented sample content only — never unpublished manuscripts, personal data, or secrets. See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup and how to run the tests.
 
 ## Support this project (optional)
 

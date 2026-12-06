@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest an improvement or a new command, option, or GUI change.
+title: "[Feature] "
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Describe the idea clearly. If you include an example, please use **invented
+        sample content only** — no unpublished manuscripts, personal data, or secrets.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: What is awkward or missing today? A short real-world situation (without unpublished text) helps.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like?
+      description: The feature or change you have in mind. Rough ideas are fine.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives you have considered
+      description: Optional. Workarounds, other tools, or a different way to do it.
