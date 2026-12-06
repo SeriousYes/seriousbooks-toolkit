@@ -1,0 +1,10 @@
+- series: The Tidewater Cycle
+  books:
+    - {title: "The Salt Road", number: 1, url: "https://example.com/salt-road"}
+    - {title: "The Ember Tide", number: 2}
+    - {title: "The Glass Harbour", number: 3}
+- series: Standalones
+  books:
+    - title: Paper Lanterns
+    - title: A Quiet Almanac
+      status: published

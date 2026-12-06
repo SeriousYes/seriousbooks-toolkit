@@ -26,6 +26,7 @@ TEXT_SECTIONS = {
     "about_author": ("About the Author", "backmatter", True, True),
     "sneak_peek": ("Sneak Peek", "backmatter", True, True),
 }
+PAGE_ALIASES = {"about_author": ("about-the-author", "about-author"), "authors_note": ("author-note", "authors-note")}
 REFERENCE = {  # author-side sections, sourced from reference/
     "world_bible": "World Bible",
     "outline": "Outline",
@@ -115,21 +116,94 @@ def _inline(text: str) -> str:
     return re.sub(r"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", r"<em>\1</em>", t)
 
 
+_COPYRIGHT_LINE = re.compile(r"^\s*(copyright\s*(\(c\)|&copy;|&#169;|\u00a9)?|\(c\)|\u00a9)\s*(\(c\)|\u00a9)?\s*\d{4}", re.I)
+
+
+def _has_copyright_line(text: str) -> bool:
+    """True when custom wording already starts with 'Copyright (c) YEAR Name', so we must not print it twice."""
+    return bool(_COPYRIGHT_LINE.match(text))
+
+
 def _norm(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
-def also_by_entries(book: Book) -> list[dict]:
-    """The Also By list with the current book omitted (by title)."""
-    cur = {_norm(book.title), _norm(f"{book.title} {book.subtitle}")}
-    items = []
-    for e in book.spec("also_by").get("items", []):
+def normalize_also_by(raw) -> list[dict]:
+    """Flatten an Also By list into dicts with title and optional series/number/url/description/status.
+
+    Accepted shapes (all can be mixed in one list):
+      - "Title"                                  a bare title
+      - {title, series?, number?, url?, ...}     one book (series per entry)
+      - {series: "Name", books: [...]}           a series group; books are strings or dicts
+    The whole value may also be a mapping with `items` (or `books`) holding such a list.
+    """
+    if isinstance(raw, dict):
+        raw = raw.get("items") if raw.get("items") is not None else raw.get("books", [])
+    out: list[dict] = []
+
+    def one(e, series=""):
         e = {"title": e} if isinstance(e, str) else e
         if not isinstance(e, dict) or not e.get("title"):
             raise ConfigError("each also_by entry needs a 'title'")
-        if _norm(str(e["title"])) not in cur:
-            items.append({k: str(v) for k, v in e.items()})
-    return items
+        d = {k: str(v) for k, v in e.items() if v is not None}
+        if series and not d.get("series"):
+            d["series"] = series
+        out.append(d)
+
+    for e in raw or []:
+        if isinstance(e, dict) and "books" in e and "title" not in e:
+            for bk in e.get("books") or []:
+                one(bk, str(e.get("series") or e.get("name") or ""))
+        else:
+            one(e)
+    return out
+
+
+def _title_keys(title: str) -> set[str]:
+    """Normalised forms a title can be matched by: the whole thing and the part after 'Series:'."""
+    keys = {_norm(title)}
+    if ":" in title:
+        keys.add(_norm(title.split(":", 1)[1]))
+    keys.discard("")
+    return keys
+
+
+def also_by_entries(book: Book, raw=None) -> list[dict]:
+    """The Also By list with the current book left out.
+
+    A book is the current one when its title, or its 'Series: Title' tail, equals the book's title or
+    'title subtitle', ignoring case and punctuation. `raw` overrides the configured list (master inheritance)."""
+    cur = _title_keys(book.title) | _title_keys(f"{book.title} {book.subtitle}") | _title_keys(f"{book.title}: {book.subtitle}")
+    entries = normalize_also_by(raw if raw is not None else book.spec("also_by"))
+    return [e for e in entries if not (_title_keys(e["title"]) & cur)]
+
+
+def _also_by_html(others: list[dict]) -> str:
+    def item(e):
+        t = f"<em>{esc(e['title'])}</em>"
+        if e.get("url"):
+            t = f'<a href="{esc(e["url"])}">{t}</a>'
+        if e.get("description"):
+            t += f"<br/>{_inline(e['description'])}"
+        return f"<li>{t}</li>"
+
+    if not any(e.get("series") for e in others):
+        return f'<ul class="plain">{"".join(item(e) for e in others)}</ul>'
+    groups: dict[str, list[dict]] = {}
+    for e in others:
+        groups.setdefault(e.get("series", ""), []).append(e)
+
+    def num(e):
+        try:
+            return (0, float(e["number"]))
+        except (KeyError, ValueError):
+            return (1, 0.0)
+    out = ""
+    for name, items in groups.items():
+        if any("number" in e for e in items):
+            items = sorted(items, key=num)  # stable: unnumbered keep their order, after the numbered
+        out += f'<h2 class="series">{esc(name or "Other books")}</h2><ul class="plain">{"".join(item(e) for e in items)}</ul>'
+    return out
 
 
 class Builder:
@@ -163,9 +237,21 @@ class Builder:
             return load_chapter(path, self._scene_break())
         if str(spec.get("text") or "").strip():
             return Chapter("", md_block(str(spec["text"]).strip(), self._scene_break()), "", None, False)
+        if spec.get("page"):  # a reusable page from the master folder, referenced by name
+            from .master import find_page, pages_dir
+            f = find_page(b.master_dir, str(spec["page"]))
+            if not f:
+                where = pages_dir(b.master_dir) if b.master_dir else "no master folder found (set master: in book.yaml)"
+                raise ConfigError(f"{sid}: master page '{spec['page']}' not found in {where}")
+            return load_chapter(f, self._scene_break())
         for d in b.matter_dirs:
             if d.is_dir() and (f := find_one(d, sid.replace("_", "-")) or find_one(d, sid)):
                 return load_chapter(f, self._scene_break())
+        if b.master_dir:  # fall back to a master page named after the section (about_author -> about-the-author.md)
+            from .master import find_page
+            for name in (sid, *PAGE_ALIASES.get(sid, ())):
+                if f := find_page(b.master_dir, name):
+                    return load_chapter(f, self._scene_break())
         return None
 
     def _imgs(self, body: str, base_dir: Path) -> str:
@@ -185,20 +271,19 @@ class Builder:
             sub = f'<p class="subtitle">{esc(b.subtitle)}</p>' if b.subtitle else ""
             ed = '<p class="edition">Author Edition</p>' if self.edition == "author" else ""
             return [Page("title", "title.xhtml", "Title Page",
-                         f'<section epub:type="titlepage" class="title-page"><p class="book-title">{esc(b.title)}</p>'
+                         f'<section epub:type="titlepage" class="title-page"><h1 class="book-title">{esc(b.title)}</h1>'
                          f'{sub}<p class="author">{esc(b.author)}</p>{ed}</section>', False)]
         if sid == "copyright":
             cr = spec
             year = str(cr.get("year") or datetime.date.today().year)
             from .profile import LICENSES
             lic = str(cr.get("license") or "all-rights-reserved")
-            if lic == "custom":
-                lic_line = str(cr.get("license_text") or "")
-            elif lic in LICENSES:
-                lic_line = LICENSES[lic][1]
-            else:
+            if lic != "custom" and lic not in LICENSES:
                 raise ConfigError(f"copyright.license must be one of {', '.join(LICENSES)} or custom")
-            lines = [f"Copyright &#169; {esc(year)} {esc(str(cr.get('holder') or b.author))}."]
+            # license_text overrides the standard wording for any license type
+            lic_line = str(cr.get("license_text") or "").strip() or (LICENSES[lic][1] if lic in LICENSES else "")
+            holder = str(cr.get("holder") or b.author)
+            lines = [] if _has_copyright_line(lic_line) else [f"Copyright &#169; {esc(year)} {esc(holder)}."]
             if lic_line:
                 lines.append(esc(lic_line))
             lines += [_inline(str(x)) for x in cr.get("lines") or []]
@@ -206,8 +291,11 @@ class Builder:
                 lines.append(_inline(str(cr["text"])))
             if self.edition == "author":
                 lines.append("Author edition. Contains working notes. Not for sale or distribution.")
+            who = esc(b.title + (f": {b.subtitle}" if b.subtitle else ""))
+            head = (f'<h1 class="copyright-title">Copyright</h1><p class="cr-book"><em>{who}</em></p>'
+                    f'<p class="cr-author">by {esc(b.author)}</p>')
             return [Page("copyright", "copyright.xhtml", "Copyright",
-                         '<section epub:type="copyright-page" class="copyright">'
+                         '<section epub:type="copyright-page" class="copyright">' + head
                          + "".join(f"<p>{x}</p>" for x in lines) + "</section>", False)]
         if sid == "praise":
             from .cover import quotes_of
@@ -258,16 +346,9 @@ class Builder:
             others = also_by_entries(b)
             if not others:
                 return []
-            li = ""
-            for e in others:
-                t = f"<em>{esc(e['title'])}</em>"
-                if e.get("url"):
-                    t = f'<a href="{esc(e["url"])}">{t}</a>'
-                if e.get("description"):
-                    t += f"<br/>{_inline(e['description'])}"
-                li += f"<li>{t}</li>"
+            li = _also_by_html(others)
             t = title_override or f"Also by {b.author}"
-            return [Page("alsoby", "alsoby.xhtml", t, self._back(t, f'<ul class="plain">{li}</ul>'))]
+            return [Page("alsoby", "alsoby.xhtml", t, self._back(t, li))]
         if sid == "author_links":
             items = [(str(i.get("label") or i["url"]), str(i["url"])) for i in spec.get("items", [])
                      if isinstance(i, dict) and i.get("url")]
@@ -331,9 +412,7 @@ class Builder:
 
     def _chapters(self, spec) -> list[Page]:
         b = self.book
-        inter = (b.data.get("sections") or {}).get("interludes", True)
-        inter = inter.get("enabled", True) if isinstance(inter, dict) else inter
-        chapters = load_chapters(b.chapters_dir, self._scene_break(), bool(inter))
+        chapters = load_chapters(b.chapters_dir, self._scene_break(), b.interludes_enabled(), self.warnings)
         parts = b.data.get("parts") or []
         parts_on = (b.data.get("sections") or {}).get("part_dividers", True)
         parts_on = parts_on.get("enabled", True) if isinstance(parts_on, dict) else parts_on
@@ -471,9 +550,12 @@ def _ncx(book: Book, identifier: str, P: list[Page]) -> str:
 def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: str = "", cover_ext: str = "",
          fonts: list[tuple[str, str, str]] | None = None) -> str:
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-    full_title = book.title + (f": {book.subtitle}" if book.subtitle else "")
-    md = [f'<dc:identifier id="uid">{esc(identifier)}</dc:identifier>', f"<dc:title>{esc(full_title)}</dc:title>",
-          f"<dc:creator>{esc(book.author)}</dc:creator>", f"<dc:language>{esc(book.language)}</dc:language>"]
+    md = [f'<dc:identifier id="uid">{esc(identifier)}</dc:identifier>', f'<dc:title id="t-main">{esc(book.title)}</dc:title>',
+          '<meta refines="#t-main" property="title-type">main</meta><meta refines="#t-main" property="display-seq">1</meta>']
+    if book.subtitle:
+        md += [f'<dc:title id="t-sub">{esc(book.subtitle)}</dc:title>',
+               '<meta refines="#t-sub" property="title-type">subtitle</meta><meta refines="#t-sub" property="display-seq">2</meta>']
+    md += [f"<dc:creator>{esc(book.author)}</dc:creator>", f"<dc:language>{esc(book.language)}</dc:language>"]
     if book.publisher:
         md.append(f"<dc:publisher>{esc(book.publisher)}</dc:publisher>")
     if book.description:

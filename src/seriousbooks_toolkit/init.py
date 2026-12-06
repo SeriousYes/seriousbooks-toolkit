@@ -12,7 +12,10 @@ language: en
 # version: 0.1.0          # enables versioned filenames, build numbers and CHANGELOG.md
 # identifier: "urn:isbn:..."   # leave out to get a stable generated id
 # subtitle: ""
-# series: ""
+# series: ""            # series name; with number: 2 the library lists books by series, then number
+# number: 1
+# status: drafting       # drafting | review | published (shown by `seriousbooks library`)
+# master: ../_master     # share author details, copyright wording, Also By list... across books (README: Master folder)
 # description: ""
 # cover: cover/cover.jpg   # run `seriousbooks cover book.yaml` to generate one
 

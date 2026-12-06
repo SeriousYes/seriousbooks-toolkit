@@ -41,6 +41,67 @@ ACTIONS = {  # action -> (argv builder, writes?)
 }
 
 
+def library_file() -> Path:
+    return pr.config_dir() / "library.json"
+
+
+def saved_library_root() -> str:
+    f = library_file()
+    return (json.loads(f.read_text()).get("root") or "") if f.is_file() else ""
+
+
+def library_view(root: str) -> dict:
+    """The library for the GUI. Root defaults to the saved one; also-by comes from the master folder."""
+    from . import library as lib, master as mst
+    root = root or saved_library_root()
+    if not root:
+        return {"root": "", "books": [], "series": [], "totals": None}
+    r = Path(root).expanduser().resolve()
+    also = mst.load_also_by(mst.find_master(r)) or None
+    return lib.scan(r, also)
+
+
+MASTER_FILES = ("author.yaml", "copyright.yaml", "copyright.md", "also-by.yaml", "ai-usage.yaml", "typography.yaml", "defaults.yaml")
+
+
+def master_dir_for(q_dir: str = "") -> Path | None:
+    from . import master as mst
+    if q_dir:
+        return Path(q_dir).expanduser().resolve()
+    root = saved_library_root()
+    found = mst.find_master(Path(root).expanduser() if root else Path.cwd())
+    return found
+
+
+def master_view(d: Path | None) -> dict:
+    from . import master as mst
+    if not d or not d.is_dir():
+        return {"dir": str(d) if d else "", "exists": False, "files": {}, "pages": {}, "known": list(MASTER_FILES)}
+    files = {n: (d / n).read_text(encoding="utf-8") for n in MASTER_FILES if (d / n).is_file()}
+    pages = {n: mst.find_page(d, n).read_text(encoding="utf-8") for n in mst.list_pages(d)}
+    return {"dir": str(d), "exists": True, "files": files, "pages": pages, "known": list(MASTER_FILES)}
+
+
+def master_save(d: Path, body: dict) -> None:
+    import re
+    name, text = str(body.get("name") or ""), str(body.get("text") or "")
+    if body.get("page"):
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,60}", name):
+            raise ConfigError("page names use letters, numbers, dash and underscore only")
+        target = d / "pages" / f"{name}.md"
+        target.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        if name not in MASTER_FILES:
+            raise ConfigError(f"not a master file: {name}")
+        if name.endswith(".yaml"):
+            try:
+                yaml.safe_load(text)
+            except yaml.YAMLError as e:
+                raise ConfigError(f"{name} is not valid YAML: {e}") from e
+        target = d / name
+    target.write_text(text, encoding="utf-8")
+
+
 def projects_file() -> Path:
     return pr.config_dir() / "projects.json"
 
@@ -51,7 +112,7 @@ def known_projects() -> list[dict]:
     out = []
     for p in paths:
         try:
-            b = load_config(Path(p) / "book.yaml")
+            b = load_config(Path(p))
             out.append({"path": p, "title": b.title, "author": b.author})
         except Exception:  # noqa: BLE001
             out.append({"path": p, "title": Path(p).name, "author": "(config problem)"})
@@ -67,9 +128,10 @@ def remember(path: str) -> None:
 
 
 def project_dir(path: str) -> Path:
+    from .config import find_config
     p = Path(path).expanduser().resolve()
-    if not (p / "book.yaml").is_file():
-        raise ConfigError(f"no book.yaml in {p}")
+    if not find_config(p):
+        raise ConfigError(f"no book config (book.yaml) in {p}")
     return p
 
 
@@ -93,17 +155,30 @@ def schema() -> dict:
             "typography_themes": list(THEMES), "typography_fonts": {k: v["name"] for k, v in BUNDLED.items()}}
 
 
+def _yaml_config(p: Path) -> Path:
+    from .config import find_config
+    cfg = find_config(p)
+    if not cfg or cfg.suffix == ".toml":
+        raise ConfigError("the GUI edits YAML configs (book.yaml); edit TOML configs by hand")
+    return cfg
+
+
 def read_settings(p: Path) -> dict:
-    return yaml.safe_load((p / "book.yaml").read_text(encoding="utf-8")) or {}
+    return yaml.safe_load(_yaml_config(p).read_text(encoding="utf-8")) or {}
 
 
 def write_settings(p: Path, data: dict) -> None:
-    load_config_check = p / "book.yaml.tmp"
+    cfg = _yaml_config(p)
+    load_config_check = p / (cfg.name + ".tmp")
     load_config_check.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True), encoding="utf-8")
-    load_config(load_config_check, use_profile=False)          # refuse to save something that will not load
-    bak = p / "book.yaml.bak"
-    bak.write_bytes((p / "book.yaml").read_bytes())             # comments are lost on save; keep the original
-    load_config_check.replace(p / "book.yaml")
+    try:
+        load_config(load_config_check, use_profile=False)          # refuse to save something that will not load
+    except Exception:
+        load_config_check.unlink(missing_ok=True)
+        raise
+    bak = p / (cfg.name + ".bak")
+    bak.write_bytes(cfg.read_bytes())                           # comments are lost on save; keep the original
+    load_config_check.replace(cfg)
 
 
 def new_handler(token: str, port_getter):
@@ -163,6 +238,37 @@ def new_handler(token: str, port_getter):
                 root = init_project(Path(body["path"]).expanduser(), body.get("title") or "My Book", body.get("author") or "Author Name")
                 remember(str(root.resolve()))
                 return S(200, {"path": str(root.resolve())})
+            if path == "/api/library":
+                if method == "POST":
+                    r = Path(str(body.get("root") or "")).expanduser()
+                    if not r.is_dir():
+                        raise ConfigError(f"folder not found: {r}")
+                    library_file().parent.mkdir(parents=True, exist_ok=True)
+                    library_file().write_text(json.dumps({"root": str(r.resolve())}))
+                return S(200, library_view(q.get("root") or (body or {}).get("root") or ""))
+            if path == "/api/master":
+                from . import master as mst
+                if method == "POST":
+                    act = body.get("action")
+                    if act == "init":
+                        d = Path(str(body.get("dir") or "")).expanduser()
+                        if not str(body.get("dir") or "").strip():
+                            raise ConfigError("choose a folder for the master first")
+                        mst.init_master(d, pr.load_profile())
+                        return S(200, master_view(d.resolve()))
+                    d = master_dir_for(str(body.get("dir") or ""))
+                    if not d or not d.is_dir():
+                        raise ConfigError("no master folder yet: create one first")
+                    if act == "save":
+                        master_save(d, body)
+                    elif act == "use":
+                        prof = pr.load_profile()
+                        prof["master"] = str(d)
+                        pr.save_profile(prof)
+                    else:
+                        raise ConfigError(f"unknown master action {act}")
+                    return S(200, master_view(d))
+                return S(200, master_view(master_dir_for(q.get("dir", ""))))
             if path == "/api/profile":
                 if method == "POST":
                     pr.save_profile(body)
@@ -172,7 +278,7 @@ def new_handler(token: str, port_getter):
                 book = None
                 path_s = (q.get("path") or (body or {}).get("path") or "")
                 if path_s:
-                    book = load_config(project_dir(path_s) / "book.yaml")
+                    book = load_config(project_dir(path_s))
                 raw = (body or {}).get("typography")
                 if raw is None and book:
                     raw = book.data.get("typography")
@@ -180,7 +286,7 @@ def new_handler(token: str, port_getter):
                 return S(200, {"html": preview_document(typo), "warnings": typo.warnings, "theme": typo.theme})
             p = project_dir(q.get("path") or body.get("path", ""))
             if path == "/api/status":
-                return S(200, project_status(load_config(p / "book.yaml")))
+                return S(200, project_status(load_config(p)))
             if path == "/api/settings":
                 if method == "POST":
                     write_settings(p, body["data"])
@@ -189,7 +295,7 @@ def new_handler(token: str, port_getter):
                 act = body.get("action")
                 if act not in ACTIONS:
                     return S(400, {"error": f"unknown action {act}"})
-                r = run_cli(ACTIONS[act](str(p / "book.yaml"), body.get("options") or {}))
+                r = run_cli(ACTIONS[act](str(p), body.get("options") or {}))
                 r["files"] = sorted(str(f.relative_to(p)) for d in ("output", "cover", "backups")
                                     if (p / d).is_dir() for f in (p / d).rglob("*") if f.is_file())[-60:]
                 return S(200, r)
@@ -253,13 +359,46 @@ const $=(s,e=document)=>e.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=
 async function api(p,body){const o={headers:{"X-Token":T}};if(body){o.method="POST";o.body=JSON.stringify(body);o.headers["Content-Type"]="application/json"}
  const r=await fetch(p,o);const j=await r.json();if(!r.ok)throw new Error(j.error||r.status);return j}
 function say(m){$("#msg").textContent=m}
-const TABS=[["projects","Projects"],["dashboard","Dashboard"],["settings","Book settings"],["typography","Typography"],["chapters","Chapters"],["actions","Build and tools"],["history","History"],["serial","Serial schedule"],["profile","Author profile"],["about","About"]];
+const TABS=[["library","Library"],["projects","Projects"],["dashboard","Dashboard"],["settings","Book settings"],["typography","Typography"],["chapters","Chapters"],["actions","Build and tools"],["history","History"],["serial","Serial schedule"],["profile","Author profile"],["master","Master settings"],["about","About"]];
 function nav(){const n=$("nav");n.innerHTML="";TABS.forEach(([id,l])=>{const b=document.createElement("button");b.role="tab";b.textContent=l;b.setAttribute("aria-selected",id==tab);b.tabIndex=id==tab?0:-1;
  b.onclick=()=>show(id);b.onkeydown=e=>{const i=TABS.findIndex(t=>t[0]==tab);if(e.key=="ArrowRight")show(TABS[(i+1)%TABS.length][0],1);if(e.key=="ArrowLeft")show(TABS[(i+TABS.length-1)%TABS.length][0],1)};n.append(b)})}
 async function show(id,focus){tab=id;nav();if(focus)$("nav [aria-selected=true]").focus();$("#proj-line").textContent=proj?"Project: "+proj:"No project selected.";
- const m=$("#main");if(id!="projects"&&id!="profile"&&!proj){m.innerHTML="<p>Choose a project on the Projects tab first.</p>";return}
+ const m=$("#main");if(!["projects","profile","library","master","about"].includes(id)&&!proj){m.innerHTML="<p>Choose a project on the Projects tab first.</p>";return}
  try{await VIEWS[id](m)}catch(e){m.innerHTML='<p class="status fail">Error: '+esc(e.message)+"</p>"}}
 const VIEWS={
+async library(m){let lib=await api("/api/library");
+ const render=()=>{const q=$("#lq").value.trim().toLowerCase(),fs=$("#lser").value,fst=$("#lst").value;
+  const rows=lib.books.filter(b=>(!q||(b.title+" "+(b.subtitle||"")).toLowerCase().includes(q))&&(!fs||(fs=="__none"?!b.series:b.series==fs))&&(!fst||b.status==fst));
+  let cur=null,h="";rows.forEach(b=>{if(b.series!==cur){cur=b.series;h+=`<tr><th scope="rowgroup" colspan="7">${esc(cur||"No series")}</th></tr>`}
+   const n=b.number==null?"":b.number,lb=b.last_build;
+   h+=`<tr><td>${n}</td><td>${b.is_project?`<button class="act" data-p="${esc(b.path)}">${esc(b.title)}</button>`:esc(b.title)}</td><td>${esc(b.status)}${b.problem?" (config problem)":""}</td><td>${b.chapters==null?"":b.chapters}</td><td>${b.words==null?"":b.words.toLocaleString()}</td>
+   <td>${lb?esc(lb.built.slice(0,16).replace("T"," "))+" ("+esc(lb.edition)+")":(b.is_project?"not built":"")}</td><td>${b.check?esc(b.check.status)+(b.check.epubcheck!="not run"?", epubcheck "+esc(b.check.epubcheck):""):""}</td></tr>`});
+  $("#ltab").innerHTML=h||'<tr><td colspan="7">No books match.</td></tr>';
+  m.querySelectorAll("[data-p]").forEach(b=>b.onclick=async()=>{try{const r=await api("/api/projects/add",{path:b.dataset.p});proj=r.path;localStorage.setItem("proj",proj);say("Opened "+proj);show("dashboard")}catch(e){say("Error: "+e.message)}})};
+ const draw=()=>{const t=lib.totals;m.innerHTML=`<h2>Library</h2><fieldset><legend>Library folder (every folder with a book.yaml under it is a book)</legend><label for="lroot">Folder path</label><input type="text" id="lroot" value="${esc(lib.root||"")}"><button class="act" id="lload">Load library</button></fieldset>`+
+  (t?`<p>${t.books} books (${t.projects} projects, ${t.not_projects} not set up yet), ${t.words.toLocaleString()} words.${lib.master?" Master folder: "+esc(lib.master)+".":""}</p>
+  <div><label for="lq">Search by title</label><input type="text" id="lq"><label for="lser">Series</label><select id="lser"><option value="">All series</option><option value="__none">No series</option>${lib.series.map(x=>`<option value="${esc(x)}">${esc(x)}</option>`).join("")}</select>
+  <label for="lst">Status</label><select id="lst"><option value="">All statuses</option>${Object.keys(t.by_status).sort().map(x=>`<option value="${esc(x)}">${esc(x)} (${t.by_status[x]})</option>`).join("")}</select></div>
+  <table><caption>Books by series, then number. Choose a title to open its dashboard and settings.</caption><thead><tr><th scope="col">#</th><th scope="col">Title</th><th scope="col">Status</th><th scope="col">Chapters</th><th scope="col">Words</th><th scope="col">Last build</th><th scope="col">Check</th></tr></thead><tbody id="ltab"></tbody></table>`:"<p>Enter the folder that holds your books to see them all in one place.</p>");
+  $("#lload").onclick=async()=>{try{lib=await api("/api/library",{root:$("#lroot").value});say("Library loaded.");draw()}catch(e){say("Error: "+e.message)}};
+  if(t){["lq","lser","lst"].forEach(i=>$("#"+i).addEventListener(i=="lq"?"input":"change",render));render()}};
+ draw()},
+async master(m){let v=await api("/api/master");const names=()=>[...v.known.filter(n=>n in v.files),...v.known.filter(n=>!(n in v.files)).map(n=>n)];
+ const draw=()=>{m.innerHTML=`<h2>Master settings</h2><p>A master folder holds your established author material once (name, bio, copyright wording, Also By list, AI usage defaults, typography, reusable pages). Every book inherits it; a book's own settings override it.</p>
+  <fieldset><legend>Master folder</legend><label for="mdir">Folder path</label><input type="text" id="mdir" value="${esc(v.dir||"")}"><button class="act" id="mload">Open</button>
+  <button class="act" id="minit">Create starter files here</button><button class="act" id="muse">Use this folder for all my books</button></fieldset>`+
+  (v.exists?`<fieldset><legend>Files</legend><label for="mf">File</label><select id="mf">${v.known.map(n=>`<option value="f:${esc(n)}">${esc(n)}${n in v.files?"":" (not created yet)"}</option>`).join("")}${Object.keys(v.pages).map(n=>`<option value="p:${esc(n)}">pages/${esc(n)}.md</option>`).join("")}<option value="new">New reusable page...</option></select>
+  <label for="mnew">New page name (letters, numbers, dashes)</label><input type="text" id="mnew"><label for="mt">Contents</label><textarea id="mt" rows="14" style="font-family:monospace"></textarea><button class="act" id="msave">Save file</button></fieldset>
+  <p>Reference a page from a book with, for example, <code>about_author: {page: about-the-author}</code>.</p>`:"<p>No master folder here yet. Enter a folder path and choose Create starter files.</p>");
+  const load=()=>{if(!v.exists)return;const [k,n]=($("#mf").value||"").split(/:(.*)/);$("#mt").value=k=="f"?(v.files[n]||""):k=="p"?(v.pages[n]||""):""};
+  if(v.exists){$("#mf").onchange=load;load()}
+  $("#mload").onclick=async()=>{try{v=await api("/api/master?dir="+encodeURIComponent($("#mdir").value));draw()}catch(e){say("Error: "+e.message)}};
+  $("#minit").onclick=async()=>{try{v=await api("/api/master",{action:"init",dir:$("#mdir").value});say("Master folder ready.");draw()}catch(e){say("Error: "+e.message)}};
+  $("#muse").onclick=async()=>{try{v=await api("/api/master",{action:"use",dir:$("#mdir").value});say("Saved: every book will look for this master folder (setup profile).");draw()}catch(e){say("Error: "+e.message)}};
+  if(v.exists)$("#msave").onclick=async()=>{const sel=$("#mf").value;let body={action:"save",dir:v.dir,text:$("#mt").value};
+   if(sel=="new"){body.page=1;body.name=$("#mnew").value.trim()}else{const [k,n]=sel.split(/:(.*)/);body.name=n;if(k=="p")body.page=1}
+   try{v=await api("/api/master",body);say("Saved "+body.name);draw()}catch(e){say("Not saved: "+e.message)}}};
+ draw()},
 async projects(m){const ps=await api("/api/projects");m.innerHTML="<h2>Projects</h2>"+(ps.length?"<ul>"+ps.map(p=>`<li><button class="act" data-p="${esc(p.path)}">Open</button> ${esc(p.title)} by ${esc(p.author)} <small>${esc(p.path)}</small></li>`).join("")+"</ul>":"<p>No projects yet.</p>")+
  `<fieldset><legend>Open an existing project folder</legend><label for="ep">Folder path</label><input type="text" id="ep"><button class="act" id="add">Add project</button></fieldset>
  <fieldset><legend>New project</legend><label for="np">Folder path</label><input type="text" id="np"><label for="nt">Title</label><input type="text" id="nt"><label for="na">Author name</label><input type="text" id="na"><button class="act" id="new">Create project</button></fieldset>`;
@@ -370,5 +509,5 @@ async function runAct(a,opt){say("Running "+a+"...");$("#logtext").textContent="
  try{const r=await api("/api/run",{path:proj,action:act,options:{...o,...(opt||{})}});$("#logtext").textContent=r.log||"(no output)";say((r.code==0?"Finished: ":"Finished with problems: ")+a);
   const ul=$("#files");if(ul)ul.innerHTML=r.files.map(f=>`<li><a href="/file?path=${encodeURIComponent(proj)}&rel=${encodeURIComponent(f)}&t=${T}" download>${esc(f)}</a></li>`).join("")}
  catch(e){$("#logtext").textContent="Error: "+e.message;say("Error: "+e.message)}}
-show(proj?"dashboard":"projects");
+show(proj?"dashboard":"library");
 </script></body></html>"""

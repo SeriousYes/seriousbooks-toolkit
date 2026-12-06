@@ -57,8 +57,9 @@ def _text_of(name: str, data: bytes) -> str:
     return data.decode("utf-8", "replace")
 
 
-def _words(name: str, data: bytes) -> int:
-    return len(re.findall(r"[A-Za-z0-9']+", _text_of(name, data)))
+def _words(name: str, data: bytes, scene_break: str = "* * *") -> int:
+    from .wordcount import source_words
+    return source_words(name, data, scene_break)
 
 
 def _chapter_rel(book: Book) -> str:
@@ -99,6 +100,8 @@ def snapshot(book: Book, message: str = "", version: str = "", build: int = 0, g
     (d / "objects").mkdir(parents=True, exist_ok=True)
     files, words = {}, {}
     chap_rel = _chapter_rel(book)
+    from .wordcount import book_files
+    counted = {f.resolve() for f in book_files(book)}  # same files the build and status count
     for p in tracked_files(book):
         data = p.read_bytes()
         h = _hash(data)
@@ -108,8 +111,8 @@ def snapshot(book: Book, message: str = "", version: str = "", build: int = 0, g
             o.write_bytes(data)
         rel = p.relative_to(book.base).as_posix()
         files[rel] = h
-        if rel.startswith(chap_rel + "/") and p.suffix.lower() in (".md", ".markdown", ".txt", ".docx"):
-            words[rel] = _words(rel, data)
+        if rel.startswith(chap_rel + "/") and p.resolve() in counted:
+            words[rel] = _words(rel, data, book.scene_break)
     revs = revisions(book)
     rid = (revs[-1]["id"] + 1) if revs else 1
     rev = {"id": rid, "time": datetime.datetime.now().isoformat(timespec="seconds"), "version": version, "build": build,

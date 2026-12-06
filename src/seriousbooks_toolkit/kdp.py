@@ -73,7 +73,9 @@ def check_cover(data: bytes, size: int) -> list[Finding]:
         if h > 10000 or w > 10000:
             out.append(Finding("error", f"cover is {w}x{h}px; KDP maximum is 10,000 px on either side"))
         if h / w < 1.6:
-            out.append(Finding("warn", f"cover ratio is {h / w:.2f}:1; KDP ideal is height/width of at least 1.6:1"))
+            out.append(Finding("warn", f"cover is {w}x{h}px, a {h / w:.2f}:1 height-to-width ratio; KDP wants at least 1.6:1. "
+                               "Fix: re-export the cover 1600 px wide x 2560 px high (KDP's ideal 2560x1600, 1.6:1), "
+                               "or run `seriousbooks cover <project>` to generate one at that size"))
         if (w, h) != (1600, 2560) and not any(f.level == "error" for f in out):
             out.append(Finding("info", f"cover is {w}x{h}px; ideal is 1600x2560 (2500 px high also fine)"))
     if info["mode"] == "cmyk":
@@ -235,13 +237,20 @@ def find_epubcheck() -> list[str] | None:
             return [java, "-jar", str(jar)]
     except ImportError:
         pass
+    if shutil.which("epubcheck"):  # a system install (brew, apt, a wrapper script)
+        return ["epubcheck"]
     return None
 
 
-def run_epubcheck(path: str) -> list[Finding]:
+NO_EPUBCHECK = ("epubcheck not found. Install it with `pip install \"seriousbooks-toolkit[epubcheck]\"` "
+                "(or `pip install epubcheck`) and make sure Java is on your PATH, or install the epubcheck command")
+
+
+def run_epubcheck(path: str, required: bool = False) -> list[Finding]:
+    """Run epubcheck. When it is missing: a note normally, an error (non-zero exit) if `required`."""
     cmd = find_epubcheck()
     if not cmd:
-        return [Finding("info", "epubcheck not found (pip install epubcheck, plus Java); skipped")]
+        return [Finding("error" if required else "info", NO_EPUBCHECK + ("" if required else "; skipped"))]
     r = subprocess.run([*cmd, path], capture_output=True, text=True, timeout=300)
     out = (r.stdout + r.stderr).strip()
     if r.returncode == 0:

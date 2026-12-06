@@ -11,7 +11,7 @@ from pathlib import Path
 import yaml
 
 LICENSES = {  # id: (label, copyright-page line)
-    "all-rights-reserved": ("All Rights Reserved", "All rights reserved. No part of this book may be reproduced without written permission of the author, except for brief quotations in reviews."),
+    "all-rights-reserved": ("All Rights Reserved", "All rights reserved. No part of this book may be reproduced, stored in a retrieval system, or transmitted in any form or by any means, electronic, mechanical, photocopying, recording, or otherwise, without the prior written permission of the author, except for brief quotations used in a book review or as permitted by copyright law."),
     "cc-by": ("CC BY 4.0", "Licensed under Creative Commons Attribution 4.0 International (CC BY 4.0). https://creativecommons.org/licenses/by/4.0/"),
     "cc-by-sa": ("CC BY-SA 4.0", "Licensed under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0). https://creativecommons.org/licenses/by-sa/4.0/"),
     "cc-by-nc": ("CC BY-NC 4.0", "Licensed under Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0). https://creativecommons.org/licenses/by-nc/4.0/"),
@@ -95,7 +95,7 @@ def apply_profile(data: dict, profile: dict) -> dict:
             cr["holder"] = holder
     if not cr.get("license") and profile.get("license"):
         cr["license"] = profile["license"]
-    if not cr.get("license_text") and profile.get("license_text"):
+    if not cr.get("license_text") and profile.get("license_text") and cr.get("license") == profile.get("license"):
         cr["license_text"] = profile["license_text"]
     d["copyright"] = cr
     if not d.get("author_links"):

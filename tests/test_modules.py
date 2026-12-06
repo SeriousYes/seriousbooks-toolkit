@@ -161,6 +161,8 @@ def test_init_scaffold(tmp_path):
     root = init_project(tmp_path / "new", "T", "A")
     for d in ("chapters", "front", "back", "reference", "images", "cover", "output", "backups"):
         assert (root / d).is_dir()
+    assert main(["build", str(root / "book.yaml"), "--no-check"]) == 2        # only the placeholder chapter: refuse to build
+    (root / "chapters" / "02-real.md").write_text("# Real\n\nAn invented first chapter.\n", encoding="utf-8")
     assert main(["build", str(root / "book.yaml"), "--no-check"]) == 0
     with pytest.raises(FileExistsError):
         init_project(root)

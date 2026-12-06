@@ -17,7 +17,7 @@ def _book(a):
 def cmd_build(a) -> int:
     from . import kdp, versioning as v
     from .build import build_epub, default_output
-    from .convert import load_chapters
+    from .wordcount import book_words
     book = _book(a)
     ver = v.book_version(book)
     build_no = v.next_build(book) if ver and not a.no_version else 0
@@ -30,8 +30,7 @@ def cmd_build(a) -> int:
     if not a.no_check:
         f = kdp.check_epub(str(r.path))
         print(kdp.report([x for x in f if x.level != "info"] or f))
-    chs = load_chapters(book.chapters_dir, book.scene_break)
-    words = sum(len(c.text.split()) for c in chs)
+    words, chs = book_words(book)  # the shared counter (see README: How words are counted)
     notes = [f"warning: {w}" for w in r.warnings]
     pdf = None
     if a.print or (book.data.get("kdp") or {}).get("print"):
@@ -90,26 +89,30 @@ def cmd_restore(a) -> int:
 def cmd_check(a) -> int:
     from . import kdp
     target = Path(a.target)
-    tmp = None
-    if target.suffix.lower() == ".epub":
+    is_epub = target.suffix.lower() == ".epub"
+    warnings: list[str] = []
+    if is_epub:
         path = str(target)
     else:
         from .build import build_epub
+        book = load_config(target, use_profile=not a.no_profile)  # target may be a project folder
         tmp = tempfile.mkdtemp()
-        path = str(build_epub(load_config(target, use_profile=not a.no_profile), Path(tmp) / "check.epub", a.edition).path)
-    f = kdp.check_epub(path)
-    if target.suffix.lower() != ".epub":
+        r = build_epub(book, Path(tmp) / "check.epub", a.edition)
+        path, warnings = str(r.path), r.warnings
+    f = [kdp.Finding("warn", w) for w in warnings] + kdp.check_epub(path)
+    if not is_epub:
         from .aidisclosure import kdp_guidance
-        ai = load_config(target, use_profile=not a.no_profile).data.get("ai_disclosure") or {}
-        guidance = kdp_guidance(ai)
+        guidance = kdp_guidance(book.data.get("ai_disclosure") or {})
     else:
         guidance = []
     if a.epubcheck:
-        f += kdp.run_epubcheck(path)
+        f += kdp.run_epubcheck(path, required=True)
     print(kdp.report(f))
     if guidance:
         print("\nKDP AI disclosure guidance:\n" + "\n".join(f"  - {g}" for g in guidance))
-    return 1 if any(x.level == "error" for x in f) else 0
+    if any(x.level == "error" for x in f):
+        return 1
+    return 1 if a.strict and any(x.level == "warn" for x in f) else 0
 
 
 def cmd_init(a) -> int:
@@ -131,7 +134,8 @@ def _setup_interactive(a) -> int:
 
 def cmd_setup(a) -> int:
     from . import profile as pr
-    flags = {"legal_name": a.legal_name, "pen_name": a.pen_name, "license": a.license, "website": a.website, "newsletter": a.newsletter}
+    flags = {"legal_name": a.legal_name, "pen_name": a.pen_name, "license": a.license, "website": a.website, "newsletter": a.newsletter,
+             "master": str(Path(a.master).expanduser().resolve()) if a.master else None}
     if a.yes or any(flags.values()) or a.social:
         p = pr.load_profile()
         p.update({k: v for k, v in flags.items() if v})
@@ -156,20 +160,26 @@ def cmd_cover(a) -> int:
     from PIL import Image
     book = _book(a)
     art = Image.open(a.art) if a.art else None
+    wrap_art, wrap_art_note = art, ""
+    if art is None and not a.no_art and a.kind in ("wrap", "both") and (src := cv.default_art(book)):
+        wrap_art = Image.open(src).copy()  # read before an ebook cover can overwrite the file
+        wrap_art_note = f"wrap cover uses your front cover art ({src.name}); pass --no-art for a typographic wrap, or --art FILE for other art"
     if a.grok_art:
         print("Generating cover art with xAI (this is billed by xAI)...")
         art = cv.generate_art(book)
     theme = a.theme or str((book.data.get("cover_theme")) or "midnight")
     if a.kind in ("ebook", "both"):
-        out = Path(a.output) if a.output and a.kind != "wrap" else book.base / "cover" / "cover.jpg"
+        out = cv.with_extension(Path(a.output), ".jpg") if a.output and a.kind != "wrap" else book.base / "cover" / "cover.jpg"
         print(f"wrote {cv.make_ebook_cover(book, out, theme, art)}")
     if a.kind in ("wrap", "both"):
         pr = book.data.get("print") or {}
         pages = a.pages or pr.get("pages") or v.get_state(book).get("print_pages")
         if not pages:
             raise ConfigError("wrap cover needs a page count: build the print PDF first (`build --print`), or pass --pages N")
-        wrap_png = Path(a.output) if a.output and a.kind == "wrap" else book.base / "cover" / "wrap.png"
-        info = cv.make_wrap_cover(book, wrap_png, int(pages), None, a.paper or pr.get("paper") or "white", theme, art)
+        wrap_png = cv.with_extension(Path(a.output), ".png") if a.output and a.kind == "wrap" else book.base / "cover" / "wrap.png"
+        if wrap_art_note:
+            print(wrap_art_note)
+        info = cv.make_wrap_cover(book, wrap_png, int(pages), None, a.paper or pr.get("paper") or "white", theme, wrap_art)
         print(f"wrote {info['png']} and {info['pdf']}  (spine {info['spine_in']:.4f} in, "
               f"{info['width_in']:.3f} x {info['height_in']:.3f} in, spine text: {'yes' if info['spine_text'] else 'no (under 79 pages)'})")
     return 0
@@ -283,6 +293,52 @@ def cmd_status(a) -> int:
     return 0
 
 
+def cmd_library(a) -> int:
+    import json
+    from . import library as lib, master as mst
+    root = Path(a.root).expanduser()
+    also = None
+    if a.also_by:
+        also = lib.load_also_by_file(Path(a.also_by))
+    else:
+        also = mst.load_also_by(mst.find_master(root.resolve())) or None  # defaults to the master also-by.yaml
+    result = lib.scan(root, also, epubcheck=a.epubcheck)
+    if a.json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(lib.render_text(result))
+    return 0
+
+
+def cmd_master(a) -> int:
+    from . import master as mst, profile as pr
+    if a.action == "init":
+        if not a.path:
+            raise ConfigError("master init needs a folder: seriousbooks master init <path>")
+        made = mst.init_master(a.path, pr.load_profile())
+        print(f"master folder ready: {Path(a.path).expanduser()}")
+        for m in made:
+            print("  created", m.relative_to(Path(a.path).expanduser()))
+        if not made:
+            print("  nothing to create; every starter file already exists")
+        print("next: edit the files, then point a book at it: `seriousbooks master link <book> " + str(a.path) + "`")
+        return 0
+    if a.action == "link":
+        if not a.path or not a.master_path:
+            raise ConfigError("usage: seriousbooks master link <book folder or book.yaml> <master folder>")
+        print(f"added master to {mst.link_book(a.path, a.master_path)}")
+        return 0
+    book = load_config(a.path or ".")
+    if a.action == "show":
+        if a.json:
+            import json
+            print(json.dumps(mst.effective_report(book), indent=2, default=str))
+        else:
+            print(mst.show_text(book))
+        return 0
+    raise ConfigError(f"unknown master action {a.action}")
+
+
 def cmd_gui(a) -> int:
     from .gui import serve
     serve(a.port, not a.no_browser, a.project)
@@ -303,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     def add(name, fn, help, config=True):
         p = sub.add_parser(name, help=help)
         if config:
-            p.add_argument("config", help="path to book.yaml")
+            p.add_argument("config", help="project folder or path to book.yaml")
             p.add_argument("--no-profile", action="store_true", help="ignore the saved author profile")
         p.set_defaults(fn=fn)
         return p
@@ -316,19 +372,22 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--git-tag", action="store_true", help="tag the revision in the book's local git repo")
     p.add_argument("--no-snapshot", action="store_true", help="do not record a revision for this build")
     p = sub.add_parser("check", help="KDP compliance report for an .epub or a config"); p.set_defaults(fn=cmd_check)
-    p.add_argument("target", help="book.yaml or .epub")
-    p.add_argument("--epubcheck", action="store_true"); p.add_argument("--edition", default="reader"); p.add_argument("--no-profile", action="store_true")
+    p.add_argument("target", help="project folder, book.yaml or .epub")
+    p.add_argument("--epubcheck", action="store_true", help="also run epubcheck; exits 1 if epubcheck is not installed")
+    p.add_argument("--strict", action="store_true", help="exit 1 on warnings too, not only errors")
+    p.add_argument("--edition", default="reader"); p.add_argument("--no-profile", action="store_true")
     p = sub.add_parser("init", help="scaffold a book project"); p.set_defaults(fn=cmd_init)
     p.add_argument("folder"); p.add_argument("--title", default="My Book"); p.add_argument("--author", default="Author Name")
     p.add_argument("--yes", action="store_true", help="no questions"); p.add_argument("--no-setup", action="store_true")
     p = sub.add_parser("setup", help="author profile wizard (name, license, links)"); p.set_defaults(fn=cmd_setup)
     p.add_argument("--yes", action="store_true", help="no questions; apply flags and defaults")
-    for f in ("legal-name", "pen-name", "license", "website", "newsletter"):
+    for f in ("legal-name", "pen-name", "license", "website", "newsletter", "master"):
         p.add_argument(f"--{f}")
     p.add_argument("--social", action="append", metavar="PLATFORM=HANDLE")
     p = add("cover", cmd_cover, "generate eBook cover and/or paperback wrap")
     p.add_argument("--kind", choices=["ebook", "wrap", "both"], default="ebook")
-    p.add_argument("--theme"); p.add_argument("--art", help="image file to use as cover art"); p.add_argument("-o", "--output")
+    p.add_argument("--theme"); p.add_argument("--art", help="image file to use as cover art"); p.add_argument("-o", "--output", help="output path (.jpg added for the eBook cover, .png for the wrap, if you give no extension)")
+    p.add_argument("--no-art", action="store_true", help="wrap: do not reuse the book's front cover file as art")
     p.add_argument("--grok-art", action="store_true", help="generate art with the xAI images API (paid, needs XAI_API_KEY)")
     p.add_argument("--pages", type=int); p.add_argument("--paper", choices=["white", "cream", "color", "standard_color"])
     p = add("backup", cmd_backup, "timestamped zip of the project in backups/"); p.add_argument("--keep", type=int)
@@ -343,7 +402,7 @@ def main(argv: list[str] | None = None) -> int:
     p = add("social", cmd_social, "launch post copy, graphics and script ideas (never posts)")
     p.add_argument("--theme"); p.add_argument("--platforms"); p.add_argument("--no-grok", action="store_true"); p.add_argument("--model"); p.add_argument("-o", "--output")
     p = sub.add_parser("serial", help="web-serial exports, release schedule, .ics"); p.set_defaults(fn=cmd_serial)
-    p.add_argument("action", choices=["export", "schedule", "platforms"]); p.add_argument("config"); p.add_argument("--no-profile", action="store_true")
+    p.add_argument("action", choices=["export", "schedule", "platforms"]); p.add_argument("config", help="project folder or path to book.yaml"); p.add_argument("--no-profile", action="store_true")
     p.add_argument("--platform"); p.add_argument("--chapters"); p.add_argument("--format", choices=["html", "txt", "md"]); p.add_argument("-o", "--output")
     p = add("print", cmd_print, "build only the paperback interior PDF"); p.add_argument("-o", "--output"); p.add_argument("--edition", default="reader")
     p = add("history", cmd_history, "revision history with word counts")
@@ -353,10 +412,19 @@ def main(argv: list[str] | None = None) -> int:
     p = add("restore", cmd_restore, "restore a file or the whole project (safety snapshot first)")
     p.add_argument("rev"); p.add_argument("--file", help="only this file (path or unique part of it)")
     p = add("status", cmd_status, "project summary (use --json for dashboards)"); p.add_argument("--json", action="store_true"); p.add_argument("--epubcheck", action="store_true")
+    p = sub.add_parser("library", help="every toolkit project under a folder: status, words, builds, checks (use --json)"); p.set_defaults(fn=cmd_library)
+    p.add_argument("root"); p.add_argument("--json", action="store_true")
+    p.add_argument("--also-by", metavar="FILE", help="YAML/JSON list of titles (with series) to list even if not a project yet; default: the master also-by.yaml")
+    p.add_argument("--epubcheck", action="store_true", help="also run epubcheck on each last build (slow: one Java start per book)")
+    p = sub.add_parser("master", help="shared master folder: init, link a book, show the merged values"); p.set_defaults(fn=cmd_master)
+    p.add_argument("action", choices=["init", "show", "link"])
+    p.add_argument("path", nargs="?", help="init: new master folder; show/link: the book folder or book.yaml")
+    p.add_argument("master_path", nargs="?", help="link: the master folder")
+    p.add_argument("--json", action="store_true"); p.add_argument("--no-profile", action="store_true")
     p = sub.add_parser("gui", help="local browser GUI on 127.0.0.1"); p.set_defaults(fn=cmd_gui)
     p.add_argument("project", nargs="?"); p.add_argument("--port", type=int, default=0, help="0 = pick a free port"); p.add_argument("--no-browser", action="store_true")
     p = sub.add_parser("bump", help="bump version in book.yaml"); p.set_defaults(fn=cmd_bump)
-    p.add_argument("level", choices=["major", "minor", "patch"]); p.add_argument("config")
+    p.add_argument("level", choices=["major", "minor", "patch"]); p.add_argument("config", help="project folder or path to book.yaml")
     a = ap.parse_args(argv)
     try:
         return a.fn(a)

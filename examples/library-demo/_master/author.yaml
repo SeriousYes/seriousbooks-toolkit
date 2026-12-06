@@ -1,0 +1,13 @@
+# Invented master data for the library demo. Every book under library-demo/ inherits it.
+legal_name: Riley Sample
+pen_name: R. Sample
+copyright_name: legal
+bio: |
+  R. Sample is an invented author used to demonstrate the SeriousBooks Toolkit master folder.
+website: https://example.com/r-sample
+newsletter: https://example.com/r-sample/news
+social:
+  x: "@rsample_example"
+custom_links:
+  - label: Sample Serial Site
+    url: https://example.com/r-sample/serial

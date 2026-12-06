@@ -227,14 +227,38 @@ def make_ebook_cover(book: Book, out: Path, theme: str = "midnight", art: Image.
     m = int(size[0] * 0.08)
     im = render_front(book, size, (m, int(m * 1.5), m, int(m * 1.5)), theme, art, str(book.data.get("series") or ""))
     out.parent.mkdir(parents=True, exist_ok=True)
-    im.save(out, "JPEG", quality=95, dpi=(72, 72))
+    im.save(out, "JPEG", quality=95, dpi=(72, 72), comment=GENERATED_MARK)
     return out
+
+
+GENERATED_MARK = b"seriousbooks-toolkit generated cover"
+
+
+def is_generated_cover(path: Path) -> bool:
+    """True for a cover this tool drew itself (title text is baked in, so it is not reusable as art)."""
+    try:
+        with Image.open(path) as im:
+            return GENERATED_MARK in (im.info.get("comment") or b"")
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def default_art(book: Book) -> Path | None:
+    """The book's own front cover file, when it is real artwork and not one of our generated covers."""
+    c = book.cover
+    return c if c and c.is_file() and not is_generated_cover(c) else None
+
+
+def with_extension(path: Path, ext: str) -> Path:
+    """Add `ext` when the path has no extension (cover -o wrap_art writes wrap_art.png)."""
+    return path if path.suffix else path.with_name(path.name + ext)
 
 
 def make_wrap_cover(book: Book, out_png: Path, pages: int, trim=None, paper="white", theme="midnight",
                     art: Image.Image | None = None) -> dict:
     if theme not in THEMES:
         raise ConfigError(f"unknown theme {theme!r}; choose from {', '.join(THEMES)}")
+    out_png = with_extension(Path(out_png), ".png")
     pr = book.data.get("print") or {}
     trim = trim or parse_trim(pr.get("trim") or "6x9")
     g = wrap_size(trim, pages, paper)

@@ -60,7 +60,8 @@ def bump(config_path: str | Path, level: str) -> str:
     """Rewrite `version:` in a YAML config, keeping comments. Adds it if missing."""
     if level not in LEVELS:
         raise ConfigError(f"bump level must be one of {', '.join(LEVELS)}")
-    p = Path(config_path)
+    from .config import resolve_config
+    p = resolve_config(config_path)
     if p.suffix == ".toml":
         raise ConfigError("bump supports YAML configs only; edit version in your TOML by hand")
     text = p.read_text(encoding="utf-8")

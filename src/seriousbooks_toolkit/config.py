@@ -37,11 +37,19 @@ class Book:
     scene_break: str = "* * *"
     output: Path | None = None
     grok_model: str = ""
+    master_dir: Path | None = None     # the shared master folder this book inherits from, if any
+    raw: dict = None                   # type: ignore[assignment]  # what the book's own config file says
+    master_data: dict = None           # type: ignore[assignment]  # defaults contributed by the master folder
+    master_keys: set = None            # type: ignore[assignment]  # dotted keys the master's author.yaml filled in
 
     @property
     def matter_dirs(self) -> list[Path]:
         """Where loose front/back matter files (foreword.md, acknowledgments.docx...) are looked up."""
         return [self.base / d for d in ("front", "back", "matter")]
+
+    def interludes_enabled(self) -> bool:
+        inter = (self.data.get("sections") or {}).get("interludes", True)
+        return bool(inter.get("enabled", True) if isinstance(inter, dict) else inter)
 
     def spec(self, sid: str) -> dict:
         """Merged settings for one section: top-level key (text / list / mapping) plus sections.<id>."""
@@ -72,8 +80,28 @@ def _as_list(v, name):
     return v
 
 
-def load_config(path: str | Path, use_profile: bool = True) -> Book:
+CONFIG_NAMES = ("book.yaml", "book.yml", "book.toml", "seriousbooks.yaml", "seriousbooks.yml", "seriousbooks.toml")
+
+
+def find_config(folder: str | Path) -> Path | None:
+    """The toolkit config file directly inside a folder, or None."""
+    d = Path(folder)
+    return next((d / n for n in CONFIG_NAMES if (d / n).is_file()), None)
+
+
+def resolve_config(path: str | Path) -> Path:
+    """A config file path, or a project folder (the config inside it is found). Raises ConfigError."""
     p = Path(path)
+    if p.is_dir():
+        found = find_config(p)
+        if not found:
+            raise ConfigError(f"no book config in {p} (looked for {', '.join(CONFIG_NAMES)})")
+        return found
+    return p
+
+
+def load_config(path: str | Path, use_profile: bool = True) -> Book:
+    p = resolve_config(path)
     if not p.is_file():
         raise ConfigError(f"config not found: {p}")
     raw = p.read_bytes()
@@ -83,15 +111,34 @@ def load_config(path: str | Path, use_profile: bool = True) -> Book:
         raise ConfigError(f"could not parse {p}: {e}") from e
     if not isinstance(data, dict):
         raise ConfigError("config must be a mapping of keys to values")
-    if use_profile and data.get("profile", True) is not False:
+    base = p.resolve().parent
+    raw = data
+    master_dir, master_data, master_author, master_keys = None, {}, {}, set()
+    if use_profile and data.get("master", True) is not False:
+        from . import master as mst
+        master_dir = mst.find_master(base, data)
+        if master_dir:
+            data, master_data, master_author = mst.apply_master(data, master_dir, base)
+    prof_on = use_profile and data.get("profile", True) is not False
+    user = None
+    if prof_on or master_author:
         from .profile import apply_profile, load_profile
-        data = apply_profile(data, load_profile())
+        user = load_profile() if prof_on else {}
+        if master_author:
+            from . import master as mst
+            merged = apply_profile(data, mst.merge_profiles(user, master_author))
+            user_only = apply_profile(data, user) if user else data
+            flat_user = mst._flatten(user_only)
+            master_keys = {k for k, v in mst._flatten(merged).items() if flat_user.get(k, object()) != v}
+            data = merged
+        else:
+            data = apply_profile(data, user)
     for key in ("title", "author"):
         if not str(data.get(key, "")).strip():
             raise ConfigError(f"'{key}' is required")
-    base = p.resolve().parent
     title, author = str(data["title"]).strip(), str(data["author"]).strip()
-    b = Book(data=data, base=base, title=title, author=author)
+    b = Book(data=data, base=base, title=title, author=author, master_dir=master_dir, raw=raw,
+             master_data=master_data, master_keys=master_keys)
     b.subtitle = str(data.get("subtitle") or "").strip()
     b.language = str(data.get("language") or "en").strip()
     if not re.match(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$", b.language):

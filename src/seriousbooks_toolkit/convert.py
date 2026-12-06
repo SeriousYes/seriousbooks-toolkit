@@ -154,6 +154,19 @@ def load_chapter(p: Path, scene_break: str = "* * *") -> Chapter:
     return _md(src, p, scene_break) if ext in (".md", ".markdown") else _txt(src, p, scene_break)
 
 
+def load_chapter_text(name: str, data: bytes, scene_break: str = "* * *") -> Chapter:
+    """Like load_chapter, from a file name and its bytes (nothing is read from disk for .md/.txt)."""
+    p = Path(name)
+    if p.suffix.lower() == ".docx":
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            q = Path(d) / "x.docx"
+            q.write_bytes(data)
+            return _docx(q, scene_break)
+    src = data.decode("utf-8", "replace")
+    return _md(src, p, scene_break) if p.suffix.lower() in (".md", ".markdown") else _txt(src, p, scene_break)
+
+
 def find_files(folder: Path) -> list[Path]:
     """Source files in a folder, natural order (ch2 before ch10)."""
     files = [f for f in folder.iterdir()
@@ -169,10 +182,41 @@ def find_one(folder: Path, stem: str) -> Path | None:
     return None
 
 
-def load_chapters(folder: Path, scene_break: str = "* * *", interludes: bool = True) -> list[Chapter]:
+PLACEHOLDER_TEXT = "start writing here"
+
+
+def is_placeholder(p: Path) -> bool:
+    """True for the stub chapter `seriousbooks init` writes (short file containing 'Start writing here')."""
+    if p.suffix.lower() not in (".md", ".markdown", ".txt"):
+        return False
+    try:
+        src = p.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return False
+    return len(src.split()) < 40 and PLACEHOLDER_TEXT in src.lower()
+
+
+def chapter_files(folder: Path, interludes: bool = True) -> tuple[list[Path], list[Path]]:
+    """(chapter files to use, placeholder files skipped). A placeholder is skipped only when real chapters exist;
+    when the folder holds nothing else the placeholder is returned in the skipped list and the files list is empty."""
+    files = [f for f in find_files(folder) if interludes or "interlude" not in f.stem.lower()]
+    skipped = [f for f in files if is_placeholder(f)]
+    return [f for f in files if f not in skipped], skipped
+
+
+def load_chapters(folder: Path, scene_break: str = "* * *", interludes: bool = True, warnings: list | None = None) -> list[Chapter]:
+    """Load chapters. Placeholder stubs from `init` are skipped (with a warning) when real chapters exist,
+    and are an error when they are all there is."""
     if not folder.is_dir():
         raise FileNotFoundError(f"chapters folder not found: {folder}")
-    files = [f for f in find_files(folder) if interludes or "interlude" not in f.stem.lower()]
+    files, skipped = chapter_files(folder, interludes)
     if not files:
+        if skipped:
+            raise FileNotFoundError(
+                f"{folder} only holds the placeholder chapter {skipped[0].name} made by `seriousbooks init`. "
+                "Replace it with your first chapter (or add real chapter files) before building")
         raise FileNotFoundError(f"no .md/.txt/.docx chapter files in {folder}")
+    if skipped and warnings is not None:
+        warnings.append("skipped placeholder chapter(s) from `init`: " + ", ".join(f.name for f in skipped)
+                        + " (delete them to silence this warning)")
     return [load_chapter(f, scene_break) for f in files]

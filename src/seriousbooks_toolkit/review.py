@@ -179,9 +179,10 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=call_api,
 
 def run_review(book: Book, checks: set[str], call=call_api, model: str | None = None) -> tuple[str, list[str]]:
     """Returns (markdown report, notes about skipped checks)."""
-    chs = load_chapters(book.chapters_dir, book.scene_break)
     notes: list[str] = []
-    words = sum(len(words_of(c.text)) for c in chs)
+    chs = load_chapters(book.chapters_dir, book.scene_break, book.interludes_enabled(), notes)
+    from .wordcount import chapter_words
+    words = sum(chapter_words(c) for c in chs)
     out = [f"# Draft review: {book.title}", "", f"{len(chs)} chapters, about {words:,} words. Checks run: {', '.join(sorted(checks))}.", ""]
     if "repeats" in checks:
         out.append(repeated_words(chs))
