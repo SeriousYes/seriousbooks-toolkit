@@ -159,23 +159,84 @@ def normalize_also_by(raw) -> list[dict]:
     return out
 
 
+def _title_forms(title: str, subtitle: str = "") -> set[str]:
+    """Normalised full titles: the title itself, and title plus subtitle when a subtitle is given."""
+    forms = {_norm(title)}
+    if subtitle:
+        forms.add(_norm(f"{title} {subtitle}"))
+        forms.add(_norm(f"{title}: {subtitle}"))
+    forms.discard("")
+    return forms
+
+
+def _colon_parts(title: str) -> tuple[str, str]:
+    """(part before the first colon, part after), each normalised; empty strings when that part is missing."""
+    if ":" not in title:
+        return _norm(title), ""
+    before, after = title.split(":", 1)
+    return _norm(before), _norm(after)
+
+
+def unique_colon_parts(titles: list[str]) -> dict[str, str]:
+    """Map a unique before- or after-colon part to the normalised full title it belongs to.
+
+    A part that appears on more than one title is not unique (a shared subtitle, for example)
+    and is omitted, so it can never be used as a matching key.
+    """
+    owners: dict[str, set[str]] = {}
+    for t in titles:
+        full = _norm(t)
+        if not full:
+            continue
+        before, after = _colon_parts(t)
+        for part in (before, after):
+            if part and part != full:
+                owners.setdefault(part, set()).add(full)
+    return {part: next(iter(fulls)) for part, fulls in owners.items() if len(fulls) == 1}
+
+
+def titles_match(entry_title: str, book_title: str, book_subtitle: str = "", unique: dict[str, str] | None = None) -> bool:
+    """True when entry_title names the same book as book_title (and optional subtitle).
+
+    Full titles are compared first (ignoring case and punctuation, and treating "Title: Subtitle"
+    as the same as a title-plus-subtitle pair). A colon-split part is only used when it is unique
+    among the candidate titles (`unique`). A shared subtitle is never a matching key.
+    """
+    book_forms = _title_forms(book_title, book_subtitle)
+    if _norm(entry_title) in book_forms:
+        return True
+    if not unique:
+        return False
+    entry_full = _norm(entry_title)
+    for part in _colon_parts(entry_title):
+        if part and part in unique and (part in book_forms or unique[part] in book_forms):
+            return True
+    book_label = f"{book_title}: {book_subtitle}" if book_subtitle else book_title
+    for part in _colon_parts(book_label):
+        if part and part in unique and (part == entry_full or unique[part] == entry_full):
+            return True
+    return False
+
+
 def _title_keys(title: str) -> set[str]:
-    """Normalised forms a title can be matched by: the whole thing and the part after 'Series:'."""
-    keys = {_norm(title)}
-    if ":" in title:
-        keys.add(_norm(title.split(":", 1)[1]))
-    keys.discard("")
-    return keys
+    """Normalised full title only. Kept for callers that still import this name."""
+    return _title_forms(title)
 
 
 def also_by_entries(book: Book, raw=None) -> list[dict]:
     """The Also By list with the current book left out.
 
-    A book is the current one when its title, or its 'Series: Title' tail, equals the book's title or
-    'title subtitle', ignoring case and punctuation. `raw` overrides the configured list (master inheritance)."""
-    cur = _title_keys(book.title) | _title_keys(f"{book.title} {book.subtitle}") | _title_keys(f"{book.title}: {book.subtitle}")
+    An entry is the current book when the full titles match (case and punctuation ignored, including
+    "title subtitle" and "title: subtitle"). A colon-split part is used only when that part is unique
+    among the Also By titles, so a shared subtitle never drops sibling books. `raw` overrides the
+    configured list (master inheritance).
+    """
     entries = normalize_also_by(raw if raw is not None else book.spec("also_by"))
-    return [e for e in entries if not (_title_keys(e["title"]) & cur)]
+    labels = [e["title"] for e in entries] + [book.title]
+    if book.subtitle:
+        labels.append(f"{book.title}: {book.subtitle}")
+    unique = unique_colon_parts(labels)
+    return [e for e in entries if not titles_match(e["title"], book.title, book.subtitle, unique)]
 
 
 def _also_by_html(others: list[dict]) -> str:
@@ -350,10 +411,12 @@ class Builder:
             t = title_override or f"Also by {b.author}"
             return [Page("alsoby", "alsoby.xhtml", t, self._back(t, li))]
         if sid == "author_links":
+            from .profile import dedupe_links
             items = [(str(i.get("label") or i["url"]), str(i["url"])) for i in spec.get("items", [])
                      if isinstance(i, dict) and i.get("url")]
             if b.data.get("newsletter_url"):
                 items.append((str(b.data.get("newsletter_label") or "Join the newsletter"), str(b.data["newsletter_url"])))
+            items = dedupe_links(items)
             if not items:
                 return []
             li = "".join(f'<li><a href="{esc(u)}">{esc(l)}</a></li>' for l, u in items)

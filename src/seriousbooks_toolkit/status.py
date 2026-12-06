@@ -39,7 +39,10 @@ def project_status(book: Book, epubcheck: bool = False) -> dict:
     from . import kdp, revisions, versioning
     st = versioning.get_state(book)
     out: dict = {"title": book.title, "subtitle": book.subtitle, "series": series_of(book), "number": number_of(book), "status": status_of(book),
-                 "master": str(book.master_dir) if book.master_dir else None, "author": book.author, "folder": str(book.base), "version": versioning.book_version(book) or None,
+                 "master": str(book.master_dir) if book.master_dir else None,
+                 "master_source": getattr(book, "master_source", "") or None,
+                 "master_inherited": bool(book.master_dir and "master" not in (book.raw or {})),
+                 "author": book.author, "folder": str(book.base), "version": versioning.book_version(book) or None,
                  "build": st.get("build", 0), "print_pages": st.get("print_pages")}
     from .wordcount import book_words
     total, chapters = book_words(book)

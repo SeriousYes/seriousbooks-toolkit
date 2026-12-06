@@ -65,6 +65,30 @@ def social_url(platform: str, value: str) -> str:
     return PLATFORMS[platform][1] + value.lstrip("@/")
 
 
+def _url_key(url: str) -> str:
+    """Canonical form for comparing links: trim whitespace and a trailing slash, ignore case."""
+    return (url or "").strip().rstrip("/").lower()
+
+
+def dedupe_links(items: list) -> list:
+    """Keep the first occurrence of each URL, preserving order. Accepts dicts with 'url' or (label, url) tuples."""
+    seen: set[str] = set()
+    out = []
+    for it in items:
+        if isinstance(it, dict):
+            url = str(it.get("url") or "")
+        elif isinstance(it, (tuple, list)) and len(it) >= 2:
+            url = str(it[1])
+        else:
+            url = str(it)
+        key = _url_key(url)
+        if not key or key in seen:
+            continue
+        seen.add(key)
+        out.append(it)
+    return out
+
+
 def author_links(profile: dict) -> list[dict]:
     links = []
     if profile.get("website"):
@@ -75,7 +99,7 @@ def author_links(profile: dict) -> list[dict]:
     for c in profile.get("custom_links") or []:
         if isinstance(c, dict) and c.get("url"):
             links.append({"label": c.get("label") or c["url"], "url": c["url"]})
-    return links
+    return dedupe_links(links)
 
 
 def apply_profile(data: dict, profile: dict) -> dict:

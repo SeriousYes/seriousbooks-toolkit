@@ -38,6 +38,7 @@ class Book:
     output: Path | None = None
     grok_model: str = ""
     master_dir: Path | None = None     # the shared master folder this book inherits from, if any
+    master_source: str = ""            # 'book.yaml' | 'SERIOUSBOOKS_MASTER' | 'setup profile' | 'parent folder'
     raw: dict = None                   # type: ignore[assignment]  # what the book's own config file says
     master_data: dict = None           # type: ignore[assignment]  # defaults contributed by the master folder
     master_keys: set = None            # type: ignore[assignment]  # dotted keys the master's author.yaml filled in
@@ -113,10 +114,10 @@ def load_config(path: str | Path, use_profile: bool = True) -> Book:
         raise ConfigError("config must be a mapping of keys to values")
     base = p.resolve().parent
     raw = data
-    master_dir, master_data, master_author, master_keys = None, {}, {}, set()
+    master_dir, master_source, master_data, master_author, master_keys = None, "", {}, {}, set()
     if use_profile and data.get("master", True) is not False:
         from . import master as mst
-        master_dir = mst.find_master(base, data)
+        master_dir, master_source = mst.resolve_master(base, data)
         if master_dir:
             data, master_data, master_author = mst.apply_master(data, master_dir, base)
     prof_on = use_profile and data.get("profile", True) is not False
@@ -137,8 +138,8 @@ def load_config(path: str | Path, use_profile: bool = True) -> Book:
         if not str(data.get(key, "")).strip():
             raise ConfigError(f"'{key}' is required")
     title, author = str(data["title"]).strip(), str(data["author"]).strip()
-    b = Book(data=data, base=base, title=title, author=author, master_dir=master_dir, raw=raw,
-             master_data=master_data, master_keys=master_keys)
+    b = Book(data=data, base=base, title=title, author=author, master_dir=master_dir,
+             master_source=master_source, raw=raw, master_data=master_data, master_keys=master_keys)
     b.subtitle = str(data.get("subtitle") or "").strip()
     b.language = str(data.get("language") or "en").strip()
     if not re.match(r"^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$", b.language):

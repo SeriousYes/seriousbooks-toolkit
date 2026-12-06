@@ -371,7 +371,7 @@ async library(m){let lib=await api("/api/library");
   const rows=lib.books.filter(b=>(!q||(b.title+" "+(b.subtitle||"")).toLowerCase().includes(q))&&(!fs||(fs=="__none"?!b.series:b.series==fs))&&(!fst||b.status==fst));
   let cur=null,h="";rows.forEach(b=>{if(b.series!==cur){cur=b.series;h+=`<tr><th scope="rowgroup" colspan="7">${esc(cur||"No series")}</th></tr>`}
    const n=b.number==null?"":b.number,lb=b.last_build;
-   h+=`<tr><td>${n}</td><td>${b.is_project?`<button class="act" data-p="${esc(b.path)}">${esc(b.title)}</button>`:esc(b.title)}</td><td>${esc(b.status)}${b.problem?" (config problem)":""}</td><td>${b.chapters==null?"":b.chapters}</td><td>${b.words==null?"":b.words.toLocaleString()}</td>
+   h+=`<tr><td>${n}</td><td>${b.is_project?`<button class="act" data-p="${esc(b.path)}">${esc(b.title)}</button>`:esc(b.title)}</td><td>${esc(b.status)}${b.problem?" — "+esc(b.problem):""}</td><td>${b.chapters==null?"":b.chapters}</td><td>${b.words==null?"":b.words.toLocaleString()}</td>
    <td>${lb?esc(lb.built.slice(0,16).replace("T"," "))+" ("+esc(lb.edition)+")":(b.is_project?"not built":"")}</td><td>${b.check?esc(b.check.status)+(b.check.epubcheck!="not run"?", epubcheck "+esc(b.check.epubcheck):""):""}</td></tr>`});
   $("#ltab").innerHTML=h||'<tr><td colspan="7">No books match.</td></tr>';
   m.querySelectorAll("[data-p]").forEach(b=>b.onclick=async()=>{try{const r=await api("/api/projects/add",{path:b.dataset.p});proj=r.path;localStorage.setItem("proj",proj);say("Opened "+proj);show("dashboard")}catch(e){say("Error: "+e.message)}})};

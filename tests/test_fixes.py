@@ -276,6 +276,7 @@ def test_library_scan_schema_sort_and_skips(tmp_path):
     assert set(book) >= {"title", "subtitle", "series", "number", "author", "path", "chapters", "words", "last_build", "check", "status", "serial", "is_project"}
     bad = next(b for b in lib["books"] if b["title"] == "broken")
     assert bad["status"] == "config problem" and bad["problem"]
+    assert "config problem" != bad["problem"] and bad["problem"] in library.render_text(lib)
     assert lib["totals"]["by_status"]["review"] == 1
     assert library.scan(tmp_path)["books"] == lib["books"]
 
@@ -601,3 +602,118 @@ def test_print_ai_usage_moves_whole_if_it_does_not_fit(tmp_path):
     assert pages[ai].startswith("AI Usage") or "AI Usage" in pages[ai][:40]
     assert "Invented disclosure sentence 1" in pages[ai] and "Invented disclosure sentence 15" in pages[ai]
     assert len(pages[ai].split()) > 40  # the whole block, not one leftover sentence
+
+
+# ---- 0.2.3: fences, title matching, exclude, master notice, follow dedupe -------------------
+def test_bare_fence_in_chapter_builds(tmp_path):
+    d = mk(tmp_path / "fence", "Fence Book", chapters=("# One\n\nA line.\n\n```\nbare fence body\n```\n\nAfter the fence.\n",))
+    r = build_epub(load_config(d / "book.yaml", use_profile=False), tmp_path / "f.epub")
+    h = page(r.path, "ch001.xhtml")
+    assert "bare fence body" in h and "After the fence" in h
+
+
+def test_also_by_shared_subtitle_keeps_siblings(tmp_path):
+    titles = [f"Harbour {n}: A Tide Romance" for n in ("One", "Two", "Three", "Four", "Five")]
+    b = book_with(tmp_path, titles, title="Harbour Two: A Tide Romance")
+    kept = [e["title"] for e in also_by_entries(b)]
+    assert kept == [t for t in titles if t != "Harbour Two: A Tide Romance"]
+
+
+def test_also_by_still_matches_unique_colon_tail(tmp_path):
+    b = book_with(tmp_path, [{"title": "The Cycle: Lone Example"}, "Another One"], title="Lone Example")
+    assert [e["title"] for e in also_by_entries(b)] == ["Another One"]
+
+
+def test_library_matches_full_title_not_shared_subtitle(tmp_path):
+    titles = [f"Harbour {n}: A Tide Romance" for n in ("One", "Two", "Three", "Four", "Five")]
+    root = tmp_path / "lib"
+    for i, t in enumerate(titles, 1):
+        mk(root / f"h{i}", t, series="Harbour", number=i)
+    also = [{"title": t, "series": "Harbour", "number": i} for i, t in enumerate(titles, 1)]
+    lib = library.scan(root, also)
+    books = [b for b in lib["books"] if b["is_project"]]
+    assert len(lib["books"]) == 5 and len(books) == 5
+    assert {b["title"] for b in books} == set(titles)
+    assert all(b["series"] == "Harbour" for b in books)
+
+
+def test_library_exclude_and_ignore_marker(tmp_path, capsys):
+    mk(tmp_path / "keep" / "book", "Keep Book")
+    mk(tmp_path / "toolkit-test" / "book", "Test Copy")
+    ignored = mk(tmp_path / "other" / "ignored-book", "Ignored Book")
+    (ignored / ".seriousbooks-ignore").write_text("", encoding="utf-8")
+    lib = library.scan(tmp_path, exclude=["toolkit-test"])
+    assert {b["title"] for b in lib["books"] if b["is_project"]} == {"Keep Book"}
+    # marker alone, no exclude, still skips that folder
+    lib2 = library.scan(tmp_path)
+    assert "Ignored Book" not in {b["title"] for b in lib2["books"]}
+    assert "Test Copy" in {b["title"] for b in lib2["books"]}
+    assert main(["library", str(tmp_path), "--exclude", "toolkit-test", "--json"]) == 0
+    data = json.loads(capsys.readouterr().out)
+    assert {b["title"] for b in data["books"] if b["is_project"]} == {"Keep Book"}
+
+
+def test_inherited_master_notice_on_status_and_build(tmp_path, capsys):
+    make_master(tmp_path)
+    d = mk(tmp_path / "novel", "Notice Book")
+    assert main(["status", str(d), "--json"]) == 0
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)
+    master_path = str((tmp_path / "_master").resolve())
+    assert data["master"] == master_path and data["master_inherited"] is True
+    assert master_path in captured.err and "master: false" in captured.err
+    capsys.readouterr()
+    assert main(["build", str(d), "--no-check", "--no-snapshot"]) == 0
+    err = capsys.readouterr().err
+    assert master_path in err and "master: false" in err
+    # explicit master: in book.yaml: no notice
+    cfg = yaml.safe_load((d / "book.yaml").read_text())
+    cfg["master"] = str(tmp_path / "_master")
+    (d / "book.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    capsys.readouterr()
+    assert main(["status", str(d), "--json"]) == 0
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)
+    assert data["master_inherited"] is False and "master: false" not in captured.err
+    cfg["master"] = False
+    (d / "book.yaml").write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    capsys.readouterr()
+    assert main(["status", str(d), "--json"]) == 0
+    captured = capsys.readouterr()
+    data = json.loads(captured.out)
+    assert data["master"] is None and "master: false" not in captured.err
+
+
+def test_follow_page_dedupes_social_and_custom_links(tmp_path):
+    from seriousbooks_toolkit.profile import author_links
+    profile = {
+        "website": "https://example.com/ann",
+        "social": {"x": "https://x.com/anninvented"},
+        "custom_links": [
+            {"label": "X (again)", "url": "https://x.com/anninvented"},
+            {"label": "X slash", "url": "https://x.com/anninvented/"},
+            {"label": "Ko-fi", "url": "https://ko-fi.com/anninvented"},
+        ],
+    }
+    urls = [i["url"] for i in author_links(profile)]
+    assert urls.count("https://x.com/anninvented") == 1
+    assert "https://x.com/anninvented/" not in urls
+    assert "https://ko-fi.com/anninvented" in urls
+    m = tmp_path / "_master"
+    m.mkdir()
+    (m / "author.yaml").write_text(yaml.safe_dump({
+        "pen_name": "Ann Invented",
+        "website": "https://example.com/ann",
+        "social": {"x": "https://x.com/anninvented"},
+        "custom_links": [
+            {"label": "X (again)", "url": "https://x.com/anninvented"},
+            {"label": "Ko-fi", "url": "https://ko-fi.com/anninvented"},
+        ],
+    }), encoding="utf-8")
+    d = mk(tmp_path / "novel", "Link Book", master=str(m))
+    r = build_epub(load_config(d / "book.yaml"), tmp_path / "l.epub")
+    h = page(r.path, "links.xhtml")
+    assert h.count("https://x.com/anninvented") == 1
+    assert h.count("https://ko-fi.com/anninvented") == 1
+    assert h.count("https://example.com/ann") == 1
+

@@ -56,24 +56,55 @@ def _setup_master() -> str:
     return str(load_profile().get("master") or "")
 
 
-def find_master(base: Path, data: dict | None = None) -> Path | None:
-    """The master folder for a book living in `base`, or None. See the module docstring for the search order."""
+def resolve_master(base: Path, data: dict | None = None) -> tuple[Path | None, str]:
+    """(master folder, source) for a book living in `base`. Source is 'book.yaml',
+    'SERIOUSBOOKS_MASTER', 'setup profile', 'parent folder', or '' when there is none.
+    See the module docstring for the search order.
+    """
     base = Path(base).resolve()
     explicit = (data or {}).get("master")
     if explicit is False:
-        return None
-    for src, val in (("master: in book.yaml", explicit), ("SERIOUSBOOKS_MASTER", os.environ.get("SERIOUSBOOKS_MASTER")),
-                     ("master: in the setup profile", _setup_master())):
+        return None, ""
+    for src, val in (("book.yaml", explicit), ("SERIOUSBOOKS_MASTER", os.environ.get("SERIOUSBOOKS_MASTER")),
+                     ("setup profile", _setup_master())):
         if val:
             p = Path(str(val)).expanduser()
             p = p if p.is_absolute() else base / p
             if not p.is_dir():
-                raise ConfigError(f"master folder not found ({src}): {p}")
-            return p.resolve()
+                label = "master: in book.yaml" if src == "book.yaml" else (
+                    "master: in the setup profile" if src == "setup profile" else src)
+                raise ConfigError(f"master folder not found ({label}): {p}")
+            return p.resolve(), src
     for d in (base, *base.parents):
         if (d / MASTER_DIRNAME).is_dir():
-            return d / MASTER_DIRNAME
-    return None
+            return (d / MASTER_DIRNAME).resolve(), "parent folder"
+    return None, ""
+
+
+def find_master(base: Path, data: dict | None = None) -> Path | None:
+    """The master folder for a book living in `base`, or None. See the module docstring for the search order."""
+    path, _src = resolve_master(base, data)
+    return path
+
+
+def inherited_notice(book) -> str | None:
+    """A non-fatal notice when a master folder is applied without an explicit `master:` key in book.yaml."""
+    path = getattr(book, "master_dir", None)
+    if not path:
+        return None
+    raw = getattr(book, "raw", None) or {}
+    if "master" in raw:
+        return None
+    source = getattr(book, "master_source", "") or "parent folder"
+    if source == "parent folder":
+        why = "inherited from a parent folder"
+    elif source == "SERIOUSBOOKS_MASTER":
+        why = "from SERIOUSBOOKS_MASTER"
+    elif source == "setup profile":
+        why = "from the setup profile"
+    else:
+        why = f"from {source}"
+    return f"using master folder {path} ({why}). Set master: false in book.yaml to opt out."
 
 
 def pages_dir(master: Path) -> Path:

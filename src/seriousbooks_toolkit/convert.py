@@ -81,7 +81,8 @@ def md_block(src: str, scene_break: str = "* * *") -> str:
     fences: list[str] = []
 
     def _grab(m):
-        lang = (m.group(1) or "").split()[0].lower()
+        parts = (m.group(1) or "").split()
+        lang = parts[0].lower() if parts else ""
         kind = FENCE_KINDS.get(lang)
         if not kind:
             return m.group(0)

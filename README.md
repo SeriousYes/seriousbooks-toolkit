@@ -11,7 +11,7 @@ Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yam
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
 
-v0.2.2. Install as `seriousbooks-toolkit` (`python -m seriousbooks_toolkit`, or the `seriousbooks` command; `seriousbooks-toolkit` is an alias).
+v0.2.3. Install as `seriousbooks-toolkit` (`python -m seriousbooks_toolkit`, or the `seriousbooks` command; `seriousbooks-toolkit` is an alias).
 
 ## Install
 
@@ -61,7 +61,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `bump major\|minor\|patch book.yaml` | Bump `version:` in the config. |
 | `backup book.yaml`, `export --to dropbox\|gdrive\|rclone` | Timestamped zip with retention; optional cloud upload. |
 | `status book.yaml --json` | Machine-readable project summary for dashboards. |
-| `library ROOT [--json] [--also-by FILE]` | Every toolkit project under a folder in one sorted list (see [Library](#library-many-books)). |
+| `library ROOT [--json] [--also-by FILE] [--exclude PATTERN]` | Every toolkit project under a folder in one sorted list (see [Library](#library-many-books)). |
 | `master init\|link\|show` | A shared folder of author material every book inherits (see [Master folder](#master-folder-write-it-once)). |
 | `gui [book-folder]` | Local browser GUI on 127.0.0.1. |
 
@@ -138,7 +138,7 @@ maps: [{image: images/map.jpg, caption: "...", alt: "..."}]
 about_author: "..."
 also_by: [{title: Other Book, description: "...", url: "https://..."}]   # this book is omitted automatically
 sneak_peek: {title: "Sneak Peek: Next Book", file: back/sneak.md}
-author_links: [{label: Website, url: "https://..."}]     # or {Label: url}; newsletter_url: adds a link
+author_links: [{label: Website, url: "https://..."}]     # or {Label: url}; newsletter_url: adds a link; duplicate URLs (for example social + custom_links) are kept once
 quotes: [{text: "...", attribution: "...", source: "..."}]   # back cover + optional "Praise for" page
 tagline: ""
 blurb: ""                   # back cover
@@ -235,7 +235,7 @@ also_by:
   - {title: Third Book, series: The Example Cycle, number: 3}   # or a series field per entry
 ```
 
-Without any `series` it is the plain flat list. The current book leaves itself out: an entry matches when its title, or the part after a colon in `Series: Title`, equals the book's title (or "title subtitle"), ignoring case and punctuation.
+Without any `series` it is the plain flat list. The current book leaves itself out: the full titles are compared first (ignoring case and punctuation, including "title subtitle" and "title: subtitle"). A colon-split part (`Series: Title`, or the name before a shared subtitle) is used only when that part is unique among the titles, so a shared subtitle is never the matching key.
 
 ## How words are counted
 
@@ -247,9 +247,10 @@ One function counts words for `status`, `review`, the build changelog, `history`
 seriousbooks library ~/books                       # one line per book, grouped by series
 seriousbooks library ~/books --json > library.json
 seriousbooks library ~/books --also-by planned.yaml
+seriousbooks library ~/books --exclude toolkit-test   # skip test copies (repeatable)
 ```
 
-A project is any folder holding `book.yaml` (or the other config names); `output/`, `backups/`, `snapshots/`, `.git` and dot-folders are skipped, and the walk does not go inside a project. Sorted by series, then `number:`, then title; books without a series come last. Add `status: drafting | review | published` (or your own word) and `number: 2` to a book's `book.yaml`. `--also-by` takes a YAML or JSON list (same shapes as `also_by`, including series groups) so books that are not projects yet still appear, with status `not a toolkit project`; **if you have a master folder its `also-by.yaml` is used by default**. Sixty-five books scan in a couple of seconds; `--epubcheck` also validates each last build (slow, one Java start per book).
+A project is any folder holding `book.yaml` (or the other config names); `output/`, `backups/`, `snapshots/`, `.git` and dot-folders are skipped, and the walk does not go inside a project. `--exclude PATTERN` is a repeatable glob (for example `--exclude toolkit-test` to skip test copies). A `.seriousbooks-ignore` marker file in a folder also skips that folder. Sorted by series, then `number:`, then title; books without a series come last. Add `status: drafting | review | published` (or your own word) and `number: 2` to a book's `book.yaml`. `--also-by` takes a YAML or JSON list (same shapes as `also_by`, including series groups) so books that are not projects yet still appear, with status `not a toolkit project`; **if you have a master folder its `also-by.yaml` is used by default**. Sixty-five books scan in a couple of seconds; `--epubcheck` also validates each last build (slow, one Java start per book).
 
 `--json` schema (`"schema": "seriousbooks-library/1"`):
 
@@ -289,7 +290,7 @@ _master/
 1. In that book's `book.yaml`: `master: ../_master` (or run `seriousbooks master link my-book ~/books/_master`, which adds the line). `master: false` opts out.
 2. Environment variable `SERIOUSBOOKS_MASTER=~/books/_master`.
 3. The setup profile: `seriousbooks setup --master ~/books/_master` (or the GUI's "Use this folder for all my books").
-4. Nothing to do: a folder named `_master` in the book's folder or any parent folder (for example `~/books/_master` beside `~/books/my-book`) is found automatically.
+4. Nothing to do: a folder named `_master` in the book's folder or any parent folder (for example `~/books/_master` beside `~/books/my-book`) is found automatically. When a book inherits a master this way (or from the environment or setup profile) and `book.yaml` does not set `master:` itself, `build` and `status` print a non-fatal note naming the path. Set `master: false` in `book.yaml` to opt out.
 
 **Precedence:** `book.yaml` > master folder > setup profile > built-in defaults. It is a deep merge: dictionaries merge key by key, so a book states only what differs (for example just `copyright: {holder: Someone Else}`); a list or text value in `book.yaml` replaces the master's. The author's `name`/pen name fills `author:` when a book omits it, `bio` becomes the About the Author text unless the book has its own file or a `pages/about-the-author.md` exists, and the master Also By list is used unless the book sets `also_by:`.
 

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.3
+
+- Bare ` ``` ` fences with no language tag no longer crash (`IndexError` in the fence parser). An empty info string is treated as no language, so the block is a normal code fence.
+- The library text, JSON and GUI report the real error message for a broken book, not only the status "config problem".
+- Also By and the library match on the full title first. A colon-split part is used only when that part is unique among the titles, so a shared subtitle (for example five books ending `: A Tide Romance`) no longer drops every sibling or binds every Also By row to the first project.
+- `library --exclude PATTERN` (repeatable glob) skips matching folders, such as test copies in `toolkit-test/`. A `.seriousbooks-ignore` marker file in a folder also skips it.
+- When a book inherits a `_master` folder from a parent (or from the environment or setup profile) and `book.yaml` does not set `master:` itself, `build` and `status` print a non-fatal note naming the path and how to opt out with `master: false`.
+- The Follow page (and `author_links()`) dedupes links by URL, keeping the first occurrence, so `social` and `custom_links` in author.yaml no longer print every link twice.
+
+
 ## 0.2.2
 
 - Print PDF: if the AI Usage page does not fit in the space left on the copyright page, the whole block moves to the next page instead of leaving a leftover sentence behind.

@@ -63,6 +63,12 @@ def test_fenced_stats_and_letters():
     assert "HP" in box and "12" in box
 
 
+
+def test_bare_fence_with_no_language_does_not_crash():
+    h = md_block("Intro.\n\n```\njust a bare fence\n```\n\nOutro.\n")
+    assert "just a bare fence" in h
+
+
 def test_epub_embeds_fonts_and_relative_css(book, tmp_path):
     book.data["typography"] = {"theme": "fantasy"}
     r = build_epub(book, tmp_path / "typo.epub")

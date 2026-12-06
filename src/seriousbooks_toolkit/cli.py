@@ -14,11 +14,20 @@ def _book(a):
     return load_config(a.config, use_profile=not getattr(a, "no_profile", False))
 
 
+def _master_notice(book) -> None:
+    """Non-fatal stderr note when a master folder was inherited without an explicit master: key."""
+    from .master import inherited_notice
+    msg = inherited_notice(book)
+    if msg:
+        print(f"note: {msg}", file=sys.stderr)
+
+
 def cmd_build(a) -> int:
     from . import kdp, versioning as v
     from .build import build_epub, default_output
     from .wordcount import book_words
     book = _book(a)
+    _master_notice(book)
     ver = v.book_version(book)
     build_no = v.next_build(book) if ver and not a.no_version else 0
     label = f"{ver}_b{build_no}" if build_no else ""
@@ -282,7 +291,9 @@ def cmd_print(a) -> int:
 def cmd_status(a) -> int:
     import json
     from .status import project_status
-    s = project_status(_book(a), a.epubcheck)
+    book = _book(a)
+    _master_notice(book)
+    s = project_status(book, a.epubcheck)
     if a.json:
         print(json.dumps(s, indent=2))
     else:
@@ -302,7 +313,7 @@ def cmd_library(a) -> int:
         also = lib.load_also_by_file(Path(a.also_by))
     else:
         also = mst.load_also_by(mst.find_master(root.resolve())) or None  # defaults to the master also-by.yaml
-    result = lib.scan(root, also, epubcheck=a.epubcheck)
+    result = lib.scan(root, also, epubcheck=a.epubcheck, exclude=getattr(a, "exclude", None) or [])
     if a.json:
         print(json.dumps(result, indent=2))
     else:
@@ -415,6 +426,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("library", help="every toolkit project under a folder: status, words, builds, checks (use --json)"); p.set_defaults(fn=cmd_library)
     p.add_argument("root"); p.add_argument("--json", action="store_true")
     p.add_argument("--also-by", metavar="FILE", help="YAML/JSON list of titles (with series) to list even if not a project yet; default: the master also-by.yaml")
+    p.add_argument("--exclude", action="append", default=[], metavar="PATTERN",
+                   help="skip folders matching this glob (repeatable; e.g. --exclude toolkit-test). A .seriousbooks-ignore file in a folder also skips it")
     p.add_argument("--epubcheck", action="store_true", help="also run epubcheck on each last build (slow: one Java start per book)")
     p = sub.add_parser("master", help="shared master folder: init, link a book, show the merged values"); p.set_defaults(fn=cmd_master)
     p.add_argument("action", choices=["init", "show", "link"])
