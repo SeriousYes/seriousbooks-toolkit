@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.11.0
+
+- Advance Reader Copies: `seriousbooks build BOOK --arc` adds an "Advance Reader Copy — not for sale" notice page after the cover. `--reviewer NAME` puts the reviewer on the notice and in the file name (`Title_ARC_Name.epub`); repeat it or comma-separate names to get one copy each. `--watermark` adds a "not for sale" line under every chapter heading. Each ARC gets its own identifier, and ARC builds never bump the version or record a revision. `arc:` in `book.yaml` can set `release_date`, `notice` and `watermark`. The GUI's Build & tools page has a **Build ARC** card.
+
 ## 0.10.0
 
 - More Grok helpers (optional, `XAI_API_KEY` from the environment only): `seriousbooks grok BOOK --task blurb` drafts back-cover copy, a short blurb, a tagline and three hooks. `--task synopsis` drafts a summary for each chapter plus a short synopsis and a full one that includes the ending. `--task bible` drafts a series bible: characters with roles and relationships, places, terms, a timeline and open threads, plus paste-ready `dramatis_personae:` and `glossary:` YAML. Each writes `output/grok-TASK.md` for you to review and never changes the book. `--task listing` (the default) is the existing description, keywords and characters draft.

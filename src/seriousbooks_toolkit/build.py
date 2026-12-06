@@ -270,10 +270,10 @@ def _also_by_html(others: list[dict], store: str = "kdp") -> str:
 
 
 class Builder:
-    def __init__(self, book: Book, edition: str = "reader"):
+    def __init__(self, book: Book, edition: str = "reader", arc: dict | None = None):
         if edition not in ("reader", "author"):
             raise ConfigError("edition must be 'reader' or 'author'")
-        self.book, self.edition = book, edition
+        self.book, self.edition, self.arc = book, edition, arc
         from .images import settings
         self.assets = Assets(settings(book), book.data.get("image_alts"))
         self.cover_bytes, self.cover_ext = None, ""
@@ -586,6 +586,14 @@ class Builder:
             self.warnings.append(f"Contents page is disabled: {who} expects a linked table of contents")
         if not any(p.id == "copyright" for p in P):
             self.warnings.append("Copyright page is disabled")
+        if self.arc is not None:  # Advance Reader Copy: notice first (after the cover), optional watermark per chapter
+            from .arc import notice_body, watermark_chapter
+            at = 1 if P and P[0].id == "cover" else 0
+            P.insert(at, Page("arc", "arc.xhtml", "Advance Reader Copy", notice_body(self.book, self.arc), False))
+            if self.arc["watermark"]:
+                for p in P:
+                    if p.id.startswith("ch") and p.id[2:].isdigit():
+                        p.body = watermark_chapter(p.body, self.arc)
         toc = "".join(f'<li><a href="{p.fn}">{esc(p.title)}</a></li>' for p in P if p.in_toc)
         for p in P:
             if p.id == "contents":
@@ -668,16 +676,20 @@ def _opf(book: Book, identifier: str, P: list[Page], assets: Assets, version: st
             f'<manifest>{"".join(man)}</manifest><spine toc="ncx">{spine}</spine>{guide}</package>\n')
 
 
-def default_output(book: Book, edition: str = "reader", version: str = "") -> Path:
+def default_output(book: Book, edition: str = "reader", version: str = "", arc: dict | None = None) -> Path:
     slug = re.sub(r"[^A-Za-z0-9]+", "-", book.title).strip("-") or "book"
     name = slug + (f"_v{version}" if version else "") + ("_author" if edition == "author" else "")
+    if arc is not None:
+        from .arc import slug as rslug
+        name += "_ARC" + (f"_{rslug(arc['reviewer'])}" if arc.get("reviewer") else "")
     name += f"_{book.store}" if getattr(book, "store", "kdp") != "kdp" else ""
     return book.base / "output" / f"{name}.epub"
 
 
 def build_epub(book: Book, output: str | Path | None = None, edition: str = "reader",
-               version: str = "") -> BuildResult:
-    bld = Builder(book, edition)
+               version: str = "", arc: dict | None = None) -> BuildResult:
+    """`arc` (from arc.settings) makes an Advance Reader Copy: notice page, optional watermark, own identifier."""
+    bld = Builder(book, edition, arc)
     P = bld.pages()
     if not any(p.id.startswith("ch") for p in P):
         raise ConfigError("no chapters found")
@@ -696,7 +708,11 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
         import uuid
         identifier = ("urn:uuid:" + str(uuid.uuid5(uuid.NAMESPACE_URL, identifier + ":author-edition"))
                       if identifier.startswith("urn:uuid:") else identifier + "-author-edition")
-    out = Path(output) if output else (book.output if book.output and edition == "reader" else default_output(book, edition, version))
+    if arc is not None:
+        from .arc import identifier as arc_id
+        identifier = arc_id(identifier, arc.get("reviewer", ""))
+    out = Path(output) if output else (book.output if book.output and edition == "reader" and arc is None
+                                       else default_output(book, edition, version, arc))
     out.parent.mkdir(parents=True, exist_ok=True)
     css = resources.files("seriousbooks_toolkit").joinpath("style.css").read_text(encoding="utf-8")
     extra = book.data.get("extra_css")

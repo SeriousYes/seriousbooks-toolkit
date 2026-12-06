@@ -1498,10 +1498,18 @@ const VIEWS = {
     m.innerHTML = `<h2>Build and tools</h2>
       <p class="lede">These run the same commands as the command line.</p>
       <div class="card"><div class="btn-row">` + A.map(([id, l]) => `<button type="button" class="btn secondary" data-a="${id}">${l}</button>`).join("") + `</div></div>
+      <h3>Advance Reader Copy</h3>
+      <div class="card">
+        <p class="lede">A copy for early reviewers, with an "Advance Reader Copy, not for sale" page at the front. It doesn't change your version number.</p>
+        ${field("arc-rev", "Reviewer name", "", { placeholder: "optional, goes on the notice and in the file name", help: "Leave blank for a general copy. Separate names with commas to make one copy each." })}
+        <label class="inline-check"><input type="checkbox" id="arc-wm"> Add a "not for sale" line to every chapter</label>
+        <div class="btn-row"><button type="button" class="btn secondary" id="arc-go">Build ARC</button></div>
+      </div>
       <h3>Grok drafts <span class="hint">(optional, needs XAI_API_KEY; writes a file for you to read, never changes your book)</span></h3>
       <div class="card"><div class="btn-row">` + G.map(([t, l]) => `<button type="button" class="btn secondary" data-g="${t}">${l}</button>`).join("") + `</div></div>
       <h3>Files</h3><ul id="files"></ul>`;
     m.querySelectorAll("[data-a]").forEach(b => b.onclick = () => runAct(b.dataset.a));
+    $("#arc-go").onclick = () => runAct("build", { arc: 1, reviewer: $("#arc-rev").value.trim(), watermark: $("#arc-wm").checked ? 1 : 0 });
     m.querySelectorAll("[data-g]").forEach(b => b.onclick = () => runAct("grok", { task: b.dataset.g }));
     setLogOpen(true);
   },

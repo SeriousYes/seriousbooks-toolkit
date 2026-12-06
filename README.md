@@ -91,7 +91,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 |---|---|
 | `init DIR` | Scaffold `chapters/ front/ back/ reference/ images/ cover/ output/ backups/ book.yaml`; runs the setup questions unless `--yes`/`--no-setup`. |
 | `setup` | Author profile wizard: legal name, pen name, license, website, newsletter, socials, AI usage defaults. Saved to `~/.config/seriousbooks-toolkit/author.yaml` (override with `SERIOUSBOOKS_CONFIG_DIR`). New books inherit it; `book.yaml` always wins; `profile: false` or `--no-profile` ignores it. Non-interactive: `setup --yes --legal-name ... --social x=@handle`. |
-| `build DIR\|book.yaml` | EPUB3 (`--edition author` adds reference sections, `--print` adds the paperback PDF, `--no-check`, `--no-version`, `--no-snapshot`, `--git-tag`, `--store apple` for a one-off build for another store). |
+| `build DIR\|book.yaml` | EPUB3 (`--edition author` adds reference sections, `--print` adds the paperback PDF, `--no-check`, `--no-version`, `--no-snapshot`, `--git-tag`, `--store apple` for a one-off build for another store, `--arc --reviewer NAME --watermark` for an [Advance Reader Copy](#advance-reader-copies-arcs)). |
 | `check DIR\|book.yaml\|file.epub` | Store compliance report (KDP unless `store:` or `--store` says otherwise) (`--epubcheck` also runs epubcheck and exits 1 if it is missing; `--strict` fails on warnings too). Exit 1 on errors. For a config it also prints KDP AI-disclosure guidance. |
 | `import SOURCE DIR` | Import chapters from a Google Docs export (`.docx`, `.html`, `.zip`, `.md`, `.txt`, `.rtf`) or a Scrivener `.scriv` project into `DIR`'s chapters folder (see [Importing](#importing-from-google-docs-or-scrivener)). `--no-split` keeps one chapter. |
 | `print book.yaml` | Paperback interior PDF only. |
@@ -272,6 +272,16 @@ Restore always takes a safety snapshot first, so you can undo a restore with ano
 - **AI content** ([Content Guidelines](https://kdp.amazon.com/en_US/help/topic/G200672390)): KDP asks you to disclose *AI-generated* text, images (cover and interior art) or translations when publishing; *AI-assisted* work (you created it; AI edited, checked or helped brainstorm) need not be disclosed. `check book.yaml` maps your `ai_disclosure` answers to those questions. The mapping is guidance, not legal advice; the final answers are yours. The reader-facing AI Usage page is separate from that KDP form.
 
 epubcheck (EPUBCheck 5.x; see Install) is run by `check --epubcheck` and by the test-suite. These checks do not guarantee KDP acceptance; always preview in Kindle Previewer.
+
+## Advance Reader Copies (ARCs)
+
+```bash
+seriousbooks build my-book --arc                                  # output/My-Book_ARC.epub
+seriousbooks build my-book --arc --reviewer "Pat Lee" --watermark # output/My-Book_ARC_Pat-Lee.epub
+seriousbooks build my-book --arc --reviewer "Ana, Bo, Cy"         # one copy per reviewer
+```
+
+An ARC has an **Advance Reader Copy — not for sale** page right after the cover, with the title, author, the reviewer's name when you give one, and a short "uncorrected copy, please don't share" note. `--watermark` also puts a small "Advance Reader Copy for NAME — not for sale" line under every chapter heading. Each copy gets its own identifier and file name, and ARC builds don't bump your version or build number or record a revision. In `book.yaml` you can set `arc: {release_date: "June 2027", notice: "Your own wording", watermark: true}`. In the GUI, use **Build ARC** on Build & tools. A watermark discourages sharing, but it isn't copy protection.
 
 ## Accessibility
 

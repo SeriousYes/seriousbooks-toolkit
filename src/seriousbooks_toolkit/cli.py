@@ -22,6 +22,25 @@ def _master_notice(book) -> None:
         print(f"note: {msg}", file=sys.stderr)
 
 
+def cmd_build_arc(a, book) -> int:
+    from . import arc as arcmod, kdp
+    from .build import build_epub
+    reviewers = [n.strip() for item in (a.reviewer or []) for n in item.split(",") if n.strip()] or [""]
+    if a.output and len(reviewers) > 1:
+        raise ConfigError("-o works with one reviewer at a time; leave it out to name files per reviewer")
+    for name in reviewers:
+        cfg = arcmod.settings(book, name, True if a.watermark else None)
+        r = build_epub(book, a.output, a.edition, arc=cfg)
+        print(f"wrote {r.path}  (Advance Reader Copy{' for ' + name if name else ''}"
+              f"{', watermarked' if cfg['watermark'] else ''}; not a versioned build)")
+        for w in r.warnings:
+            print(f"warning: {w}")
+        if not a.no_check:
+            f = kdp.check_epub(str(r.path), book.store)
+            print(kdp.report([x for x in f if x.level != "info"] or f, book.store))
+    return 0
+
+
 def cmd_build(a) -> int:
     from . import kdp, versioning as v
     from .build import build_epub, default_output
@@ -31,6 +50,8 @@ def cmd_build(a) -> int:
         from .stores import normalize
         book.store = normalize(a.store)
     _master_notice(book)
+    if a.arc or a.reviewer:
+        return cmd_build_arc(a, book)
     ver = v.book_version(book)
     build_no = v.next_build(book) if ver and not a.no_version else 0
     label = f"{ver}_b{build_no}" if build_no else ""
@@ -453,6 +474,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--git-tag", action="store_true", help="tag the revision in the book's local git repo")
     p.add_argument("--no-snapshot", action="store_true", help="do not record a revision for this build")
     p.add_argument("--store", help="store preset for this build: kdp (default), apple, kobo, google, d2d, generic")
+    p.add_argument("--arc", action="store_true", help="Advance Reader Copy: 'not for sale' notice page, own file name, no version bump")
+    p.add_argument("--reviewer", action="append", metavar="NAME", help="ARC: reviewer name for the notice and file name (repeat or comma-separate for one copy each)")
+    p.add_argument("--watermark", action="store_true", help="ARC: add an 'Advance Reader Copy for NAME, not for sale' line to every chapter")
     p = sub.add_parser("check", help="KDP compliance report for an .epub or a config"); p.set_defaults(fn=cmd_check)
     p.add_argument("target", help="project folder, book.yaml or .epub")
     p.add_argument("--epubcheck", action="store_true", help="also run epubcheck; exits 1 if epubcheck is not installed")

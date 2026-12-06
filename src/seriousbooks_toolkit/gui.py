@@ -29,7 +29,9 @@ _DIR = Path(__file__).resolve().parent
 
 LOCK = threading.Lock()
 ACTIONS = {  # action -> (argv builder, writes?)
-    "build": lambda p, o: ["build", p] + (["--print"] if o.get("print") else []) + (["--edition", "author"] if o.get("author") else []),
+    "build": lambda p, o: ["build", p] + (["--print"] if o.get("print") else []) + (["--edition", "author"] if o.get("author") else [])
+    + (["--arc"] if o.get("arc") else []) + (["--reviewer", str(o["reviewer"])] if o.get("arc") and o.get("reviewer") else [])
+    + (["--watermark"] if o.get("arc") and o.get("watermark") else []),
     "check": lambda p, o: ["check", p, "--epubcheck"],
     "review": lambda p, o: ["review", p] + (["--grok"] if o.get("grok") else []),
     "cover": lambda p, o: ["cover", p, "--kind", o.get("kind", "ebook"), "--theme", o.get("theme", "midnight")],
