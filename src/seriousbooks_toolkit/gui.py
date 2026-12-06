@@ -34,6 +34,8 @@ ACTIONS = {  # action -> (argv builder, writes?)
     "review": lambda p, o: ["review", p] + (["--grok"] if o.get("grok") else []),
     "cover": lambda p, o: ["cover", p, "--kind", o.get("kind", "ebook"), "--theme", o.get("theme", "midnight")],
     "social": lambda p, o: ["social", p],
+    "grok": lambda p, o: ["grok", p, "--task", o.get("task", "listing"),
+                          "-o", str(Path(p) / "output" / f"grok-{o.get('task', 'listing')}.md")],
     "serial-schedule": lambda p, o: ["serial", "schedule", p],
     "serial-export": lambda p, o: ["serial", "export", p],
     "backup": lambda p, o: ["backup", p],

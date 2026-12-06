@@ -1491,14 +1491,18 @@ const VIEWS = {
 
   async actions(m) {
     const A = [["build", "Build EPUB"], ["build-print", "Build EPUB and print PDF"], ["build-author", "Build author edition"],
-      ["check", "KDP check with epubcheck"], ["review", "Draft review (local checks)"], ["review-grok", "Draft review with Grok (needs XAI_API_KEY)"],
+      ["check", "Store check with epubcheck"], ["review", "Draft review (local checks)"], ["review-grok", "Draft review with Grok (needs XAI_API_KEY)"],
       ["cover", "Make eBook cover"], ["cover-wrap", "Make paperback wrap cover"], ["social", "Social launch kit"],
       ["serial-schedule", "Serial schedule"], ["serial-export", "Serial exports"], ["backup", "Backup now"], ["snapshot", "Record revision"]];
+    const G = [["listing", "Store listing copy"], ["blurb", "Blurb and back cover"], ["synopsis", "Chapter summaries and synopsis"], ["bible", "Series bible and characters"]];
     m.innerHTML = `<h2>Build and tools</h2>
       <p class="lede">These run the same commands as the command line.</p>
       <div class="card"><div class="btn-row">` + A.map(([id, l]) => `<button type="button" class="btn secondary" data-a="${id}">${l}</button>`).join("") + `</div></div>
+      <h3>Grok drafts <span class="hint">(optional, needs XAI_API_KEY; writes a file for you to read, never changes your book)</span></h3>
+      <div class="card"><div class="btn-row">` + G.map(([t, l]) => `<button type="button" class="btn secondary" data-g="${t}">${l}</button>`).join("") + `</div></div>
       <h3>Files</h3><ul id="files"></ul>`;
     m.querySelectorAll("[data-a]").forEach(b => b.onclick = () => runAct(b.dataset.a));
+    m.querySelectorAll("[data-g]").forEach(b => b.onclick = () => runAct("grok", { task: b.dataset.g }));
     setLogOpen(true);
   },
 

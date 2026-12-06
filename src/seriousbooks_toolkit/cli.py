@@ -302,8 +302,8 @@ def cmd_import(a) -> int:
 
 
 def cmd_grok(a) -> int:
-    from .grok import run
-    print(f"wrote {run(_book(a), a.output, a.model)}  (review it, nothing was applied)")
+    from .grok import run_task
+    print(f"wrote {run_task(_book(a), a.task, a.output, a.model)}  (review it, nothing was applied)")
     return 0
 
 
@@ -497,8 +497,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("project", help="book folder (chapters go into its chapters folder)")
     p.add_argument("--chapters-dir", help="write chapter files here instead")
     p.add_argument("--no-split", action="store_true", help="keep everything in one chapter (do not split at Heading 1 / Chapter lines)")
-    p = add("grok", cmd_grok, "draft description, keywords, tagline, characters with the xAI API")
-    p.add_argument("-o", "--output", default="grok-suggestions.md"); p.add_argument("--model")
+    p = add("grok", cmd_grok, "Grok drafts: listing copy, blurb, chapter summaries/synopsis, series bible (xAI API)")
+    p.add_argument("--task", default="listing", choices=["listing", "blurb", "synopsis", "bible"],
+                   help="listing (default: description, keywords, tagline, characters), blurb (back cover), "
+                        "synopsis (chapter summaries + synopses), bible (characters, places, terms, timeline)")
+    p.add_argument("-o", "--output", help="default: grok-suggestions.md for listing, output/grok-TASK.md otherwise")
+    p.add_argument("--model")
     p = add("social", cmd_social, "launch post copy, graphics and script ideas (never posts)")
     p.add_argument("--theme"); p.add_argument("--platforms"); p.add_argument("--no-grok", action="store_true"); p.add_argument("--model"); p.add_argument("-o", "--output")
     p = sub.add_parser("serial", help="web-serial exports, release schedule, .ics"); p.set_defaults(fn=cmd_serial)

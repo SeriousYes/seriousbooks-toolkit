@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.10.0
+
+- More Grok helpers (optional, `XAI_API_KEY` from the environment only): `seriousbooks grok BOOK --task blurb` drafts back-cover copy, a short blurb, a tagline and three hooks. `--task synopsis` drafts a summary for each chapter plus a short synopsis and a full one that includes the ending. `--task bible` drafts a series bible: characters with roles and relationships, places, terms, a timeline and open threads, plus paste-ready `dramatis_personae:` and `glossary:` YAML. Each writes `output/grok-TASK.md` for you to review and never changes the book. `--task listing` (the default) is the existing description, keywords and characters draft.
+- The GUI's Build & tools page has a **Grok drafts** row for all four. The check button is now labelled "Store check with epubcheck".
+
 ## 0.9.0
 
 - Accessibility metadata in every EPUB: schema.org `accessMode`, `accessModeSufficient`, `accessibilityFeature`, `accessibilityHazard`, `accessibilitySummary`, and a `dcterms:conformsTo` statement (EPUB Accessibility 1.1 - WCAG 2.1 Level AA) with `a11y:certifiedBy`. It passes epubcheck. You can change or turn it off with `accessibility:` in `book.yaml`.

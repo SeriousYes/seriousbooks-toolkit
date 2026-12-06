@@ -97,7 +97,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `print book.yaml` | Paperback interior PDF only. |
 | `cover book.yaml` | Typographic eBook cover (`--kind ebook\|wrap\|both`, `--theme midnight\|ember\|forest\|paper\|noir`, `--art file`, `--no-art`, `--grok-art`, `-o path`). `cover generate book.yaml --template classic\|minimal\|bold\|sci-fi` (or `--grok --prompt ... --count N`) writes versioned files in `cover/generated/` (`--use` sets the first as the book cover and keeps the old file). |
 | `review book.yaml` | Draft report: repeated words and phrases, AI-isms; `--grok` adds timeline and plot checks. |
-| `grok book.yaml` | Grok drafts description, 7 keywords, tagline, short blurb, character list into `grok-suggestions.md`. |
+| `grok book.yaml [--task listing\|blurb\|synopsis\|bible]` | Grok drafts for you to review. `listing` (default): description, 7 keywords, tagline, short blurb, characters into `grok-suggestions.md`. `blurb`: back-cover copy, short blurb, tagline, 3 hooks. `synopsis`: a summary per chapter plus short and full synopses. `bible`: characters, places, terms, timeline and open threads, with paste-ready `dramatis_personae:` and `glossary:`. The last three go to `output/grok-TASK.md`. |
 | `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
 | `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
 | `history`, `snapshot -m`, `diff A B`, `restore REV` | Revision history, word-count trend, readable diffs, safe restore. |
@@ -404,7 +404,9 @@ print: { trim: 6x9, paper: white }
 
 ## Grok features (optional)
 
-Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api.x.ai/v1` (OpenAI-compatible chat completions); model via `grok.model`, `--model` or `XAI_MODEL` (default `grok-4.7`). Without a key every Grok command prints a clear message and exits; `social` falls back to template copy, `review` skips the Grok checks. Results go to a file for you to read; nothing is applied to your book. Manuscript text is chunked per chapter.
+Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api.x.ai/v1` (OpenAI-compatible chat completions); model via `grok.model`, `--model` or `XAI_MODEL` (default `grok-4.7`). Without a key every Grok command prints a clear message and exits; `social` falls back to template copy, `review` skips the Grok checks. Results go to a file for you to read; nothing is applied to your book. Manuscript text is chunked per chapter (long books are sampled evenly, so summaries of very long chapters are based on their opening part).
+
+`grok --task blurb|synopsis|bible` (or the **Grok drafts** buttons on Build & tools in the GUI) drafts back-cover copy, chapter summaries and synopses, or a series bible with a character list. Each is one API call billed by xAI.
 
 ## Draft review
 
