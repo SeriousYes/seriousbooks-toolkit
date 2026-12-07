@@ -132,3 +132,8 @@ litrpg:
 # Writing checks: limits for the offline writing checks (Writing checks page). Everything is optional.
 writing_checks:
   long_sentence_words: 35
+
+# Writing goals: new words to aim for each day and each week (word-count goals card on the Dashboard).
+word_goals:
+  daily: 15
+  weekly: 100

@@ -1110,6 +1110,34 @@ function changeText(ch, isFloat) {
   return `${sgn}${isFloat ? ch.delta : ch.delta.toLocaleString()}${pct} since ${ch.since}`;
 }
 
+function dashGoalsCard(g) {
+  if (!g) return "";
+  const gd = g.goals.daily, gw = g.goals.weekly;
+  const pct = (n, goal) => goal ? Math.min(100, Math.round(n * 100 / goal)) : 0;
+  const bar = (label, n, goal) => goal ? `<div class="goal-line"><span>${label}: <strong>${n.toLocaleString()}</strong> of ${goal.toLocaleString()} words</span>
+      <div class="goal-bar" role="progressbar" aria-valuemin="0" aria-valuemax="${goal}" aria-valuenow="${Math.min(n, goal)}" aria-label="${label}"><span style="width:${pct(n, goal)}%"></span></div>
+      <span class="dash-note">${n >= goal ? "Goal reached!" : (goal - n).toLocaleString() + " to go"}</span></div>` : "";
+  const max = Math.max(1, ...g.chart.map(c => c.words), gd || 0);
+  const w = 560, h = 120, pad = 16, bw = (w - pad * 2) / g.chart.length;
+  const bars = g.chart.map((c, i) => {
+    const bh = c.words / max * (h - 34);
+    return `<rect x="${(pad + i * bw + 1).toFixed(1)}" y="${(h - 20 - bh).toFixed(1)}" width="${Math.max(1, bw - 2).toFixed(1)}" height="${bh.toFixed(1)}" class="goal-col${c.met ? " met" : ""}"><title>${esc(c.date)}: ${c.words.toLocaleString()} new words</title></rect>`;
+  }).join("");
+  const goalLine = gd ? `<line x1="${pad}" x2="${w - pad}" y1="${(h - 20 - gd / max * (h - 34)).toFixed(1)}" y2="${(h - 20 - gd / max * (h - 34)).toFixed(1)}" class="goal-target"/>` : "";
+  const streak = gd ? `<span class="pill ${g.streak ? "ok" : ""}">Streak: ${g.streak} day${g.streak === 1 ? "" : "s"}</span>${g.best_streak > g.streak ? ` <span class="dash-note">best ${g.best_streak}</span>` : ""}` : "";
+  const st = (g.master && g.master.keys) || {};
+  const where = k => { const e = st["word_goals." + k]; return e && e.state === "master" ? "master default" : e && e.state === "book" ? "set for this book" : ""; };
+  return `<div class="card dash-card" id="goals-card"><h3>Writing goals</h3>
+    <div class="goal-top">${streak}<span class="dash-note">Book total: ${g.total_words.toLocaleString()} words</span></div>
+    ${bar("Today", g.today_words, gd)}${bar("This week (from Monday)", g.week_words, gw)}
+    ${gd || gw ? `<svg class="goal-chart" viewBox="0 0 ${w} ${h}" role="img" aria-label="New words per day for the last ${g.chart.length} days"><line x1="${pad}" x2="${w - pad}" y1="${h - 20}" y2="${h - 20}" class="lc-axis"/>${goalLine}${bars}
+       <text x="${pad}" y="${h - 5}" class="lc-ax">${esc(g.chart[0].date)}</text><text x="${w - pad}" y="${h - 5}" text-anchor="end" class="lc-ax">${esc(g.chart[g.chart.length - 1].date)}</text></svg>` : `<p class="dash-note">Set a daily or weekly goal to see your progress and streak.</p>`}
+    <details><summary>Change goals</summary>
+      <div class="codex-add">${field("gl-daily", "Daily goal (words)" + (where("daily") ? " \u2014 " + where("daily") : ""), gd || "", { short: true })}${field("gl-weekly", "Weekly goal (words)" + (where("weekly") ? " \u2014 " + where("weekly") : ""), gw || "", { short: true })}
+      <div class="btn-row"><button type="button" class="btn secondary" id="gl-save">Save for this book</button> <button type="button" class="btn secondary" id="gl-default">Save as master default</button></div></div>
+      <p class="dash-note">Words written per day come from the book's word count, noted when the Dashboard opens, after a build and when you save a chapter in the editor. Words typed in another program are counted the next time one of those happens. Leave a goal blank to remove it.</p></details></div>`;
+}
+
 function dashWordsCard(s) {
   const ch = s.chapters || [];
   const avg = s.words_average || 0;
@@ -1528,8 +1556,9 @@ grok:
   async dashboard(m) {
     const s = await api("/api/status?path=" + encodeURIComponent(proj));
     const lb = s.last_build;
-    let rr = null;
+    let rr = null, gl = null;
     try { rr = await api("/api/rrstats?path=" + encodeURIComponent(proj)); } catch (_) {}
+    try { gl = await api("/api/goals?path=" + encodeURIComponent(proj)); } catch (_) {}
     const pill = (st, label) => `<span class="pill ${st}">${esc(label)}</span>`;
     const serialWarn = (s.serial && s.serial.warnings || []).map(w => tidySerialWarning(w, s.serial)).filter(Boolean);
     const created = justCreated && justCreated.path === proj ? justCreated : null;
@@ -1558,10 +1587,16 @@ grok:
       (s.serial && !s.serial.error ? `<div class="card"><h3>Serial</h3>
         <p>Buffer: ${s.serial.buffer_chapters} chapters not live, ${s.serial.releases_left} releases planned, next ${esc(s.serial.next_release ? fmtDate(s.serial.next_release) : "none")}.</p>
         ${serialWarn.length ? `<p>${serialWarn.map(w => "<strong>" + esc(w) + "</strong>").join(" ")}</p>` : ""}</div>` : "") +
-      dashRRCard(rr) + dashWordsCard(s) + dashChecksCard(lb, pill) + dashFilesCard(s) + dashReviewCard(s);
+      dashGoalsCard(gl) + dashRRCard(rr) + dashWordsCard(s) + dashChecksCard(lb, pill) + dashFilesCard(s) + dashReviewCard(s);
     const toCover = $("#to-cover");
     if (toCover) toCover.onclick = () => show("cover");
     m.querySelectorAll("[data-goto]").forEach(b => { b.onclick = () => show(b.dataset.goto); });
+    const goalAct = async (action, msg) => {
+      try { await api("/api/goals", { path: proj, action, daily: $("#gl-daily").value, weekly: $("#gl-weekly").value }); say(msg); await show("dashboard"); }
+      catch (e) { say("Error: " + e.message, "error"); }
+    };
+    const gs = $("#gl-save"); if (gs) gs.onclick = () => goalAct("set", "Goals saved for this book.");
+    const gdf = $("#gl-default"); if (gdf) gdf.onclick = () => goalAct("save_default", "Saved as the master default for all books.");
     m.querySelectorAll("[data-fix]").forEach(b => { b.onclick = () => openFix(b.dataset.fix); });
     bindFileLinks(m);
   },

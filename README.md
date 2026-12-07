@@ -106,6 +106,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `grok book.yaml [--task listing\|blurb\|synopsis\|bible]` | Grok drafts for you to review. `listing` (default): description, 7 keywords, tagline, short blurb, characters into `grok-suggestions.md`. `blurb`: back-cover copy, short blurb, tagline, 3 hooks. `synopsis`: a summary per chapter plus short and full synopses. `bible`: characters, places, terms, timeline and open threads, with paste-ready `dramatis_personae:` and `glossary:`. The last three go to `output/grok-TASK.md`. |
 | `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
 | `writing book.yaml` | Offline writing checks per chapter: repeated words and phrases, -ly adverbs, filler words, long sentences, repeated openers, dialogue tags (LitRPG boxes skipped). `--chapter`, `--kind`, `--summary`, `--fine ID`, `--ignore-word filler:word`. Limits: `writing_checks:` in `book.yaml` or the master `defaults.yaml`. |
+| `goals book.yaml` | Word-count goals and streak: new words today and this week, from word-count notes taken on app start, builds and chapter saves (`wordlog.json`). `--daily 1000 --weekly 5000`. |
 | `rrstats book.yaml` | Log your Royal Road numbers over time (typed or pasted; nothing is fetched): `--date 2026-12-07 --views 1234 --followers 56`, `--paste-file`, `--import-csv`, `--export`. Stored in `royalroad-stats.csv`. |
 | `tracker book.yaml`| | LitRPG stat/inventory tracker: follows levels, attributes, gold, skills and items per character across chapters and flags totals that do not add up, falling levels, items used but never gained and skills with no gain. `--character`, `--warnings`, `--fine ID`. Corrections in `litrpg-tracker.yaml`; `track=off` on a box leaves it out. |
 | `codex book.yaml [NAME]` | Offline list of characters, places and recurring names with counts and first/last chapter; `NAME` shows every mention. `--type`, `--export`, `--import-bible`, `--ignore`, `--merge`, `--event 3:Title`. |
@@ -475,6 +476,10 @@ Nearly every Book setting can also have a master default (precedence: `book.yaml
 ## Stat tracker
 
 `seriousbooks tracker book.yaml` (and the GUI's **Stat tracker** page) reads your LitRPG status sheets, level-ups, skills, items and system messages in chapter order, keeps a table per character (levels, attributes, gold, skills, inventory), understands `+10`, `-5`, `15 -> 20`, `15 (+5)`, `New skill: X` and `Used: X`, and warns when totals do not add up, a level goes down, an item is used that was never gained or a skill appears with no gain. Add `track=off` after a box word to leave that box out; record off-page changes and notes in `litrpg-tracker.yaml`. See the [User Guide](docs/USER-GUIDE.md#stat-tracker-for-litrpg).
+
+## Writing goals and streaks
+
+The Dashboard's **Writing goals** card (and `seriousbooks goals book.yaml`) shows new words written today and this week against a daily and weekly goal, your streak of days that met the daily goal, and a chart of the last four weeks. The toolkit notes the book's word count when the Dashboard opens, after a build and when you save a chapter in the editor (`wordlog.json` next to `book.yaml`). Goals go under `word_goals:` in `book.yaml`, or once for every book in the master folder. See the [User Guide](docs/USER-GUIDE.md#writing-goals-and-streaks).
 
 ## Reader stats
 

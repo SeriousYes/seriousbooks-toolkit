@@ -22,6 +22,7 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 - [Codex: names, places and a timeline](#codex-names-places-and-a-timeline)
 - [Writing checks](#writing-checks)
 - [Stat tracker for LitRPG](#stat-tracker-for-litrpg)
+- [Writing goals and streaks](#writing-goals-and-streaks)
 - [Reader stats: your Royal Road numbers over time](#reader-stats-your-royal-road-numbers-over-time)
 - [Story blocks: texts, letters and signs](#story-blocks-texts-letters-and-signs)
 - [Grok features (optional)](#grok-features-optional)
@@ -303,6 +304,20 @@ From a terminal: `seriousbooks writing book.yaml` (add `--chapter 3`, `--kind ly
 **Leave a box out.** Put `track=off` after the box word: ` ```system track=off Keeper's Notice `. The box still appears in your book; only the tracker skips it.
 
 From a terminal: `seriousbooks tracker book.yaml` (add `--character Wren`, `--warnings`, or `--fine ID`).
+
+## Writing goals and streaks
+
+The Dashboard has a **Writing goals** card. Set a daily goal, a weekly goal, or both (in words), and it shows how much you have written today and this week, how far you are from each goal, your streak of days that met the daily goal, and a small chart of new words per day for the last four weeks (darker bars are days that met the goal; the dashed line is the daily goal).
+
+![The Writing goals card on the Dashboard](images/goals-dashboard.png)
+
+**How "words written" is counted.** The toolkit notes the total word count of your chapters now and then: when the Dashboard opens, after a build, and when you save a chapter in the editor. The words written on a day are how much that total grew since the last note on an earlier day. Deleting text never counts as negative. Words typed in another program are counted the next time one of those moments happens. The notes are kept in `wordlog.json` next to `book.yaml`. Saved revisions (History) also count as notes.
+
+**Streak.** The number of days in a row on which you met your daily goal. If today is not finished yet, the streak still counts up to yesterday, so it does not drop to zero in the morning. Without a daily goal there is no streak.
+
+**Goals for every book.** Open **Change goals** in the card: **Save for this book** writes `word_goals: {daily: ..., weekly: ...}` to `book.yaml`; **Save as master default** makes it the default for every book (precedence: the book's own goal, then the master default, then none). A week starts on Monday.
+
+From a terminal: `seriousbooks goals book.yaml` (set goals with `--daily 1000 --weekly 5000`; 0 removes one).
 
 ## Reader stats: your Royal Road numbers over time
 

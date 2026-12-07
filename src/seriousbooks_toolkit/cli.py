@@ -47,6 +47,11 @@ def cmd_build(a) -> int:
     from .build import build_epub, default_output
     from .wordcount import book_words
     book = _book(a)
+    try:
+        from . import goals as gl
+        gl.snapshot(book, "build")
+    except Exception:  # noqa: BLE001
+        pass
     if getattr(a, "store", None):
         from .stores import normalize
         book.store = normalize(a.store)
@@ -503,6 +508,38 @@ def cmd_rrstats(a) -> int:
     return 0
 
 
+def cmd_goals(a) -> int:
+    from . import goals as gl
+    book = _book(a)
+    if a.daily is not None or a.weekly is not None:
+        from .gui import read_settings, write_settings
+        data = read_settings(book.base)
+        cur = data.get("word_goals") if isinstance(data.get("word_goals"), dict) else {}
+        for k, v in (("daily", a.daily), ("weekly", a.weekly)):
+            if v is not None:
+                if v < 0:
+                    raise ConfigError("A goal cannot be negative.")
+                if v == 0:
+                    cur.pop(k, None)
+                else:
+                    cur[k] = v
+        if cur:
+            data["word_goals"] = cur
+        else:
+            data.pop("word_goals", None)
+        write_settings(book.base, data)
+        book = _book(a)
+    gl.snapshot(book, "cli")
+    s = gl.summary(book)
+    g = s["goals"]
+    print(f"Today ({s['today']}): {s['today_words']:,} new words" + (f" of a {g['daily']:,} goal" if g["daily"] else " (no daily goal set)"))
+    print(f"This week (from Monday {s['week_start']}): {s['week_words']:,} new words" + (f" of a {g['weekly']:,} goal" if g["weekly"] else ""))
+    if g["daily"]:
+        print(f"Streak: {s['streak']} day(s)  (best {s['best_streak']})")
+    print(f"Book total: {s['total_words']:,} words. Tracking since {s['tracking_since'] or 'now'}.")
+    return 0
+
+
 def cmd_grok(a) -> int:
     from .grok import run_task
     print(f"wrote {run_task(_book(a), a.task, a.output, a.model)}  (review it, nothing was applied)")
@@ -744,6 +781,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--all", action="store_true", help="show two snippets per item instead of one")
     p.add_argument("--fine", metavar="ID", help="mark one item as fine (its id is printed under it)")
     p.add_argument("--ignore-word", metavar="KIND:WORD", help="never flag a word, e.g. filler:suddenly or repeat:lamp")
+    p = add("goals", cmd_goals, "word-count goals and streak: new words today and this week")
+    p.add_argument("--daily", type=int, help="set the daily goal (0 removes it)")
+    p.add_argument("--weekly", type=int, help="set the weekly goal (0 removes it)")
     p = add("rrstats", cmd_rrstats, "log your Royal Road numbers (typed or pasted by you; nothing is fetched) and see the change since last time")
     p.add_argument("--date", help="year-month-day (default today)")
     for name, label in (("views", "total views"), ("average-views", "average views"), ("followers", "followers"), ("favorites", "favorites"),

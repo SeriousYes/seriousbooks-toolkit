@@ -1248,7 +1248,13 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 if act == "open":
                     return S(200, che.open_chapter(book, rel))
                 if act == "save" or (body or {}).get("text") is not None:
-                    return S(200, che.save_chapter(book, rel, str((body or {}).get("text") or "")))
+                    res = che.save_chapter(book, rel, str((body or {}).get("text") or ""))
+                    try:
+                        from . import goals as gl
+                        gl.snapshot(book, "save")
+                    except Exception:  # noqa: BLE001
+                        pass
+                    return S(200, res)
                 raise ConfigError("unknown chapter action")
             if path == "/api/view":
                 from . import file_view as fv
@@ -1385,7 +1391,53 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 plat = (q.get("platform") or (body or {}).get("platform") or "royalroad").strip() or "royalroad"
                 return S(200, sr.paste_pack(book, plat))
             if path == "/api/status":
-                return S(200, project_status(load_config(p)))
+                book = load_config(p)
+                try:
+                    from . import goals as gl
+                    gl.snapshot(book, "app")
+                except Exception:  # noqa: BLE001
+                    pass
+                return S(200, project_status(book))
+            if path == "/api/goals":
+                from . import goals as gl
+                from . import settings_master as sm
+                book = load_config(p)
+                if method == "POST":
+                    b = body or {}
+                    act = b.get("action")
+                    data = read_settings(book.base)
+                    cur = data.get("word_goals") if isinstance(data.get("word_goals"), dict) else {}
+                    if act == "set":
+                        for k in ("daily", "weekly"):
+                            if k in b:
+                                v = str(b[k]).strip()
+                                if v == "":
+                                    cur.pop(k, None)
+                                else:
+                                    try:
+                                        n = int(v.replace(",", ""))
+                                    except ValueError as e:
+                                        raise ConfigError(f"The {k} goal must be a whole number of words.") from e
+                                    if n < 0:
+                                        raise ConfigError("A goal cannot be negative.")
+                                    cur[k] = n
+                        if cur:
+                            data["word_goals"] = cur
+                        else:
+                            data.pop("word_goals", None)
+                        write_settings(book.base, data)
+                    elif act == "use_master":
+                        sm.use_master(book, "word_goals." + str(b.get("key") or "daily"))
+                    elif act == "save_default":
+                        for k in ("daily", "weekly"):
+                            if k in b and str(b[k]).strip() != "":
+                                sm.save_default(book, "word_goals." + k, int(str(b[k]).replace(",", "")))
+                    else:
+                        raise ConfigError("unknown action")
+                    book = load_config(p)
+                out = gl.summary(book)
+                out["master"] = sm.state(book, ["word_goals.daily", "word_goals.weekly"])
+                return S(200, out)
             if path == "/api/settings":
                 if method == "POST":
                     write_settings(p, body["data"])

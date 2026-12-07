@@ -862,3 +862,11 @@ html[data-theme="dark"] .tr-warn { background: #5a4310; }
 .rr-mini { display: flex; flex-direction: column; }
 .rr-mini .stat-value { font-size: 1.4rem; }
 .rr-spark { flex: 1 1 12rem; max-width: 16rem; }
+.goal-top { display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; margin-bottom: .4rem; }
+.goal-line { display: grid; grid-template-columns: minmax(12rem, auto) minmax(8rem, 22rem) auto; gap: .5rem 1rem; align-items: center; margin: .3rem 0; }
+.goal-bar { background: var(--border, #ddd); border-radius: 6px; height: .8rem; overflow: hidden; }
+.goal-bar > span { display: block; height: 100%; background: var(--accent, #1f6f68); }
+.goal-chart { width: 100%; max-width: 40rem; height: auto; display: block; margin-top: .5rem; }
+.goal-col { fill: #8fb8b3; }
+.goal-col.met { fill: var(--accent, #1f6f68); }
+.goal-target { stroke: #b8860b; stroke-dasharray: 4 3; stroke-width: 1.5; }
