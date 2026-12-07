@@ -357,6 +357,12 @@ class Builder:
             who = esc(b.title + (f": {b.subtitle}" if b.subtitle else ""))
             head = (f'<h1 class="copyright-title">Copyright</h1><p class="cr-book"><em>{who}</em></p>'
                     f'<p class="cr-author">by {esc(b.author)}</p>')
+            if cr.get("file"):      # the author's own copyright wording (edited in the toolkit); the heading stays automatic
+                fch = self._text("copyright", spec)
+                body = self._imgs(fch.body, b.base) if fch is not None else ""
+                extra = "<p>Author edition. Contains working notes. Not for sale or distribution.</p>" if self.edition == "author" else ""
+                return [Page("copyright", "copyright.xhtml", "Copyright",
+                             '<section epub:type="copyright-page" class="copyright">' + head + body + extra + "</section>", False)]
             return [Page("copyright", "copyright.xhtml", "Copyright",
                          '<section epub:type="copyright-page" class="copyright">' + head
                          + "".join(f"<p>{x}</p>" for x in lines) + "</section>", False)]
@@ -378,7 +384,7 @@ class Builder:
             return [Page("ai_disclosure", "ai_disclosure.xhtml", t, page_html(cfgd, t), False)]
         if sid == "contents":
             return [Page("contents", "contents.xhtml", "Contents", "", False)]  # filled in later
-        if sid == "epigraph" and isinstance(b.data.get("epigraph"), dict) and b.data["epigraph"].get("quote"):
+        if sid == "epigraph" and isinstance(b.data.get("epigraph"), dict) and b.data["epigraph"].get("quote") and not spec.get("file"):
             e = b.data["epigraph"]
             attr = f'<p class="attr">{_inline(str(e["attribution"]))}</p>' if e.get("attribution") else ""
             return [Page("epigraph", "epigraph.xhtml", "Epigraph",
@@ -441,7 +447,7 @@ class Builder:
 
     def _cast(self, spec, title, fid) -> list[Page]:
         items = []
-        for it in spec.get("items", []):
+        for it in ([] if spec.get("file") else spec.get("items", [])):
             if isinstance(it, str):
                 items.append((it, ""))
             elif isinstance(it, dict) and it.get("name"):
@@ -457,7 +463,7 @@ class Builder:
         return [Page(fid, f"{fid}.xhtml", title, self._back(title, f'<dl class="cast">{dl}</dl>'))]
 
     def _glossary(self, spec, title) -> list[Page]:
-        items = [(str(i["term"]), str(i.get("definition", ""))) for i in spec.get("items", [])
+        items = [(str(i["term"]), str(i.get("definition", ""))) for i in ([] if spec.get("file") else spec.get("items", []))
                  if isinstance(i, dict) and i.get("term")]
         if items:
             dl = "".join(f"<dt>{esc(t)}</dt><dd>{_inline(d)}</dd>" for t, d in items)

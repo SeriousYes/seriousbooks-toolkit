@@ -29,7 +29,8 @@ def resolve_chapter(book: Book, rel: str) -> Path:
     path = (base / rel).resolve()
     if base not in path.parents:
         raise ConfigError("That file isn't a chapter in this book.")
-    allowed = {p.resolve() for p in book_files(book)}
+    from .matter import matter_files
+    allowed = {p.resolve() for p in book_files(book)} | matter_files(book)
     if path not in allowed:
         raise ConfigError("That file isn't a chapter in this book.")
     if not path.is_file():
