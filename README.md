@@ -12,6 +12,8 @@ A universal open-source author toolkit: draft checks to KDP-ready EPUB and print
 
 Source: [github.com/SeriousYes/seriousbooks-toolkit](https://github.com/SeriousYes/seriousbooks-toolkit).
 
+![Demo: open the sample book, build the EPUB, see the Contents page, a LitRPG box and the Royal Road preview](docs/images/demo.gif)
+
 Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yaml`; it builds a valid **EPUB3** (passes epubcheck) with a visible Contents page, front and back matter, and a KDP compliance report. It also does the paperback interior PDF, covers, launch graphics, web-serial exports, revision history, backups, a draft reviewer and a local GUI.
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
@@ -50,6 +52,8 @@ chmod +x install-seriousbooks.sh
 ```
 
 You can read the script before running it. It installs the toolkit into `~/seriousbooks`, creates your `_master` folder, and adds a launcher (a desktop app on Linux; the same app and Update launcher as above on a Mac). You need Python 3.10 or newer already installed (`python3 --version`). To update later, run the installer again. If the toolkit is open, the updater closes it, updates, and opens it again.
+
+<!-- TODO: once seriousbooks-toolkit is published on PyPI, change the pip install instructions below to `pip install seriousbooks-toolkit`. -->
 
 ## Advanced (manual install)
 
