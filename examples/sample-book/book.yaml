@@ -120,3 +120,11 @@ ai_disclosure:
 # typography:                 # uncomment to embed a bundled OFL font and apply a theme
 #   theme: classic            # classic | modern | fantasy | thriller | minimal
 #   # respect_reader: true
+
+# Saved box looks (invented). Use one with  style=ember  after the box word, e.g. ```quest style=ember Title.
+# frame = the eBook and paperback outline; bg = the Royal Road / picture colour (text and title bar are chosen for you).
+litrpg:
+  styles:
+    ember:
+      frame: double
+      bg: "#6a2418"

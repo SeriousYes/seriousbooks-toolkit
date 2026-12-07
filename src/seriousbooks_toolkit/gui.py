@@ -1236,7 +1236,7 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 typo = resolve(book, raw if raw is not None else {"theme": "classic"})
                 from .statbox import STYLES as _BS
                 bs = str((body or {}).get("box_style") or (book.box_style if book else "box"))
-                return S(200, {"html": preview_document(typo, box_style=bs if bs in _BS else "box"), "warnings": typo.warnings, "theme": typo.theme})
+                return S(200, {"html": preview_document(typo, box_style=bs if bs in _BS else "box", styles=book.box_styles if book else None), "warnings": typo.warnings, "theme": typo.theme})
             p = project_dir(q.get("path") or body.get("path", ""))
             if path == "/api/chapter":
                 from . import chapter_edit as che
@@ -1322,6 +1322,17 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 argv = ACTIONS[act](str(p), body.get("options") or {})
                 job_id = start_cli_job(argv, files_root=p)
                 return S(200, {"job": job_id, "running": True})
+            if path == "/api/blocks":
+                from . import png as pg
+                return S(200, {"blocks": pg.chapter_blocks(load_config(p), int(q.get("chapter") or 1))})
+            if path == "/api/box-png" and method == "POST":
+                from . import png as pg
+                b = body or {}
+                n = b.get("n")
+                book = load_config(p)
+                files = pg.export(book, int(b.get("chapter") or 1), int(n) if n else None, width=int(b.get("width") or 1080),
+                                  background=str(b.get("background") or "dark"))
+                return S(200, {"files": [str(f.relative_to(book.base)).replace("\\", "/") for f in files]})
             if path == "/file":
                 f = (p / q.get("rel", "")).resolve()
                 if p not in f.parents or not f.is_file() or any(x.startswith(".") for x in f.relative_to(p).parts):

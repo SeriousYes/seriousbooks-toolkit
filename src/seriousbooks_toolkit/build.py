@@ -485,6 +485,11 @@ class Builder:
     def _chapters(self, spec) -> list[Page]:
         b = self.book
         chapters = load_chapters(b.chapters_dir, self._scene_break(), b.interludes_enabled(), self.warnings)
+        from .statbox import undefined_styles
+        for i, c in enumerate(chapters, 1):
+            for name in undefined_styles(c.body, b.box_styles):
+                self.warnings.append(f"chapter {i} uses style={name} but no look called {name!r} is saved under litrpg: styles: in book.yaml; "
+                                     "the default look is used")
         parts = b.data.get("parts") or []
         parts_on = (b.data.get("sections") or {}).get("part_dividers", True)
         parts_on = parts_on.get("enabled", True) if isinstance(parts_on, dict) else parts_on
@@ -720,9 +725,9 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
         css += "\n" + (book.base / str(extra)).read_text(encoding="utf-8")
     fonts = []
     from .statbox import box_css
-    css += "\n" + box_css(book.box_style)
+    css += "\n" + box_css(book.box_style, book.box_styles)
     from .storyblocks import story_css
-    css += "\n" + story_css()
+    css += "\n" + story_css("double", book.box_styles)
     if bld.typo:
         from .typography import epub_css, font_files
         css += "\n" + epub_css(bld.typo)

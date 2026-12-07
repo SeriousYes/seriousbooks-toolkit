@@ -333,6 +333,19 @@ def cmd_import(a) -> int:
     return 0
 
 
+def cmd_box_png(a) -> int:
+    from . import png as pg
+    book = _book(a)
+    if a.list:
+        for b in pg.chapter_blocks(book, a.chapter):
+            print(f"  {b['n']}. {b['label']}" + (f": {b['title']}" if b["title"] else "") + f"  ({b['group']})")
+        return 0
+    files = pg.export(book, a.chapter, a.box, Path(a.output) if a.output else None, a.width, a.background)
+    for f in files:
+        print(f"wrote {f}")
+    return 0
+
+
 def cmd_codex(a) -> int:
     from . import codex as cx
     book = _book(a)
@@ -611,6 +624,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--import-bible", action="store_true", help="add characters and places from the Grok series bible and dramatis_personae")
     p.add_argument("--ignore", metavar="NAME", help="stop listing a word that is not a name"); p.add_argument("--merge", nargs=2, metavar=("SPELLING", "NAME"), help="count one spelling with another entry")
     p.add_argument("--event", metavar="CHAPTER:TITLE", help="add a timeline event")
+    p = add("box-png", cmd_box_png, "save a LitRPG box or story block from a chapter as a picture (PNG) for social posts")
+    p.add_argument("--chapter", type=int, default=1, help="chapter number (default 1)")
+    p.add_argument("--box", type=int, help="which box in the chapter (1, 2, ...); default all. Use --list to see them")
+    p.add_argument("--list", action="store_true", help="list the boxes in the chapter and stop")
+    p.add_argument("--width", type=int, default=1080, help="picture width in pixels (default 1080)")
+    p.add_argument("--background", choices=["dark", "light", "transparent"], default="dark")
+    p.add_argument("-o", "--output", help="folder for the pictures (default output/pictures)")
     p = add("social", cmd_social, "launch post copy, graphics and script ideas (never posts)")
     p.add_argument("--theme"); p.add_argument("--platforms"); p.add_argument("--no-grok", action="store_true"); p.add_argument("--model"); p.add_argument("-o", "--output")
     p = sub.add_parser("serial", help="web-serial exports, release schedule, .ics"); p.set_defaults(fn=cmd_serial)

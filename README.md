@@ -106,6 +106,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `grok book.yaml [--task listing\|blurb\|synopsis\|bible]` | Grok drafts for you to review. `listing` (default): description, 7 keywords, tagline, short blurb, characters into `grok-suggestions.md`. `blurb`: back-cover copy, short blurb, tagline, 3 hooks. `synopsis`: a summary per chapter plus short and full synopses. `bible`: characters, places, terms, timeline and open threads, with paste-ready `dramatis_personae:` and `glossary:`. The last three go to `output/grok-TASK.md`. |
 | `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
 | `codex book.yaml [NAME]` | Offline list of characters, places and recurring names with counts and first/last chapter; `NAME` shows every mention. `--type`, `--export`, `--import-bible`, `--ignore`, `--merge`, `--event 3:Title`. |
+| `box-png book.yaml [--chapter N --box N]` | Save a LitRPG box or story block as a PNG picture for social posts (`--list` shows them). |
 | `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
 | `history`, `snapshot -m`, `diff A B`, `restore REV` | Revision history, word-count trend, readable diffs, safe restore. |
 | `bump major\|minor\|patch book.yaml` | Bump `version:` in the config. |
@@ -182,9 +183,11 @@ version: 1.0.0              # enables versioned filenames, build numbers, CHANGE
 cover: cover/cover.jpg      # jpg/png; PNG, CMYK or gray covers are converted to RGB JPEG
 chapters_dir: chapters
 scene_break: "* * *"
-litrpg:                     # LitRPG boxes (see "LitRPG boxes" below)
+litrpg:                     # LitRPG boxes and saved looks (see "LitRPG boxes" below)
   box_style: box            # box | double | console | plain
   royalroad_width: 80       # Royal Road box width, percent
+  styles:                   # saved looks, used with style=NAME on a box or sign
+    ember: {frame: double, bg: "#6a2418"}
 extra_css: extra.css        # appended to the default stylesheet (checked by the KDP report)
 profile: true               # false = do not inherit ~/.config/seriousbooks-toolkit/author.yaml
 
@@ -504,6 +507,14 @@ Time limit: 10:30
 * **Title:** after the kind, or the first line of the box, or `# Title`, or `[Title]`. Quest, level-up, skill and item boxes get a default title. `Key: Value` is a row, a line without a colon is a centered message, `- text` a bullet, `---` a divider.
 * **`:::kind Title` ... `:::`** is the same thing without backticks. In `.docx` chapters put the opening line, one paragraph per box line and the closing line in their own paragraphs. `.txt` works too.
 * **Per-box style:** `style=double|box|console|plain` after the kind. Book default: `litrpg: {box_style: box}` in `book.yaml` (also a selector on the Typography tab).
+* **Saved styles:** name your own look under `litrpg: styles:` and use it with `style=name` on any box or sign. `frame` (box, double, console or plain) is the eBook and paperback outline; `bg` (with optional `bar` and `fg`) is the Royal Road and picture colour. If you give only `bg`, a readable text colour and title bar are chosen. Text that would be hard to read on its background is refused with a plain message, and a `style=name` that is not defined only gives a build warning and uses the default look. Also editable on the Typography tab.
+
+  ```yaml
+  litrpg:
+    styles:
+      ember: {frame: double, bg: "#6a2418"}
+  ```
+* **Pictures (PNG):** `box-png book.yaml --chapter 2 [--box 1] [--list] [--width 1080] [--background dark|light|transparent]` saves any box or story block as a PNG in `output/pictures/` (drawn with Pillow and the bundled fonts, no browser, no network). In the GUI: **Serial > Preview > Save a box as a picture**.
 
 One description, four renderings:
 

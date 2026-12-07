@@ -378,6 +378,39 @@ litrpg:
   royalroad_width: 80      # Royal Road table width, percent of the page
 ```
 
+### Saved box styles (your own looks)
+
+Want your quest boxes to be ember red, or your signs to look like old wood? Name a look once and reuse it. Open **Typography**, find **Saved box styles**, type a name (for example `ember`) and press **Add style**. Choose a **Frame** for the eBook and paperback, and a **Background** colour for Royal Road and for pictures. Leave **Choose title bar and text colours for me** ticked and the toolkit picks a text colour that is easy to read. Changes save as you make them.
+
+![The Saved box styles section on the Typography page, with one style called ember](images/box-styles.png)
+
+Then use it by name, after the box word:
+
+````
+```quest style=ember Relight the Lamp
+Objective: Find the keeper
+```
+````
+
+The look works on LitRPG boxes and on signs. If a chapter uses a name that has not been saved, the build shows a plain warning and uses the default look. If a text colour would be hard to read on its background, the toolkit says so and does not save it. In `book.yaml` it is:
+
+```yaml
+litrpg:
+  styles:
+    ember:
+      frame: double      # box | double | console | plain (the eBook and paperback outline)
+      bg: "#6a2418"      # Royal Road and pictures; bar: and fg: are optional
+```
+
+### Save a box as a picture
+
+Any LitRPG box or story block can be saved as a picture (PNG) for Patreon, a social post or a newsletter. On the **Serial** page press **Preview** on a chapter, then scroll to **Save a box as a picture**. Choose the page colour behind it (dark, light or transparent) and a width, then press **Save as picture** next to the box you want. The picture appears on the page and is saved in `output/pictures` in your book folder. Nothing is uploaded.
+
+![The Save a box as a picture panel under a Royal Road preview, with a text conversation drawn as a picture](images/png-export.png)
+
+From a terminal: `seriousbooks box-png book.yaml --chapter 2 --list` shows the boxes in a chapter, and `seriousbooks box-png book.yaml --chapter 2 --box 1 --width 1080` makes one picture (leave out `--box` for all of them). Pictures use the same colours as Royal Road (or your saved style) and the fonts that come with the toolkit.
+
+
 ## Serial
 
 **Serial** is for web-serial sites. The toolkit never posts for you. You copy a chapter and paste it into the site's own editor, and you use the site's own scheduler.

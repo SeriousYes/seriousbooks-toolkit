@@ -272,9 +272,10 @@ def inline(el, plain_links=True) -> str:
 
 
 class Converter:
-    def __init__(self, st, images: dict[str, bytes], width: float, height: float, box_style: str = "box"):
+    def __init__(self, st, images: dict[str, bytes], width: float, height: float, box_style: str = "box", box_styles: dict | None = None):
         self.st, self.images, self.w, self.h = st, images, width, height
         self.box_style = box_style
+        self.box_styles = box_styles or {}
 
     def convert(self, body: str, skip_h1: bool = False) -> list:
         root = etree.fromstring(f'<div xmlns="{XHTML}" xmlns:epub="http://www.idpf.org/2007/ops">{body}</div>')
@@ -365,7 +366,8 @@ class Converter:
     def box(self, el, cls: str):
         """A LitRPG box as a framed table that stays on one page when it can."""
         from reportlab.lib import colors
-        style = next((c[6:] for c in cls.split() if c.startswith("sbx-s-")), self.box_style)
+        from .statbox import frame_of
+        style = frame_of(next((c[6:] for c in cls.split() if c.startswith("sbx-s-")), self.box_style), self.box_styles, self.box_style)
         base = self.st["p0"]
         # "console" is a dashed frame in print: the PDF only uses the embedded book fonts (KDP wants every font embedded)
         size = base.fontSize * 0.92
@@ -460,7 +462,8 @@ class Converter:
                     items += [t, Spacer(1, 3)]
             block = [Spacer(1, gap)] + items + [Spacer(1, gap)]
             return [KeepTogether(block)] if len(items) <= 14 else block
-        style = next((c[6:] for c in cls.split() if c.startswith("sbs-s-")), "double")
+        from .statbox import frame_of
+        style = frame_of(next((c[6:] for c in cls.split() if c.startswith("sbs-s-")), "double"), self.box_styles, "double")
         mid = ParagraphStyle("sbs_sc", **{**common, "alignment": 1, "fontName": "Body-Bold"})
         head = ParagraphStyle("sbs_sh", **{**common, "alignment": 1, "fontName": "Body-Bold", "fontSize": size * 1.1, "leading": size * 1.5})
         rows, rules = [], []
@@ -567,7 +570,7 @@ def build_print_pdf(book: Book, out: Path | None = None, edition: str = "reader"
         doc = Doc(str(out), trim, margins, (book.title, book.author))
         w = trim[0] - margins[2] - margins[3]
         h = trim[1] - margins[0] - margins[1]
-        conv = Converter(st, images, w, h, box_style=book.box_style)
+        conv = Converter(st, images, w, h, box_style=book.box_style, box_styles=book.box_styles)
         toc = TableOfContents()
         toc.levelStyles = [ParagraphStyle("t0", fontName="Body", fontSize=size, leading=lead * 1.3)]
         toc.dotsMinLevel = 0

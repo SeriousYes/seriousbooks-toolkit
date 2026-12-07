@@ -68,7 +68,8 @@ def test_aliases_and_style_token():
     assert statbox.kind_of("SYS") == "system" and statbox.kind_of("level-up") == "levelup" and statbox.kind_of("python") is None
     b = statbox.parse_box("item", "style=double Rusty Key", "Rarity: Common")
     assert b.style == "double" and b.title == "Rusty Key"
-    assert statbox.parse_box("item", "style=nonsense Key", "A: b").title == "style=nonsense Key"
+    b = statbox.parse_box("item", "style=nonsense Key", "A: b")
+    assert b.style == "nonsense" and b.title == "Key"       # any name is read; an undefined one is flagged when the book is built
 
 
 def test_key_value_rules():

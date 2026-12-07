@@ -4,7 +4,7 @@ from __future__ import annotations
 import re
 import sys
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import yaml
@@ -40,6 +40,7 @@ class Book:
     grok_continuity_model: str = ""
     box_style: str = "box"             # default look of LitRPG boxes: box, double, console, plain (litrpg.box_style)
     rr_box_width: int = 80             # Royal Road box width in percent (litrpg.royalroad_width)
+    box_styles: dict = field(default_factory=dict)   # saved looks: litrpg.styles (name -> frame/bg/bar/fg)
     store: str = "kdp"                 # store preset: kdp, apple, kobo, google, d2d, generic (see stores.py)
     master_dir: Path | None = None     # the shared master folder this book inherits from, if any
     master_source: str = ""            # 'book.yaml' | 'SERIOUSBOOKS_MASTER' | 'setup profile' | 'parent folder'
@@ -174,6 +175,11 @@ def load_config(path: str | Path, use_profile: bool = True) -> Book:
     b.box_style = str(lit.get("box_style") or "box").strip().lower()
     if b.box_style not in _BOX_STYLES:
         raise ConfigError(f"litrpg.box_style must be one of {', '.join(_BOX_STYLES)}, got {b.box_style!r}")
+    from .statbox import normalize_styles as _norm_styles
+    try:
+        b.box_styles = _norm_styles(lit.get("styles"))
+    except ValueError as e:
+        raise ConfigError(str(e)) from e
     try:
         b.rr_box_width = int(lit.get("royalroad_width") or 80)
     except (TypeError, ValueError) as e:

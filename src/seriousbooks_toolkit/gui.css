@@ -811,3 +811,15 @@ p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
 .codex-tl { padding: 0.6rem 0; border-bottom: 1px solid var(--border); }
 .codex-tl-head { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
 .codex-tl-body { margin: 0.3rem 0 0 1.6rem; display: grid; gap: 0.15rem; }
+
+/* saved box styles and pictures of boxes */
+.bs-row { margin: 0.6rem 0; padding: 0.6rem 0.9rem; border: 1px solid var(--line, #cfd4d2); border-radius: 8px; display: flex; flex-wrap: wrap; gap: 0.6rem 1.1rem; align-items: center; }
+.bs-row legend { font-weight: 600; padding: 0 0.3rem; }
+.bs-row label { display: inline-flex; gap: 0.4rem; align-items: center; }
+.bs-row input[type=color] { width: 2.6rem; height: 2rem; padding: 0; border: 1px solid var(--line, #999); background: none; }
+.bs-sample { padding: 0.25rem 0.8rem; border-radius: 6px; font-weight: 600; }
+.bs-add { margin: 0.6rem 0 1rem; display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; }
+.pic-opts { display: flex; gap: 0.6rem 1rem; align-items: center; flex-wrap: wrap; margin: 0.4rem 0 0.8rem; }
+.pic-list { list-style: none; padding: 0; margin: 0 0 0.8rem; }
+.pic-list li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--line, #e1e4e2); }
+.pic-preview { max-width: min(100%, 540px); border: 1px solid var(--line, #bbb); border-radius: 8px; margin-top: 0.4rem; }

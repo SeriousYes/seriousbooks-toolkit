@@ -302,9 +302,13 @@ def has_stories(body_html: str) -> bool:
 
 
 # ---- Royal Road --------------------------------------------------------------------------------------------------
-def to_royalroad_html(s: Story, width: int = 80, colors: dict | None = None) -> str:
+def to_royalroad_html(s: Story, width: int = 80, styles: dict | None = None) -> str:
     """Tables keep their look after Royal Road's cleaner (inline background-color, color, text-align only)."""
-    c = {**RR, **(colors or {})}
+    c = dict(RR)
+    if s.kind == "sign" and styles and styles.get(s.style, {}).get("bg"):      # a saved look recolours the sign
+        from .statbox import style_colors
+        bg, _bar, fg = style_colors(None, styles[s.style])
+        c["sign"] = (bg, fg)
 
     def cell(kind: str, align: str, inner: str, extra: str = "") -> str:
         bg, fg = c[kind]
@@ -393,7 +397,7 @@ _SIGN_FRAMES = {
 }
 
 
-def story_css(default_style: str = "double") -> str:
+def story_css(default_style: str = "double", styles: dict | None = None) -> str:
     """Relative units only; no colours (the reader's own text colour is used), so dark mode just works."""
     if default_style not in _SIGN_FRAMES:
         default_style = "double"
@@ -420,4 +424,7 @@ def story_css(default_style: str = "double") -> str:
     ]
     for name, decl in _SIGN_FRAMES.items():
         lines.append(f".sbs-sign.sbs-s-{name} {{ {decl} }}")
+    from .statbox import frame_of
+    for name in (styles or {}):
+        lines.append(f".sbs-sign.sbs-s-{name} {{ {_SIGN_FRAMES[frame_of(name, styles, 'double')]} }}")
     return "\n".join(lines) + "\n"

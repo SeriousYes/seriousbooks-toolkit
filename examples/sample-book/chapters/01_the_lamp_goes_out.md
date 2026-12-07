@@ -30,7 +30,7 @@ By order of the Marrow Bay Harbor Board
 
 Wren read the little brass plate on the lamp's housing, which had never once been wrong. Then she did what the plate suggested, which was nothing at all, loudly.
 
-```quest Relight the Lamp
+```quest style=ember Relight the Lamp
 Objective: Find out who put it out
 Time limit: One night
 Reward: The respect of one (1) gull

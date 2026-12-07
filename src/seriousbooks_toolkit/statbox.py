@@ -55,6 +55,102 @@ DEFAULT_STYLE = "box"
 
 _KEY_MAX = 40
 
+# ---- saved (custom) box looks: litrpg: styles: NAME: {frame, bg, bar, fg} -----------------------------------------
+STYLE_KEYS = ("frame", "bg", "bar", "fg")
+_HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
+
+
+def _hex6(c: str) -> str:
+    c = c.strip().lower()
+    return "#" + "".join(ch * 2 for ch in c[1:]) if len(c) == 4 else c
+
+
+def _rgb(c: str) -> tuple:
+    return tuple(int(c[i:i + 2], 16) for i in (1, 3, 5))
+
+
+def _darker(c: str, f: float = 0.65) -> str:
+    return "#%02x%02x%02x" % tuple(int(v * f) for v in _rgb(c))
+
+
+def normalize_styles(raw) -> dict:
+    """Check the `litrpg: styles:` mapping. Returns {name: {frame, bg, bar, fg}} (only what was given).
+    Raises ValueError with a plain-words message. Text must stay readable on its background."""
+    if raw in (None, ""):
+        return {}
+    if not isinstance(raw, dict):
+        raise ValueError("litrpg.styles must be a list of named looks, for example styles: {ember: {bg: '#5a1f1f'}}")
+    from .rrpreview import contrast
+    out: dict = {}
+    for name, spec in raw.items():
+        n = str(name).strip().lower()
+        if not re.fullmatch(r"[a-z][a-z0-9_-]{0,23}", n):
+            raise ValueError(f"litrpg.styles: the name {name!r} must start with a letter and use only letters, numbers, - and _ (up to 24)")
+        if n in STYLES:
+            raise ValueError(f"litrpg.styles: {n!r} is already a built-in look ({', '.join(STYLES)}); pick another name")
+        if not isinstance(spec, dict):
+            raise ValueError(f"litrpg.styles.{n} must have settings such as bg: '#5a1f1f'")
+        bad = [k for k in spec if k not in STYLE_KEYS + ("title",)]
+        if bad:
+            raise ValueError(f"litrpg.styles.{n}: unknown setting {bad[0]!r}. Use frame, bg, bar or fg")
+        d: dict = {}
+        if spec.get("frame"):
+            frame = str(spec["frame"]).strip().lower()
+            if frame not in STYLES:
+                raise ValueError(f"litrpg.styles.{n}.frame must be one of {', '.join(STYLES)}, got {frame!r}")
+            d["frame"] = frame
+        for k in ("bg", "bar", "fg"):
+            if spec.get(k):
+                v = str(spec[k]).strip()
+                if not _HEX.match(v):
+                    raise ValueError(f"litrpg.styles.{n}.{k} must be a colour like #5a1f1f, got {v!r}")
+                d[k] = _hex6(v)
+        if (d.get("bar") or d.get("fg")) and not d.get("bg"):
+            raise ValueError(f"litrpg.styles.{n}: add a background colour (bg) too, so the text colour can be checked for readability")
+        if d.get("bg"):
+            bg, bar, fg = style_colors(None, d)
+            for label, back in (("bg", bg), ("bar", bar)):
+                if contrast(_rgb(fg), _rgb(back)) < 4.5:
+                    raise ValueError(f"litrpg.styles.{n}: the text colour {fg} is hard to read on the {label} colour {back}. "
+                                     "Pick a lighter text colour or a darker background (or the other way round)")
+        out[n] = d
+    return out
+
+
+def _lighter(c: str, f: float = 0.35) -> str:
+    return "#%02x%02x%02x" % tuple(int(v + (255 - v) * f) for v in _rgb(c))
+
+
+def style_colors(kind: str | None, custom: dict | None) -> tuple:
+    """(cell background, title-bar background, text) for the Royal Road table and the picture export.
+    Given only a background, the text is light or dark (whichever reads better) and the bar is a shade of it."""
+    k = KINDS.get(kind or "", KINDS["system"])
+    custom = custom or {}
+    if not custom.get("bg"):
+        return k["bg"], k["bar"], k["fg"]
+    from .rrpreview import contrast
+    bg = custom["bg"]
+    light = contrast((242, 242, 242), _rgb(bg)) >= contrast((22, 22, 22), _rgb(bg))
+    fg = custom.get("fg") or ("#f2f2f2" if light else "#161616")
+    bar = custom.get("bar") or (_darker(bg) if light else _lighter(bg))
+    return bg, bar, fg
+
+
+def frame_of(name: str, styles: dict | None, default: str = DEFAULT_STYLE) -> str:
+    """The built-in frame (box, double, console, plain) a style name stands for."""
+    name = (name or "").lower()
+    if name in STYLES:
+        return name
+    if styles and name in styles:
+        return styles[name].get("frame") or default
+    return default if default in STYLES else DEFAULT_STYLE
+
+
+def undefined_styles(body_html: str, styles: dict | None) -> list[str]:
+    """Style names used in a chapter (`style=NAME`) that are neither built in nor saved."""
+    used = set(re.findall(r"\bsb[xs]-s-([a-z0-9_-]+)", body_html))
+    return sorted(u for u in used if u not in STYLES and u not in (styles or {}))
+
 
 @dataclass
 class Box:
@@ -86,9 +182,9 @@ def parse_box(kind: str, info: str, body: str) -> Box:
     box = Box(kind=kind)
     words = []
     for tok in (info or "").split():
-        m = re.match(r"(?i)^style=([a-z]+)$", tok)
-        if m and m.group(1).lower() in STYLES:
-            box.style = m.group(1).lower()
+        m = re.match(r"(?i)^style=([a-z][a-z0-9_-]{0,23})$", tok)
+        if m:
+            box.style = m.group(1).lower()           # a built-in look or one saved under litrpg: styles:
         else:
             words.append(tok)
     title = " ".join(words).strip()
@@ -164,7 +260,7 @@ def to_epub_html(box: Box) -> str:
     return "".join(out)
 
 
-_DIV = re.compile(r'<div class="sbx sbx-(?P<kind>[a-z]+)(?: sbx-s-(?P<style>[a-z]+))?"[^>]*>(?P<inner>.*?)</div>', re.S)
+_DIV = re.compile(r'<div class="sbx sbx-(?P<kind>[a-z]+)(?: sbx-s-(?P<style>[a-z0-9_-]+))?"[^>]*>(?P<inner>.*?)</div>', re.S)
 
 
 def _unesc(s: str) -> str:
@@ -201,13 +297,13 @@ def has_boxes(body_html: str) -> bool:
 
 
 # ---- Royal Road ----------------------------------------------------------------------------
-def to_royalroad_html(box: Box, width: int = 80, default_style: str = DEFAULT_STYLE) -> str:
+def to_royalroad_html(box: Box, width: int = 80, default_style: str = DEFAULT_STYLE, styles: dict | None = None) -> str:
     """A table that keeps its look after Royal Road's cleaner: only background-color, color and
     text-align are used, no classes, no border CSS (Royal Road draws its own border)."""
-    k = KINDS[box.kind]
-    style = box.style or default_style
-    cell = f"background-color:{k['bg']};color:{k['fg']}"
-    bar = f"background-color:{k['bar']};color:{k['fg']}"
+    bg, barbg, fg = style_colors(box.kind, (styles or {}).get(box.style))
+    style = frame_of(box.style or default_style, styles, default_style)
+    cell = f"background-color:{bg};color:{fg}"
+    bar = f"background-color:{barbg};color:{fg}"
     mono = style == "console"
 
     def txt(s: str) -> str:
@@ -280,7 +376,7 @@ _FRAMES = {
 }
 
 
-def box_css(default_style: str = DEFAULT_STYLE) -> str:
+def box_css(default_style: str = DEFAULT_STYLE, styles: dict | None = None) -> str:
     """Relative units only; no colours (the reader's own text colour is used), so dark mode just works.
     The book's default look is on every box; a per-box style class overrides it."""
     if default_style not in STYLES:
@@ -300,4 +396,6 @@ def box_css(default_style: str = DEFAULT_STYLE) -> str:
     ]
     for name, decl in _FRAMES.items():
         lines.append(f".sbx.sbx-s-{name} {{ {decl} }}")
+    for name, spec in (styles or {}).items():           # saved looks use one of the frames (colours are for Royal Road and pictures)
+        lines.append(f".sbx.sbx-s-{name} {{ {_FRAMES[frame_of(name, styles, default_style)]} }}")
     return "\n".join(lines) + "\n"

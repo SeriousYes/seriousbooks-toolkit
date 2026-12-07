@@ -416,11 +416,11 @@ def print_font_paths(typo: Typography, role: str = "body") -> list[str]:
     return [get("regular"), get("bold"), get("italic"), get("bolditalic", "italic", "bold")]
 
 
-def preview_document(typo: Typography, title: str = "Chapter Title", box_style: str = "box") -> str:
+def preview_document(typo: Typography, title: str = "Chapter Title", box_style: str = "box", styles: dict | None = None) -> str:
     """Standalone HTML for the GUI live preview (base size is set on the preview canvas only)."""
     from .statbox import box_css, parse_box, to_epub_html
     from .storyblocks import story_css
-    css = box_css(box_style) + story_css() + epub_css(typo)
+    css = box_css(box_style, styles) + story_css("double", styles) + epub_css(typo)
     # Preview canvas uses a pixel base so em-based CSS is visible; the EPUB itself does not set a px font size.
     num = format_chapter_number(1, typo.number_style)
     head = chapter_heading(title, 1, typo)

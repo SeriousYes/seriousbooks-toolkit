@@ -1587,6 +1587,10 @@ const VIEWS = {
         ${fieldSelect("ty_box", "LitRPG box style", sel("ty_box", SCH.box_styles || { box: "Frame" }, (d.litrpg || {}).box_style || "box"))}
         <div class="save-bar"><button class="btn primary" type="submit">Save typography</button></div>
       </form>
+      <h3>Saved box styles</h3>
+      <p class="lede">Name a look once and reuse it on any LitRPG box or sign by writing <code>style=name</code> after the box word, for example <code>\`\`\`quest style=ember Relight the Lamp</code>. The frame is used in the eBook and paperback; the colours are used on Royal Road and in pictures.</p>
+      <div id="bs-list"></div>
+      <div class="bs-add"><label for="bs-name">New style name</label> <input id="bs-name" type="text" maxlength="24" placeholder="e.g. ember"> <button type="button" class="btn secondary" id="bs-add">Add style</button></div>
       <h3>Preview</h3>
       <p id="tywarn" role="status"></p>
       <iframe id="typrev" title="Typography preview" sandbox="allow-same-origin"></iframe>`;
@@ -1619,6 +1623,52 @@ const VIEWS = {
       try { await api("/api/settings", { path: proj, data }); say("Typography saved."); await preview(); }
       catch (er) { say("Not saved: " + er.message, "error"); }
     };
+    const bsData = JSON.parse(JSON.stringify((d.litrpg || {}).styles || {}));
+    const frames = SCH.box_styles || { box: "Frame" };
+    const bsRender = () => {
+      const names = Object.keys(bsData);
+      $("#bs-list").innerHTML = names.length ? names.map(n => {
+        const s = bsData[n], auto = !(s.bar || s.fg);
+        return `<fieldset class="bs-row" data-bs="${esc(n)}"><legend>${esc(n)}</legend>
+          <label>Frame <select data-k="frame"><option value="">(book default)</option>${Object.entries(frames).map(([k, l]) => `<option value="${esc(k)}"${s.frame === k ? " selected" : ""}>${esc(k)}</option>`).join("")}</select></label>
+          <label>Background <input type="color" data-k="bg" value="${esc(s.bg || "#1c3557")}"></label>
+          <label class="bs-auto"><input type="checkbox" data-k="auto"${auto ? " checked" : ""}> Choose title bar and text colours for me</label>
+          <label>Title bar <input type="color" data-k="bar" value="${esc(s.bar || "#122640")}"${auto ? " disabled" : ""}></label>
+          <label>Text <input type="color" data-k="fg" value="${esc(s.fg || "#e4ecf7")}"${auto ? " disabled" : ""}></label>
+          <span class="bs-sample" style="background:${esc(s.bg || "#1c3557")};color:${esc(s.fg || "#f2f2f2")}">Sample text</span>
+          <button type="button" class="btn secondary" data-bsdel="${esc(n)}">Remove</button></fieldset>`;
+      }).join("") : `<p class="dash-note">No saved styles yet.</p>`;
+      $("#bs-list").querySelectorAll("[data-bsdel]").forEach(b => { b.onclick = () => { delete bsData[b.dataset.bsdel]; bsSave(); }; });
+      $("#bs-list").querySelectorAll(".bs-row").forEach(row => row.querySelectorAll("input,select").forEach(el => el.addEventListener("change", () => {
+        const q = k => row.querySelector(`[data-k="${k}"]`);
+        const o = {};
+        if (q("frame").value) o.frame = q("frame").value;
+        o.bg = q("bg").value;
+        if (!q("auto").checked) { o.bar = q("bar").value; o.fg = q("fg").value; }
+        bsData[row.dataset.bs] = o;
+        bsSave();
+      })));
+    };
+    const bsSave = async () => {
+      try {
+        const data = await api("/api/settings?path=" + encodeURIComponent(proj));
+        data.litrpg = Object.assign({}, data.litrpg || {});
+        if (Object.keys(bsData).length) data.litrpg.styles = bsData; else delete data.litrpg.styles;
+        if (!Object.keys(data.litrpg).length) delete data.litrpg;
+        await api("/api/settings", { path: proj, data });
+        say("Saved box styles.");
+      } catch (er) { say("Not saved: " + er.message, "error"); }
+      bsRender();
+    };
+    $("#bs-add").onclick = () => {
+      const n = $("#bs-name").value.trim().toLowerCase();
+      if (!/^[a-z][a-z0-9_-]{0,23}$/.test(n)) { say("Use a short name: letters, numbers, - or _, starting with a letter.", "error"); return; }
+      if (frames[n]) { say(n + " is a built-in look. Pick another name.", "error"); return; }
+      if (!bsData[n]) bsData[n] = { bg: "#5a1f1f" };
+      $("#bs-name").value = "";
+      bsSave();
+    };
+    bsRender();
     preview();
   },
 
@@ -2602,7 +2652,37 @@ async function showRrPreview(index, platform, ch) {
     <div class="card rr-flags"><h3>What ${esc(site)} would change</h3>
       ${flags ? `<ul class="rr-flag-list">${flags}</ul>` : `<p class="dash-note">Nothing found. Everything in this chapter should survive as written.</p>`}
     </div>
-    <div class="rr-stage"><iframe id="rr-frame" class="rr-frame" title="Royal Road preview" sandbox=""></iframe></div>`;
+    <div class="rr-stage"><iframe id="rr-frame" class="rr-frame" title="Royal Road preview" sandbox=""></iframe></div>
+    <div class="card" id="pic-card" hidden>
+      <h3>Save a box as a picture</h3>
+      <p class="dash-note">For Patreon, social posts or a newsletter. Pictures are saved in your book's <code>output/pictures</code> folder. Nothing is uploaded.</p>
+      <div class="pic-opts">
+        <label for="pic-bg">Page behind it</label>
+        <select id="pic-bg"><option value="dark">Dark</option><option value="light">Light</option><option value="transparent">Transparent</option></select>
+        <label for="pic-w">Width</label>
+        <select id="pic-w"><option value="1080">1080 px (social post)</option><option value="1600">1600 px (large)</option><option value="720">720 px (small)</option></select>
+      </div>
+      <ul class="pic-list" id="pic-list"></ul>
+      <div id="pic-out" role="status"></div>
+    </div>`;
+  (async () => {
+    try {
+      const bl = (await api("/api/blocks?path=" + encodeURIComponent(proj) + "&chapter=" + index)).blocks || [];
+      if (!bl.length) return;
+      $("#pic-card").hidden = false;
+      $("#pic-list").innerHTML = bl.map(b => `<li><span>${esc(b.label)}${b.title ? ": " + esc(b.title) : ""} <span class="dash-note">(${esc(b.group)})</span></span>
+        <button type="button" class="btn secondary" data-pic="${b.n}">Save as picture</button></li>`).join("");
+      $("#pic-list").querySelectorAll("[data-pic]").forEach(btn => { btn.onclick = async () => {
+        try {
+          const r = await api("/api/box-png", { path: proj, chapter: index, n: Number(btn.dataset.pic), width: Number($("#pic-w").value), background: $("#pic-bg").value });
+          const rel = r.files[0];
+          const url = "/file?path=" + encodeURIComponent(proj) + "&rel=" + encodeURIComponent(rel) + "&t=" + T + "&v=" + Date.now();
+          $("#pic-out").innerHTML = `<p>Saved <code>${esc(rel)}</code>. <a href="${url}" download>Download it</a>.</p><img class="pic-preview" src="${url}&inline=1" alt="The saved picture of the box">`;
+          say("Saved " + rel);
+        } catch (e) { say("Couldn't make the picture: " + e.message, "error"); }
+      }; });
+    } catch (_) { /* no boxes, or an older chapter: the card stays hidden */ }
+  })();
   const apply = () => {
     $("#rr-frame").srcdoc = theme === "dark" ? r.dark : r.light;
     $("#rr-frame").classList.toggle("phone", phone);

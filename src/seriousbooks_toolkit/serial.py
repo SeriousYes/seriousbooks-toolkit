@@ -70,11 +70,11 @@ def render_chapter(book: Book, ch: Chapter, idx: int, platform: str, fmt: str | 
     plain_html = sb.transform_stories(sx.transform_boxes(body_html, sx.to_text_block), sb.to_text_block)   # boxes as plain lines
     if fmt == "html":
         if platform == "royalroad":
-            box = lambda b: sx.to_royalroad_html(b, book.rr_box_width, book.box_style)  # noqa: E731
+            box = lambda b: sx.to_royalroad_html(b, book.rr_box_width, book.box_style, book.box_styles)  # noqa: E731
         else:
             box = sx.to_quote_html
         body = sx.transform_boxes(body_html, box)
-        body = sb.transform_stories(body, (lambda s: sb.to_royalroad_html(s, book.rr_box_width)) if platform == "royalroad" else sb.to_quote_html)
+        body = sb.transform_stories(body, (lambda s: sb.to_royalroad_html(s, book.rr_box_width, book.box_styles)) if platform == "royalroad" else sb.to_quote_html)
         wrap = lambda n: f"<blockquote><p><em>{ESC(n)}</em></p></blockquote>"  # noqa: E731
     else:
         text = re.sub(r"</p>\s*", "\n\n", re.sub(r"<br\s*/?>", "\n", plain_html))
