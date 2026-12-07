@@ -18,7 +18,7 @@ Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yam
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
 
-v0.15.0. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
+v0.15.1. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
 
 ## Install (Windows)
 
@@ -33,7 +33,7 @@ The installer puts the program in `C:\Users\YourName\seriousbooks` and creates a
 
 To update later, open the Start menu and choose **Update SeriousBooks Toolkit**. If the toolkit is open, the updater closes it, updates, and opens it again. The toolkit shows a small banner when a new version is out. It checks GitHub at most once a day with a short timeout, says nothing when you're offline, and you can turn it off under **About** (or set `SERIOUSBOOKS_NO_UPDATE_CHECK=1`). To remove the program, choose **Uninstall SeriousBooks Toolkit**. Uninstall never deletes your books or the `_master` folder.
 
-The [latest release](https://github.com/SeriousYes/seriousbooks-toolkit/releases/latest) also has a Windows install zip (**SeriousBooks-Toolkit-0.15.0-windows-install.zip**) with this installer, so you can download it from there too.
+The [latest release](https://github.com/SeriousYes/seriousbooks-toolkit/releases/latest) also has a Windows install zip (**SeriousBooks-Toolkit-0.15.1-windows-install.zip**) with this installer, so you can download it from there too.
 
 ### Mac (double-click)
 

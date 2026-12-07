@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.1
+
+- Help wiki: links to the [help wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki) in the README (top and Contact), a **Help wiki** card on the GUI About page, a **Help wiki** link in the sidebar, and a link in the user guide.
+- Demo: a short animated demo (open the invented sample book, build the EPUB, see the Contents page, a LitRPG box and the Royal Road preview) near the top of the README and in the wiki.
+- PyPI: the package is set up for PyPI (`pip install seriousbooks-toolkit`), with complete package metadata and a GitHub Actions workflow that publishes to PyPI with Trusted Publishing when a release is published.
+
 ## 0.15.0
 
 - Writing checks (no AI): a new **Writing checks** page (and `seriousbooks writing book.yaml`) looks at each chapter and the whole book for words and phrases repeated close together, overused -ly adverbs, filler words (just, really, very, that, suddenly and others; the list can be changed), very long sentences, repeated sentence openers and fancy dialogue tags instead of "said". Each issue shows a snippet with the spot highlighted and an **Open in editor** button that jumps to it. Limits can be set for one book or as a master default for all books. **Mark as fine** hides a false alarm for that book (saved in `writing-ignore.yaml`), and a word can be ignored everywhere. Text inside LitRPG boxes and story blocks is not checked.

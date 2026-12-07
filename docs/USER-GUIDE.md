@@ -4,7 +4,7 @@ This guide is for indie authors who want to use the toolkit's app, not the comma
 
 The screenshots use the toolkit's invented sample book, *The Lighthouse at Marrow Bay* by Sam Example. They are not from a real manuscript.
 
-**Version described here:** 0.15.0
+**Version described here:** 0.15.1
 
 **Help wiki:** shorter help pages for every part of the app are on the [wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki).
 
