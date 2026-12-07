@@ -643,6 +643,16 @@ SeriousBooks Toolkit is optional donationware: free and MIT licensed, with no lo
 
 The Sponsor button on the GitHub repo points at the same X Money and Ko-fi links.
 
+## Contact
+
+Questions, feedback, bug reports and ideas for new features are welcome:
+
+- X: [@Seriousyes](https://x.com/Seriousyes)
+- Instagram: [@yes.serious](https://www.instagram.com/yes.serious/)
+- GitHub: [github.com/SeriousYes](https://github.com/SeriousYes)
+- Bugs and feature requests: [github.com/SeriousYes/seriousbooks-toolkit/issues](https://github.com/SeriousYes/seriousbooks-toolkit/issues)
+- Email: [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com)
+
 ## License
 
 MIT, copyright Yes Serious. See [`LICENSE`](https://github.com/SeriousYes/seriousbooks-toolkit/blob/master/LICENSE).

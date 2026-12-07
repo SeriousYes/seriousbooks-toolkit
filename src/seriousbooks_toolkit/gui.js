@@ -2927,10 +2927,21 @@ grok:
         <h3>Support this project (optional)</h3>
         <p>If it saves you time you can chip in, but you never have to. This project is optional donationware.</p>
         <ul>
-          <li>X Money: <a href="https://x.com/i/money/pay/Seriousyes">https://x.com/i/money/pay/Seriousyes</a></li>
-          <li>Ko-fi: <a href="https://ko-fi.com/SeriousYes">https://ko-fi.com/SeriousYes</a></li>
+          <li>X Money: <a href="https://x.com/i/money/pay/Seriousyes" target="_blank" rel="noopener noreferrer">https://x.com/i/money/pay/Seriousyes</a></li>
+          <li>Ko-fi: <a href="https://ko-fi.com/SeriousYes" target="_blank" rel="noopener noreferrer">https://ko-fi.com/SeriousYes</a></li>
         </ul>
         <p>Other ways to help: report bugs, share it with another author, or send a pull request.</p>
+      </div>
+      <div class="card" id="about-contact">
+        <h3>Contact the author</h3>
+        <p>Made by Yes Serious. Say hello, or tell me about a bug or an idea for a new feature:</p>
+        <ul>
+          <li>X: <a href="https://x.com/Seriousyes" target="_blank" rel="noopener noreferrer">@Seriousyes</a></li>
+          <li>Instagram: <a href="https://www.instagram.com/yes.serious/" target="_blank" rel="noopener noreferrer">@yes.serious</a></li>
+          <li>GitHub: <a href="https://github.com/SeriousYes" target="_blank" rel="noopener noreferrer">github.com/SeriousYes</a></li>
+          <li>Bugs and feature requests: <a href="https://github.com/SeriousYes/seriousbooks-toolkit/issues" target="_blank" rel="noopener noreferrer">github.com/SeriousYes/seriousbooks-toolkit/issues</a></li>
+          <li>Email: <a href="mailto:seriousyes@mail.grokbot.com">seriousyes&#64;mail.grokbot.com</a></li>
+        </ul>
       </div>
       <div class="card">
         <h3>Updates</h3>

@@ -596,7 +596,9 @@ A **Record revision** button takes a named snapshot when you want one, even if y
 
 If something goes wrong, the diagnostic log is the first place to look. It records what you ran, how long it took, and any error. It does not store your API key or your book text.
 
-![The About page, showing the version number, the update checkbox, and the diagnostic log with Open log and Copy log for support](images/about.png)
+![The About page, showing the version number, a Contact the author card with links to X, Instagram, GitHub, the issue tracker and email, the update checkbox, and the diagnostic log with Open log and Copy log for support](images/about-contact.png)
+
+The **Contact the author** card on this page lists X, Instagram, GitHub and the issue tracker for bugs and feature requests. These links open in your normal web browser.
 
 On the **About** page you will find:
 
@@ -641,3 +643,7 @@ To update, run the installer again. If the toolkit is open, the updater closes i
 ---
 
 SeriousBooks Toolkit is free and MIT licensed, copyright Yes Serious. Optional donations and the full technical reference live in the [README](../README.md).
+
+## Contact
+
+To reach the author, Yes Serious: X [@Seriousyes](https://x.com/Seriousyes), Instagram [@yes.serious](https://www.instagram.com/yes.serious/), GitHub [github.com/SeriousYes](https://github.com/SeriousYes). email [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com). For bugs and feature requests use [the issue tracker](https://github.com/SeriousYes/seriousbooks-toolkit/issues). The same links are on the GUI **About** page under **Contact the author**. Links open in your normal web browser.
