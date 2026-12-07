@@ -1406,6 +1406,17 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 book = load_config(p)
                 plat = (q.get("platform") or (body or {}).get("platform") or "royalroad").strip() or "royalroad"
                 return S(200, sr.paste_pack(book, plat))
+            if path == "/api/history":
+                from . import revisions as rv
+                return S(200, {"rows": rv.history_rows(load_config(p))})
+            if path == "/api/diff":
+                from . import revisions as rv
+                a_ref = (q.get("a") or "prev").strip() or "prev"
+                b_ref = (q.get("b") or "working").strip() or "working"
+                try:
+                    return S(200, rv.diff_data(load_config(p), a_ref, b_ref))
+                except Exception as e:  # noqa: BLE001 - shown to the user as text
+                    return S(400, {"error": str(e)})
             if path == "/api/status":
                 book = load_config(p)
                 try:

@@ -196,6 +196,79 @@ def _worddiff(a: str, b: str, md: bool = True) -> tuple[str, int, int]:
     return " ".join(parts), add, rem
 
 
+_LIST_SHORT = 6000
+
+
+def _seg(kind, text):
+    return {"kind": kind, "text": text}
+
+
+def _worddiff_segments(ta: list[str], tb: list[str]) -> tuple[list[dict], int, int]:
+    """Word-level diff as plain segments (kind: same | del | add), for the GUI to render."""
+    sm = difflib.SequenceMatcher(None, ta, tb, autojunk=False)
+    segs, add, rem = [], 0, 0
+    for op, i1, i2, j1, j2 in sm.get_opcodes():
+        if op == "equal":
+            seg = ta[i1:i2]
+            segs.append(_seg("same", " ".join(seg) if len(seg) <= 24 else " ".join(seg[:10]) + " ... " + " ".join(seg[-10:])))
+        else:
+            if i2 > i1:
+                rem += i2 - i1
+                segs.append(_seg("del", " ".join(ta[i1:i2])))
+            if j2 > j1:
+                add += j2 - j1
+                segs.append(_seg("add", " ".join(tb[j1:j2])))
+    return segs, add, rem
+
+
+def diff_data(book: Book, a_ref="prev", b_ref="head", file: str | None = None) -> dict:
+    """Like diff_report, but as data for the GUI: files table plus word-level segments per file."""
+    A = get_rev(book, a_ref)
+    if str(b_ref).lower() in ("working", "now"):
+        B = {"id": "working", "time": "now", "message": "working copy", "files": {}}
+        for p in tracked_files(book):
+            data = p.read_bytes()
+            rel = p.relative_to(book.base).as_posix()
+            B["files"][rel] = _hash(data)
+            (sdir(book) / "objects" / B["files"][rel][:2]).mkdir(parents=True, exist_ok=True)
+            o = sdir(book) / "objects" / B["files"][rel][:2] / B["files"][rel]
+            if not o.exists():
+                o.write_bytes(data)
+    else:
+        B = get_rev(book, b_ref)
+    files = []
+    for n in sorted(set(A["files"]) | set(B["files"])):
+        ha, hb = A["files"].get(n), B["files"].get(n)
+        if ha == hb or (file and file not in n):
+            continue
+        status = "added" if ha is None else "removed" if hb is None else "changed"
+        ta = _text_of(n, blob(book, ha)) if ha and n.lower().endswith(TEXT_EXT) else ""
+        tb = _text_of(n, blob(book, hb)) if hb and n.lower().endswith(TEXT_EXT) else ""
+        wa, wb = len(ta.split()), len(tb.split())
+        segs, add, rem, ud = [], 0, 0, []
+        if n.lower().endswith(TEXT_EXT) and (ta or tb):
+            segs, add, rem = _worddiff_segments(ta.split(), tb.split())
+            ud = list(difflib.unified_diff(ta.splitlines(), tb.splitlines(), f"r{A['id']}/{n}", f"{B['id']}/{n}", lineterm="", n=1))
+        files.append({"file": n, "status": status, "before": wa, "after": wb, "change": wb - wa,
+                      "added": add, "removed": rem, "segments": segs, "line_diff": ud[:200], "has_text": bool(segs or ud)})
+    bid = f"r{B['id']}" if B["id"] != "working" else "working copy"
+    return {"title": f"r{A['id']} to {bid}",
+            "from": {"id": f"r{A['id']}", "time": A["time"], "message": A["message"]},
+            "to": {"id": bid, "time": B["time"], "message": B["message"]},
+            "files": files, "summary": f"{len(files)} file(s) differ."}
+
+
+def history_rows(book: Book) -> list[dict]:
+    """The revision history as data (newest first), for the GUI table."""
+    out, prev = [], 0
+    for r in revisions(book):
+        out.append({"rev": f"r{r['id']}", "id": r["id"], "date": r["time"].replace("T", " "), "version": r["version"] or "",
+                    "build": r["build"] or "", "words": r["total_words"], "change": r["total_words"] - prev,
+                    "message": r["message"], "git": r["git"] or ""})
+        prev = r["total_words"]
+    return list(reversed(out))
+
+
 def diff_report(book: Book, a_ref="prev", b_ref="head", fmt: str = "md", file: str | None = None) -> str:
     A = get_rev(book, a_ref)
     if str(b_ref).lower() in ("working", "now"):

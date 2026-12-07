@@ -874,3 +874,24 @@ html[data-theme="dark"] .tr-warn { background: #5a4310; }
 .cx-rn-list li { margin: .15rem 0; }
 .cx-rn-list mark { background: #ffe58a; color: inherit; }
 .codex-rename { margin: .8rem 0; }
+
+/* History: revision table and rendered diff */
+table.hist-table { border-collapse: collapse; width: 100%; margin: .5em 0 1em; font-size: .95em; }
+table.hist-table th, table.hist-table td { border-bottom: 1px solid var(--border, #ddd); padding: .35em .6em; text-align: left; vertical-align: top; }
+table.hist-table th { background: var(--soft, rgba(0,0,0,.04)); }
+table.hist-table th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+table.hist-table td.num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.nowrap { white-space: nowrap; }
+.chg-up { color: var(--ok); font-weight: 600; }
+.chg-down { color: var(--danger); font-weight: 600; }
+.chg-zero { color: var(--muted, #777); }
+.diff-del { background: var(--danger-soft); color: var(--danger); text-decoration: line-through; }
+.diff-add { background: var(--ok-soft); color: var(--ok); text-decoration: none; }
+.diff-body { line-height: 1.6; white-space: pre-wrap; }
+.diff-lines { white-space: pre-wrap; font-size: .9em; max-height: 24em; overflow: auto; }
+details.diff-file { margin: .6em 0; border: 1px solid var(--border, #ddd); border-radius: 6px; padding: .4em .7em; }
+details.diff-file > summary { cursor: pointer; }
+.md-view { line-height: 1.55; }
+.md-view table { border-collapse: collapse; margin: .5em 0; }
+.md-view th, .md-view td { border: 1px solid var(--border, #ddd); padding: .3em .6em; text-align: left; }
+.md-view pre { white-space: pre-wrap; }

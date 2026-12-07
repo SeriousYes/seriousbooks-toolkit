@@ -2751,24 +2751,83 @@ grok:
 
   async history(m) {
     m.innerHTML = `<h2>History</h2>
-      <p class="job-wait dash-note" hidden></p><div class="btn-row"><button type="button" class="btn secondary starts-job" id="h">Show history</button></div>
+      <p class="job-wait dash-note" hidden></p>
+      <p class="dash-note">Revisions are snapshots of your whole project. Click a column heading to sort. Click <b>Compare</b> on a row to see what changed between that revision and the current files.</p>
+      <div id="hist-table"><p class="note">Loading...</p></div>
       <fieldset><legend>Compare</legend>
         ${field("da", "From revision", "prev", { placeholder: "e.g. r1, prev" })}
         ${field("db", "To", "working", { placeholder: "e.g. r2, working" })}
-        <div class="btn-row"><button type="button" class="btn secondary starts-job" id="d">Show diff</button></div>
+        <div class="btn-row"><button type="button" class="btn secondary" id="d">Show diff</button></div>
       </fieldset>
+      <div id="diff-view"></div>
       <fieldset><legend>Restore</legend>
         ${field("rr", "Revision", "")}
         ${field("rf", "Only this file", "", { placeholder: "optional" })}
         <div class="btn-row"><button type="button" class="btn danger starts-job" id="r">Restore (a safety snapshot is made first)</button></div>
       </fieldset>`;
-    $("#h").onclick = () => runAct("history");
-    $("#d").onclick = () => runAct("diff", { a: $("#da").value, b: $("#db").value });
-    $("#r").onclick = () => {
-      if ($("#rr").value && confirm("Restore " + ($("#rf").value || "the whole project") + " to " + $("#rr").value + "? A safety snapshot is taken first."))
-        runAct("restore", { rev: $("#rr").value, file: $("#rf").value });
+    let rows = [], sortKey = "id", sortAsc = false;
+    const cols = [["rev", "Rev"], ["date", "Date"], ["version", "Version"], ["build", "Build"], ["words", "Words"], ["change", "Change"], ["message", "Message"], ["git", "Git"]];
+    const chg = n => n === 0 ? `<span class="chg-zero">0</span>` : n > 0 ? `<span class="chg-up">+${n.toLocaleString()}</span>` : `<span class="chg-down">${n.toLocaleString()}</span>`;
+    const renderTable = () => {
+      const box = $("#hist-table");
+      if (!rows.length) { box.innerHTML = `<p class="note">No revisions yet. Use <b>Record revision</b> on the Build page, or build the book, to take a snapshot.</p>`; return; }
+      const sorted = rows.slice().sort((a, b) => {
+        const x = a[sortKey], y = b[sortKey];
+        const c = (typeof x === "number" && typeof y === "number") ? x - y : String(x).localeCompare(String(y), undefined, { numeric: true });
+        return sortAsc ? c : -c;
+      });
+      box.innerHTML = `<table class="hist-table"><thead><tr>` + cols.map(([k, l]) =>
+        `<th class="sortable" data-k="${k}" title="Sort by ${l}">${l}${sortKey === k ? (sortAsc ? " \u25b2" : " \u25bc") : ""}</th>`).join("") +
+        `<th></th></tr></thead><tbody>` + sorted.map(r => `<tr>
+          <td>${esc(r.rev)}</td><td class="nowrap">${esc(r.date)}</td><td>${esc(r.version || "-")}</td><td>${esc(r.build || "-")}</td>
+          <td class="num">${Number(r.words).toLocaleString()}</td><td class="num">${chg(Number(r.change))}</td>
+          <td>${esc(r.message)}</td><td>${esc(r.git || "-")}</td>
+          <td class="nowrap"><button type="button" class="btn small secondary" data-cmp="${esc(r.rev)}">Compare with now</button></td></tr>`).join("") + `</tbody></table>`;
+      box.querySelectorAll("th.sortable").forEach(th => th.onclick = () => {
+        const k = th.dataset.k === "rev" ? "id" : th.dataset.k;
+        if (sortKey === k) sortAsc = !sortAsc; else { sortKey = k; sortAsc = false; }
+        renderTable();
+      });
+      box.querySelectorAll("[data-cmp]").forEach(b => b.onclick = () => { $("#da").value = b.dataset.cmp; $("#db").value = "working"; showDiff(); });
     };
-    setLogOpen(true);
+    const showDiff = async () => {
+      const out = $("#diff-view");
+      out.innerHTML = `<p class="note">Working out the differences...</p>`;
+      try {
+        const d = await api("/api/diff?path=" + encodeURIComponent(proj) + "&a=" + encodeURIComponent($("#da").value || "prev") + "&b=" + encodeURIComponent($("#db").value || "working"));
+        const files = d.files || [];
+        let h = `<h3>Diff ${esc(d.title)}</h3>
+          <p class="note">From ${esc(d.from.id)} (${esc(String(d.from.time).replace("T", " "))}) ${esc(d.from.message)} &rarr; To ${esc(d.to.id)} (${esc(String(d.to.time).replace("T", " "))}) ${esc(d.to.message)}. ${esc(d.summary)}</p>`;
+        if (!files.length) h += `<p class="note">No differences.</p>`;
+        else {
+          h += `<table class="hist-table"><thead><tr><th>File</th><th>Status</th><th>Words before</th><th>Words after</th><th>Change</th><th>Words added / removed</th></tr></thead><tbody>` +
+            files.map(f => `<tr><td>${esc(f.file)}</td><td>${esc(f.status)}</td><td class="num">${Number(f.before).toLocaleString()}</td><td class="num">${Number(f.after).toLocaleString()}</td>
+              <td class="num">${chg(Number(f.change))}</td><td class="num"><span class="chg-up">+${f.added}</span> / <span class="chg-down">-${f.removed}</span></td></tr>`).join("") + `</tbody></table>
+            <p class="note">Removed words are <del class="diff-del">struck through</del>, added words are <ins class="diff-add">highlighted</ins>.</p>`;
+          for (const f of files) {
+            if (!f.has_text) continue;
+            const body = (f.segments || []).map(sg => sg.kind === "same" ? esc(sg.text) : sg.kind === "del" ? `<del class="diff-del">${esc(sg.text)}</del>` : `<ins class="diff-add">${esc(sg.text)}</ins>`).join(" ");
+            h += `<details class="diff-file" open><summary><b>${esc(f.file)}</b> (${esc(f.status)}, +${f.added} / -${f.removed} words)</summary>
+              <p class="diff-body">${body.slice(0, 60000)}</p>` +
+              ((f.line_diff || []).length ? `<details><summary>Line diff</summary><pre class="diff-lines">${f.line_diff.map(l => {
+                const c = l.startsWith("+") && !l.startsWith("+++") ? "diff-add" : l.startsWith("-") && !l.startsWith("---") ? "diff-del" : "";
+                return c ? `<span class="${c}">${esc(l)}</span>` : esc(l);
+              }).join("\n")}</pre></details>` : "") + `</details>`;
+          }
+        }
+        out.innerHTML = h;
+        out.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch (e) { out.innerHTML = `<p class="note error">Couldn't show the diff: ${esc(e.message)}</p>`; }
+    };
+    $("#d").onclick = showDiff;
+    $("#r").onclick = async () => {
+      if ($("#rr").value && confirm("Restore " + ($("#rf").value || "the whole project") + " to " + $("#rr").value + "? A safety snapshot is taken first.")) {
+        await runAct("restore", { rev: $("#rr").value, file: $("#rf").value });
+        try { rows = (await api("/api/history?path=" + encodeURIComponent(proj))).rows || []; renderTable(); } catch (e) {}
+      }
+    };
+    try { rows = (await api("/api/history?path=" + encodeURIComponent(proj))).rows || []; renderTable(); }
+    catch (e) { $("#hist-table").innerHTML = `<p class="note error">Couldn't load the history: ${esc(e.message)}</p>`; }
   },
 
   async serial(m) {
@@ -2849,7 +2908,7 @@ grok:
       try {
         const r = await fetch("/file?path=" + encodeURIComponent(proj) + "&rel=output/serial/schedule.md&t=" + T);
         const pre = $("#sp");
-        if (pre && r.ok) { pre.hidden = false; pre.textContent = await r.text(); }
+        if (pre && r.ok) { pre.hidden = false; pre.innerHTML = mdToHtml(await r.text()); }
       } catch (e) {}
       await refreshOutputFiles();
     };
@@ -3351,3 +3410,53 @@ setTimeout(checkUpdate, 1500);
     show(ps.length ? "library" : "wizard");
   } catch (_) { show("library"); }
 })();
+
+// Small, safe Markdown renderer for reports the toolkit writes (headings, tables, lists, bold, code, quotes).
+function mdInline(s) {
+  let t = esc(s);
+  t = t.replace(/`([^`]+)`/g, "<code>$1</code>");
+  t = t.replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  t = t.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, "$1<i>$2</i>");
+  t = t.replace(/~~([^~]+)~~/g, "<del>$1</del>");
+  t = t.replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  return t;
+}
+function mdToHtml(md) {
+  const lines = String(md || "").replace(/\r\n?/g, "\n").split("\n");
+  const out = [];
+  let i = 0, para = [], list = null;
+  const flushP = () => { if (para.length) { out.push("<p>" + para.map(mdInline).join("<br>") + "</p>"); para = []; } };
+  const closeL = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const cells = l => l.trim().replace(/^\|/, "").replace(/\|$/, "").split("|").map(c => c.trim());
+  while (i < lines.length) {
+    const l = lines[i];
+    if (/^```/.test(l)) {
+      flushP(); closeL();
+      const buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++; out.push("<pre><code>" + esc(buf.join("\n")) + "</code></pre>"); continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      flushP(); closeL();
+      out.push("<table><thead><tr>" + cells(l).map(c => "<th>" + mdInline(c) + "</th>").join("") + "</tr></thead><tbody>");
+      i += 2;
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) { out.push("<tr>" + cells(lines[i]).map(c => "<td>" + mdInline(c) + "</td>").join("") + "</tr>"); i++; }
+      out.push("</tbody></table>"); continue;
+    }
+    const h = /^(#{1,6})\s+(.*)$/.exec(l);
+    if (h) { flushP(); closeL(); const n = Math.min(6, h[1].length + 1); out.push(`<h${n}>` + mdInline(h[2]) + `</h${n}>`); i++; continue; }
+    const ul = /^\s*[-*+]\s+(.*)$/.exec(l), ol = /^\s*\d+[.)]\s+(.*)$/.exec(l);
+    if (ul || ol) {
+      flushP();
+      const want = ul ? "ul" : "ol";
+      if (list !== want) { closeL(); out.push(`<${want}>`); list = want; }
+      out.push("<li>" + mdInline((ul || ol)[1]) + "</li>"); i++; continue;
+    }
+    if (/^\s*>\s?/.test(l)) { flushP(); closeL(); out.push("<blockquote>" + mdInline(l.replace(/^\s*>\s?/, "")) + "</blockquote>"); i++; continue; }
+    if (/^\s*(---+|\*\*\*+)\s*$/.test(l)) { flushP(); closeL(); out.push("<hr>"); i++; continue; }
+    if (!l.trim()) { flushP(); closeL(); i++; continue; }
+    para.push(l); i++;
+  }
+  flushP(); closeL();
+  return `<div class="md-view">${out.join("\n")}</div>`;
+}

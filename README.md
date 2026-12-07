@@ -112,7 +112,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `codex book.yaml [NAME]` | Offline list of characters, places and recurring names with counts and first/last chapter; `NAME` shows every mention. `--type`, `--export`, `--import-bible`, `--ignore`, `--merge`, `--event 3:Title`. |
 | `box-png book.yaml [--chapter N --box N]` | Save a LitRPG box or story block as a PNG picture for social posts (`--list` shows them). |
 | `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
-| `history`, `snapshot -m`, `diff A B`, `restore REV` | Revision history, word-count trend, readable diffs, safe restore. |
+| `history`, `snapshot -m`, `diff A B`, `restore REV` | Revision history, word-count trend, readable diffs, safe restore. In the GUI the History page shows the revisions as a sortable table and renders diffs with removed and added words marked. |
 | `bump major\|minor\|patch book.yaml` | Bump `version:` in the config. |
 | `backup book.yaml`, `export --to dropbox\|gdrive\|rclone` | Timestamped zip with retention; optional cloud upload. |
 | `status book.yaml --json` | Machine-readable project summary for dashboards. |

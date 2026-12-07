@@ -582,10 +582,10 @@ On Royal Road and the other HTML sites, each chapter also has a **Preview** butt
 
 **History** is how you look back at earlier versions of the book, compare two points, or restore a file.
 
-![The History page, with Show history, Compare, and Restore. Restore notes that a safety snapshot is made first](images/history.png)
+![The History page: a table of revisions, newest first, with the word-count change in green or red, and a rendered comparison of a revision with the current files](images/history-table-diff.png)
 
-- **Show history** lists revisions (and how the word count changed).
-- **Show diff** compares two revisions, or a revision to your current working files.
+- The page opens with a **table of revisions**, newest first, showing the date, version, build, words, word-count change (green when you added words, red when you removed some), message and Git commit. Click a column heading to sort. **Compare with now** on a row fills in the Compare box and shows what changed between that revision and the current files.
+- **Show diff** in the Compare box compares two revisions, or a revision to your current working files (`working`). The result is a table of the files that differ, then each chapter's text with removed words struck through in red and added words highlighted in green; **Line diff** shows the plain line-by-line diff. Nothing is printed as raw Markdown into the output log any more. The command-line `seriousbooks history` and `seriousbooks diff A B` still print Markdown tables and reports.
 - **Restore** puts a revision back. A safety snapshot is taken first, so you can undo a restore with another restore. You can restore the whole project or only one file.
 
 **Backup now** on Build & tools zips the project (not the `output` folder, previous backups, or secrets) into `backups`. The newest backups are kept (20 by default). This is a good habit before a big restore or a risky edit.
