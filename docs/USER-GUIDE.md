@@ -4,7 +4,7 @@ This guide is for indie authors who want to use the toolkit's app, not the comma
 
 The screenshots use the toolkit's invented sample book, *The Lighthouse at Marrow Bay* by Sam Example. They are not from a real manuscript.
 
-**Version described here:** 0.13.11
+**Version described here:** 0.13.12
 
 ## Contents
 
@@ -18,6 +18,7 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 - [Preview](#preview)
 - [Build & tools](#build--tools)
 - [Grok features (optional)](#grok-features-optional)
+- [LitRPG boxes](#litrpg-boxes)
 - [Serial](#serial)
 - [History and backups](#history-and-backups)
 - [The diagnostic log](#the-diagnostic-log)
@@ -32,7 +33,8 @@ SeriousBooks Toolkit lives on your computer. You give it a folder of chapters an
 - Check the file against common KDP rules (cover size, links, and so on)
 - Let you edit chapters, preview the book, and manage a cover
 - Run a draft review, and optionally ask Grok for continuity notes and marketing copy
-- Prep chapters to paste into a web-serial site such as Royal Road or Scribble Hub
+- Draw LitRPG system messages, stat sheets and quest boxes that look right in the EPUB, the paperback and on Royal Road
+- Prep chapters to paste into a web-serial site such as Royal Road or Scribble Hub, and preview how Royal Road will show them
 
 Nothing is posted, published, or uploaded unless you do that yourself. The app opens in your browser at a local address (only on your machine). You can close the tab when you are done, or click **Quit** at the bottom of the sidebar.
 
@@ -101,6 +103,8 @@ Open **Chapters** in the sidebar to see every chapter, its word count, and a but
 - **Open in Word** appears on Word (`.docx`) chapters. It opens the file in Word (or your usual app for Word files). The toolkit does not edit `.docx` in the page.
 
 ![The in-toolkit chapter editor, with the sample chapter text, a word count, and Save and Cancel](images/chapter-editor.png)
+
+Above the editor, **Insert a LitRPG box** adds a ready-made box (system message, stat sheet, quest, level up, skill or item) where your cursor is. See [LitRPG boxes](#litrpg-boxes).
 
 **Save** writes the chapter and keeps a backup (the last few backups are kept automatically). If you click **Cancel** with unsaved changes, you are asked to confirm. The word count on this page uses the same rule as the rest of the toolkit: body text only.
 
@@ -239,6 +243,50 @@ By default, the continuity step of a Grok review uses the same model as the rest
 
 If you want a different model for that one step only, open **Book settings**, find the **Grok** section, and choose a **Continuity model**. Leave it blank to keep the default. The names in the list come from [docs.x.ai](https://docs.x.ai/docs/models). This setting does not change chapter summaries or Grok drafts.
 
+## LitRPG boxes
+
+LitRPG books are full of system messages, status windows and quest boxes. In a chapter you write one simple block, and the toolkit draws it the right way for each place the chapter goes. You do not touch any HTML.
+
+Write a fenced block. The word after the three backticks says what kind of box it is, and you can add a title after it:
+
+````text
+```quest Goblin Hunt
+Objective: Clear the cellar
+Reward: 50 XP
+You have accepted the quest.
+```
+````
+
+- **Kinds:** `system` (also `sys`, `notification`), `stats` (also `sheet`, `status`), `quest`, `levelup` (also `level-up`), `skill`, `item`. A plain code block such as ` ```python ` is left alone.
+- **Title:** after the kind (` ```quest Goblin Hunt `), or on the first line of the box, or as `# Title` or `[Title]`. `quest`, `levelup`, `skill` and `item` get a title like "Quest" if you give none.
+- **Lines:** `Key: Value` becomes a row (label left, value right on Royal Road). A line with no colon is a centered message. A line starting with `- ` is a bullet. A line of `---` is a divider.
+- **Colons without three backticks:** `:::quest Goblin Hunt` ... `:::` works the same way. Use it in Word files, where backticks can be awkward. In a `.docx`, type the opening line, each box line as its own paragraph, and the closing line (`:::` or three backticks) as the last paragraph. Plain `.txt` chapters work too.
+- **One-off look:** add `style=double` (or `box`, `console`, `plain`) after the kind to change a single box, for example ` ```system style=console `.
+
+![A chapter in the toolkit editor with the Insert a LitRPG box menu above it](images/chapter-editor-box.png)
+
+In the chapter editor, pick a kind next to **Insert a LitRPG box** and click **Insert box**. A sample box appears at your cursor, ready to edit.
+
+### How a box looks
+
+- **EPUB:** a thin frame around the box. It never forces a text colour, so it reads well on e-ink, on a sepia page and in a dark-mode reader. It is a labelled group for screen readers, and the EPUB still passes epubcheck.
+- **Paperback PDF:** a framed table in black and white that stays on one page when it can.
+- **Royal Road:** a small table with its own background and text colours. Royal Road removes classes and most CSS when you save a chapter, but it keeps inline background and text colours. The boxes use mid-tone backgrounds with soft off-white text, which stays readable in both of Royal Road's themes. Royal Road draws its own table border, so there is none to lose.
+- **AO3, Substack, Patreon:** a plain block quote with bold labels.
+- **Scribble Hub, Wattpad and other plain-text sites:** a few lines such as `[ Goblin Hunt ]`, then `Objective: Clear the cellar`.
+
+![An EPUB chapter showing a system box and a quest box](images/epub-statbox-light.png)
+
+### Choosing the default look
+
+Open **Typography** and choose a **LitRPG box style**, then **Save typography**. The choices are **box** (thin frame, the default), **double** (double-line frame), **console** (dashed frame, monospaced font in the EPUB) and **plain** (a rule down the left). In `book.yaml` it is:
+
+```yaml
+litrpg:
+  box_style: double        # box | double | console | plain
+  royalroad_width: 80      # Royal Road table width, percent of the page
+```
+
 ## Serial
 
 **Serial** is for web-serial sites. The toolkit never posts for you. You copy a chapter and paste it into the site's own editor, and you use the site's own scheduler.
@@ -250,7 +298,23 @@ Pick a **Platform** at the top. The help line under the buttons changes with the
 - **Royal Road** — **Copy chapter** places clean HTML on the clipboard, so you can paste into Royal Road's HTML editor. The site's own tip is to use the editor's “clean paste” option if paragraph spacing looks wrong. You can also generate a schedule and export files.
 - **Scribble Hub** — the editor has no HTML source mode, so **Copy chapter** gives you plain text, ready to paste.
 
-Each chapter also has **Copy title** and, when you have one, **Copy author note**. After a successful copy, the button reads **Copied** for a moment.
+On Royal Road and the other HTML sites, each chapter also has a **Preview** button (see below). Each chapter also has **Copy title** and, when you have one, **Copy author note**. After a successful copy, the button reads **Copied** for a moment.
+
+### Preview on Royal Road
+
+**Preview on Royal Road** shows the same HTML as **Copy chapter**, the way Royal Road's chapter page is likely to show it after its cleaner has run on save.
+
+![The Royal Road preview in the light theme, showing a system box](images/rr-preview-light.png)
+
+- **Light theme** and **Dark theme** switch the page. **Phone width** shows a narrow phone-sized page.
+- **What Royal Road would change** lists things Royal Road removes (classes, ids, border and shadow CSS, scripts), things it overrides (table borders), and things worth checking (pure white or black text colours that its themes swap, text that is hard to read on its background, tables wider than a phone).
+- The boxes the toolkit makes show "Nothing found". A hand-written HTML block in a chapter is where you will see notes.
+
+![The preview listing what Royal Road would remove from a hand-made HTML box](images/rr-preview-flags.png)
+
+![The Royal Road preview in the dark theme at phone width](images/rr-preview-mobile.png)
+
+**This is an approximation.** It is built from Royal Road's own guides and what authors report on its forums, and the site can change at any time. Before you publish, paste the chapter into a draft on Royal Road and use its own Preview. Nothing is posted from this toolkit.
 
 **Generate schedule and calendar** writes a schedule you can follow. **Export** writes paste-ready files into `output`. **Nothing is posted from this toolkit.**
 
@@ -272,7 +336,7 @@ A **Record revision** button takes a named snapshot when you want one, even if y
 
 If something goes wrong, the diagnostic log is the first place to look. It records what you ran, how long it took, and any error. It does not store your API key or your book text.
 
-![The About page, showing version 0.13.11, the update checkbox, and the diagnostic log with Open log and Copy log for support](images/about.png)
+![The About page, showing the version number, the update checkbox, and the diagnostic log with Open log and Copy log for support](images/about.png)
 
 On the **About** page you will find:
 

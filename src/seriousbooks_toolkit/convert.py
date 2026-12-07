@@ -47,54 +47,66 @@ def sb_html(marker: str) -> str:
     return f'<p class="sb">{esc(marker)}</p>'
 
 
-FENCE_KINDS = {
-    "stats": "stats", "sys": "stats", "sheet": "stats", "litrpg": "stats", "status": "stats",
-    "letter": "letter", "text": "letter",
-}
+# ```kind Title ... ``` (or ::: kind Title ... :::) blocks: in-world letters and LitRPG boxes
+LETTER_WORDS = ("letter", "text")
+FENCE_RE = re.compile(r"(?ms)^(```|:::)[ \t]*([A-Za-z0-9_-]*)([^\n]*)\n(.*?)^\1[ \t]*$")
 
 
-def format_fence(kind: str, text: str) -> str:
-    """Styled HTML for LitRPG stat boxes and in-world letters/texts."""
-    if kind == "letter":
+def _is_box_word(word: str) -> bool:
+    from . import statbox
+    return bool(statbox.kind_of(word))
+
+
+def format_fence(kind: str, text: str, info: str = "") -> str:
+    """Styled HTML for LitRPG boxes (system, stats, quest, levelup, skill, item) and in-world letters/texts."""
+    from . import statbox
+    if kind == "letter" or (kind or "").lower() in LETTER_WORDS:
         paras = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()] or [text.strip()]
         inner = "".join(f"<p>{esc(' '.join(p.splitlines()))}</p>" for p in paras)
         return f'<div class="letter">{inner}</div>'
-    rows = []
-    for line in text.strip().splitlines():
-        line = line.rstrip()
-        if not line:
-            continue
-        if ":" in line:
-            k, v = line.split(":", 1)
-            rows.append(f'<div class="sl"><span class="k">{esc(k.strip())}</span><span class="v">{esc(v.strip())}</span></div>')
-        else:
-            rows.append(f'<div class="sl">{esc(line)}</div>')
-    return f'<div class="stats">{"".join(rows)}</div>'
+    return statbox.to_epub_html(statbox.parse_box(statbox.kind_of(kind) or "system", info, text))
+
+
+def fence_to_html(m: re.Match) -> str | None:
+    """HTML for a fence match, or None when it is not one of ours (an ordinary code fence)."""
+    from . import statbox
+    word = m.group(2) or ""
+    if word.lower() in LETTER_WORDS or statbox.kind_of(word):
+        return format_fence(word, m.group(4), m.group(3))
+    return None
+
+
+def extract_fences(src: str) -> tuple[str, list[str]]:
+    """Swap our fenced blocks for @@FENCEn@@ markers; returns (text, [html...])."""
+    fences: list[str] = []
+
+    def _grab(m):
+        h = fence_to_html(m)
+        if h is None:
+            return m.group(0)
+        fences.append(h)
+        return f"\n\n@@FENCE{len(fences) - 1}@@\n\n"
+
+    return FENCE_RE.sub(_grab, src), fences
+
+
+def put_fences(h: str, fences: list[str]) -> str:
+    for i, block in enumerate(fences):
+        h = h.replace(f"<p>@@FENCE{i}@@</p>", block).replace(f"@@FENCE{i}@@", block)
+    return h
 
 
 def md_block(src: str, scene_break: str = "* * *") -> str:
     """Markdown to XHTML fragment. A line of *** / --- / * * * becomes a scene break.
 
-    Fenced blocks tagged stats/sys/sheet/litrpg/letter/text become styled boxes (not <pre><code>).
+    Fenced blocks tagged letter/text or a LitRPG kind (system, stats, quest, levelup, skill, item)
+    become styled boxes (not <pre><code>). ``:::`` works the same as three backticks.
     """
+    src, fences = extract_fences(src.replace("\r\n", "\n"))
     src = re.sub(r"(?m)^[ \t]*(\*[ \t]*\*[ \t]*\*|-{3,}|\*{3,})[ \t]*$", "\n@@SB@@\n", src)
-    fences: list[str] = []
-
-    def _grab(m):
-        parts = (m.group(1) or "").split()
-        lang = parts[0].lower() if parts else ""
-        kind = FENCE_KINDS.get(lang)
-        if not kind:
-            return m.group(0)
-        fences.append(format_fence(kind, m.group(2)))
-        return f"\n\n@@FENCE{len(fences) - 1}@@\n\n"
-
-    src = re.sub(r"(?ms)^```([A-Za-z0-9_-]*)[^\n]*\n(.*?)^```[ \t]*$", _grab, src)
     h = markdown.markdown(src, extensions=["smarty", "tables", "fenced_code"], output_format="xhtml")
     h = xml_safe(h).replace("<p>@@SB@@</p>", sb_html(scene_break))
-    for i, block in enumerate(fences):
-        h = h.replace(f"<p>@@FENCE{i}@@</p>", block).replace(f"@@FENCE{i}@@", block)
-    return h
+    return put_fences(h, fences)
 
 
 def _md(src: str, p: Path, sb: str) -> Chapter:
@@ -109,12 +121,13 @@ def _md(src: str, p: Path, sb: str) -> Chapter:
 
 def _txt(src: str, p: Path, sb: str) -> Chapter:
     # First line is the title when it is followed by a blank line.
-    blocks = [b.strip() for b in re.split(r"\n\s*\n", src.lstrip("\ufeff").strip()) if b.strip()]
+    src, fences = extract_fences(src.lstrip("\ufeff").strip().replace("\r\n", "\n"))
+    blocks = [b.strip() for b in re.split(r"\n\s*\n", src) if b.strip()]
     title = ""
-    if len(blocks) > 1 and "\n" not in blocks[0] and len(blocks[0]) < 100:
+    if len(blocks) > 1 and "\n" not in blocks[0] and len(blocks[0]) < 100 and not blocks[0].startswith("@@FENCE"):
         title = blocks.pop(0).lstrip("# ").strip()
     out = [sb_html(sb) if SCENE_BREAK.match(b) else "<p>" + esc(" ".join(b.split("\n"))) + "</p>" for b in blocks]
-    h = "\n".join(out)
+    h = put_fences("\n".join(out), fences)
     return Chapter(title or _title_from_name(p), h, _plain(h), p, bool(title))
 
 
@@ -123,8 +136,22 @@ def _docx(p: Path, sb: str) -> Chapter:
 
     d = docx.Document(str(p))
     title, out = "", []
+    box_lines: list[str] | None = None      # collecting a ```kind / ::: box, one Word paragraph per line
+    box_open: re.Match | None = None
     for para in d.paragraphs:
         text = para.text.strip()
+        if box_lines is not None:
+            if text in ("```", ":::"):
+                m = box_open
+                out.append(format_fence(m.group(2), "\n".join(box_lines), m.group(3)))
+                box_lines, box_open = None, None
+            else:
+                box_lines.extend(para.text.splitlines() or [""])
+            continue
+        mo = re.match(r"^(```|:::)[ \t]*([A-Za-z0-9_-]+)(.*)$", text)
+        if mo and (mo.group(2).lower() in LETTER_WORDS or _is_box_word(mo.group(2))):
+            box_lines, box_open = [], mo
+            continue
         if not text:
             continue
         style = (para.style.name or "").lower() if para.style is not None else ""
@@ -143,6 +170,8 @@ def _docx(p: Path, sb: str) -> Chapter:
                     t = f"<em>{t}</em>" if r.italic else t
                     parts.append(t)
             out.append("<p>" + "".join(parts) + "</p>")
+    if box_lines is not None and box_open is not None:      # a box left open at the end still gets drawn
+        out.append(format_fence(box_open.group(2), "\n".join(box_lines), box_open.group(3)))
     h = "\n".join(out)
     return Chapter(title or _title_from_name(p), h, _plain(h), p, bool(title))
 

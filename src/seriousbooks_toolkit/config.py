@@ -38,6 +38,8 @@ class Book:
     output: Path | None = None
     grok_model: str = ""
     grok_continuity_model: str = ""
+    box_style: str = "box"             # default look of LitRPG boxes: box, double, console, plain (litrpg.box_style)
+    rr_box_width: int = 80             # Royal Road box width in percent (litrpg.royalroad_width)
     store: str = "kdp"                 # store preset: kdp, apple, kobo, google, d2d, generic (see stores.py)
     master_dir: Path | None = None     # the shared master folder this book inherits from, if any
     master_source: str = ""            # 'book.yaml' | 'SERIOUSBOOKS_MASTER' | 'setup profile' | 'parent folder'
@@ -165,6 +167,19 @@ def load_config(path: str | Path, use_profile: bool = True) -> Book:
         b.output = base / str(data["output"])
     b.grok_model = str((data.get("grok") or {}).get("model") or "")
     b.grok_continuity_model = str((data.get("grok") or {}).get("continuity_model") or "")
+    lit = data.get("litrpg") or {}
+    if not isinstance(lit, dict):
+        raise ConfigError("litrpg: must be a mapping, for example litrpg: {box_style: double}")
+    from .statbox import STYLES as _BOX_STYLES
+    b.box_style = str(lit.get("box_style") or "box").strip().lower()
+    if b.box_style not in _BOX_STYLES:
+        raise ConfigError(f"litrpg.box_style must be one of {', '.join(_BOX_STYLES)}, got {b.box_style!r}")
+    try:
+        b.rr_box_width = int(lit.get("royalroad_width") or 80)
+    except (TypeError, ValueError) as e:
+        raise ConfigError("litrpg.royalroad_width must be a whole number of percent, like 80") from e
+    if not 30 <= b.rr_box_width <= 100:
+        raise ConfigError("litrpg.royalroad_width must be between 30 and 100 (percent of the page width)")
     from .stores import normalize as _store
     b.store = _store(data.get("store"))
     for k, v in (data.get("sections") or {}).items():

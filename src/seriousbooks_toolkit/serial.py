@@ -57,28 +57,42 @@ def _note(book: Book, ch: Chapter, idx: int, which: str) -> str:
 
 
 def render_chapter(book: Book, ch: Chapter, idx: int, platform: str, fmt: str | None = None) -> dict:
-    """Returns {'body': str, 'pre': str, 'post': str, 'ext': str} for one chapter."""
+    """Returns {'body': str, 'pre': str, 'post': str, 'ext': str} for one chapter.
+
+    LitRPG boxes (see statbox.py) come out as a colour table on Royal Road, a block quote on other
+    HTML sites, and a few bracketed lines in plain text."""
+    from . import statbox as sx
     spec = PLATFORMS[platform]
     fmt = fmt or spec["fmt"]
     pre, post = _note(book, ch, idx, "pre"), _note(book, ch, idx, "post")
     body_html = ch.body.replace("<p class=\"sb\">", "<p style=\"text-align:center\">")
+    plain_html = sx.transform_boxes(body_html, sx.to_text_block)     # same chapter with boxes as plain lines
     if fmt == "html":
-        body = body_html
+        if platform == "royalroad":
+            box = lambda b: sx.to_royalroad_html(b, book.rr_box_width, book.box_style)  # noqa: E731
+        else:
+            box = sx.to_quote_html
+        body = sx.transform_boxes(body_html, box)
         wrap = lambda n: f"<blockquote><p><em>{ESC(n)}</em></p></blockquote>"  # noqa: E731
     else:
-        text = re.sub(r"</p>\s*", "\n\n", re.sub(r"<br\s*/?>", "\n", body_html))
+        text = re.sub(r"</p>\s*", "\n\n", re.sub(r"<br\s*/?>", "\n", plain_html))
         text = html.unescape(re.sub(r"<[^>]+>", "", text)).strip()
         if fmt == "md":
             text = re.sub(r"<em>(.*?)</em>", r"*\1*", text)
         body = text + "\n"
         wrap = lambda n: n  # noqa: E731
+    plain_body = body
+    if fmt == "html":
+        plain_body = plain_html
     if not spec["notes_field"]:
         sep = "\n" if fmt == "html" else "\n\n---\n\n"
         if pre:
             body = wrap(pre) + sep + body
+            plain_body = wrap(pre) + sep + plain_body
         if post:
             body = body + sep + wrap(post)
-    return {"body": body, "plain": body if fmt != "html" else html_to_plain(body),
+            plain_body = plain_body + sep + wrap(post)
+    return {"body": body, "plain": body if fmt != "html" else html_to_plain(plain_body),
             "pre": pre if spec["notes_field"] else "", "post": post if spec["notes_field"] else "",
             "ext": {"html": ".html", "txt": ".txt", "md": ".md"}[fmt]}
 
@@ -98,15 +112,39 @@ def paste_pack(book: Book, platform: str) -> dict:
     chapters = []
     for i, ch in enumerate(chs, 1):
         r = render_chapter(book, ch, i, platform)
-        chapters.append({
+        row = {
             "index": i, "title": ch.title, "body": r["body"], "plain": r["plain"],
             "pre": r["pre"], "post": r["post"], "fmt": spec["fmt"],
-        })
+        }
+        if spec["fmt"] == "html":
+            from .rrpreview import sanitize
+            row["preview_notes"] = len(sanitize(r["body"])[1])
+        chapters.append(row)
     platforms = [{"id": k, "name": v["name"], "fmt": v["fmt"], "notes_field": v["notes_field"],
                   "tip": v["tip"], "scheduler": v["scheduler"]} for k, v in PLATFORMS.items()]
     return {"platform": platform, "name": spec["name"], "fmt": spec["fmt"],
             "notes_field": spec["notes_field"], "tip": spec["tip"], "scheduler": spec["scheduler"],
             "platforms": platforms, "chapters": chapters}
+
+
+def rr_preview(book: Book, index: int, platform: str = "royalroad") -> dict:
+    """What chapter `index` (1-based) looks like on Royal Road after its cleaner: light and dark pages, and the
+    list of things the cleaner would remove or change. Same HTML as the Copy button."""
+    from . import rrpreview as rp
+    if platform not in PLATFORMS:
+        raise ConfigError(f"unknown platform {platform!r}; choose from {', '.join(PLATFORMS)}")
+    chs = load_chapters(book.chapters_dir, book.scene_break)
+    if not 1 <= index <= len(chs):
+        raise ConfigError(f"chapter number out of range 1-{len(chs)}: {index}")
+    ch = chs[index - 1]
+    r = render_chapter(book, ch, index, platform, "html")
+    clean, flags = rp.sanitize(r["body"])
+    pre, post = r["pre"], r["post"]
+    if not PLATFORMS[platform]["notes_field"]:
+        pre = post = ""     # notes were already folded into the body
+    return {"index": index, "title": ch.title, "platform": platform, "flags": flags, "html": clean,
+            "light": rp.preview_document(clean, ch.title, "light", pre, post),
+            "dark": rp.preview_document(clean, ch.title, "dark", pre, post)}
 
 
 def parse_range(spec: str | None, n: int) -> list[int]:

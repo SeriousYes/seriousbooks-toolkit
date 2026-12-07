@@ -375,9 +375,6 @@ def epub_css(typo: Typography) -> str:
         "blockquote { margin: 1.2em 1.2em; } blockquote p { text-indent: 0; font-style: italic; }",
         ".letter { margin: 1.2em 8%; padding: 0.4em 0 0.4em 0.8em; border-left: 0.12em solid currentColor; }",
         ".letter p { text-indent: 0; margin: 0 0 0.6em; font-style: italic; }",
-        ".stats, .sys, .sheet { margin: 1em 0; padding: 0.5em 0.7em; border: 0.09em solid currentColor; }",
-        ".stats .sl, .sys .sl, .sheet .sl { text-indent: 0; margin: 0; padding: 0.05em 0; font-size: 0.95em; }",
-        ".stats .k { font-weight: bold; margin-right: 0.4em; }",
     ]
     return "\n".join(lines) + "\n"
 
@@ -419,15 +416,15 @@ def print_font_paths(typo: Typography, role: str = "body") -> list[str]:
     return [get("regular"), get("bold"), get("italic"), get("bolditalic", "italic", "bold")]
 
 
-def preview_document(typo: Typography, title: str = "Chapter Title") -> str:
+def preview_document(typo: Typography, title: str = "Chapter Title", box_style: str = "box") -> str:
     """Standalone HTML for the GUI live preview (base size is set on the preview canvas only)."""
-    css = epub_css(typo)
+    from .statbox import box_css, parse_box, to_epub_html
+    css = box_css(box_style) + epub_css(typo)
     # Preview canvas uses a pixel base so em-based CSS is visible; the EPUB itself does not set a px font size.
     num = format_chapter_number(1, typo.number_style)
     head = chapter_heading(title, 1, typo)
     letter = '<div class="letter"><p>Dear Hobb,</p><p>The lamp is out. I have asked the gull, who has opinions.</p></div>'
-    stats = '<div class="stats"><div class="sl"><span class="k">Name</span><span class="v">Wren Tolliver</span></div>' \
-            '<div class="sl"><span class="k">Role</span><span class="v">Apprentice keeper</span></div></div>'
+    stats = to_epub_html(parse_box("stats", "Keeper", "Name: Wren Tolliver\nRole: Apprentice keeper\nLamp: Lit"))
     sb = '<p class="sb">' + ("&#160;" if typo.scene_break.lower() == "blank" else esc(
         typo.scene_break if typo.scene_break.lower() != "blank" else "")) + "</p>"
     # inline fonts as data URIs so the preview does not need extra requests

@@ -14,7 +14,7 @@ Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yam
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
 
-v0.13.11. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
+v0.13.12. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
 
 ## Install (Windows)
 
@@ -181,6 +181,9 @@ version: 1.0.0              # enables versioned filenames, build numbers, CHANGE
 cover: cover/cover.jpg      # jpg/png; PNG, CMYK or gray covers are converted to RGB JPEG
 chapters_dir: chapters
 scene_break: "* * *"
+litrpg:                     # LitRPG boxes (see "LitRPG boxes" below)
+  box_style: box            # box | double | console | plain
+  royalroad_width: 80       # Royal Road box width, percent
 extra_css: extra.css        # appended to the default stylesheet (checked by the KDP report)
 profile: true               # false = do not inherit ~/.config/seriousbooks-toolkit/author.yaml
 
@@ -250,7 +253,7 @@ Built-in themes: **classic** (EB Garamond), **modern** (Source Sans 3, left-alig
 
 Bundled families are SIL Open Font License 1.1 (see `src/seriousbooks_toolkit/fonts/README.md` and each family's `OFL.txt`). They are embedded in the EPUB without obfuscation. Libre Baskerville ships Regular, Italic and Bold only (there is no official Bold Italic; italic or bold is used in its place). You may also point at your own `.ttf` or `.otf` files; the toolkit reminds you to confirm you have the right to embed them and to keep the license with the book.
 
-EPUB CSS uses only relative units (`em`, `rem`, `%`, unitless line-height). With `respect_reader: true` (the default), body font size and line height are left to the Kindle reader, as [KDP's reflowable text guidelines](https://kdp.amazon.com/en_US/help/topic/GH4DRT75GWWAGBTU) ask. Headings, scene breaks, block quotes, in-world letters (` ```letter ` or ` ```text ` fences) and LitRPG stat boxes (` ```stats `, ` ```sys `, ` ```sheet `) can still be styled. The print PDF uses the same theme with full typographic control (size in points, trim-based margins, hyphenation, widows and orphans disabled).
+EPUB CSS uses only relative units (`em`, `rem`, `%`, unitless line-height). With `respect_reader: true` (the default), body font size and line height are left to the Kindle reader, as [KDP's reflowable text guidelines](https://kdp.amazon.com/en_US/help/topic/GH4DRT75GWWAGBTU) ask. Headings, scene breaks, block quotes, in-world letters (` ```letter ` or ` ```text ` fences) and LitRPG boxes (see [LitRPG boxes](#litrpg-boxes)) can still be styled. The print PDF uses the same theme with full typographic control (size in points, trim-based margins, hyphenation, widows and orphans disabled).
 
 The GUI Typography tab shows a live preview (the preview canvas uses a visible base size so you can judge the theme; that size is not written into the EPUB).
 
@@ -433,9 +436,41 @@ Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api
 
 `social` writes `output/social/posts.md` (copy and hashtags per platform, X 280, Bluesky 300, Threads 500) plus PNG graphics: announcement and quote images at Instagram 1080x1080 and 1080x1350, story/TikTok 1080x1920 and X 1600x900, and TikTok/Reel script ideas. It never posts anything.
 
+## LitRPG boxes
+
+Write system messages, status windows, quests, level-ups, skills and items as a fenced block in a Markdown or `.txt` chapter:
+
+````
+```quest Goblin Hunt
+Objective: Clear the cellar
+Reward: 50 XP
+You have accepted the quest.
+- Bring a torch
+---
+Time limit: 10:30
+```
+````
+
+* **Kinds:** `system` (`sys`, `notification`), `stats` (`sheet`, `status`), `quest`, `levelup` (`level-up`), `skill`, `item`. Ordinary code fences are left alone.
+* **Title:** after the kind, or the first line of the box, or `# Title`, or `[Title]`. Quest, level-up, skill and item boxes get a default title. `Key: Value` is a row, a line without a colon is a centered message, `- text` a bullet, `---` a divider.
+* **`:::kind Title` ... `:::`** is the same thing without backticks. In `.docx` chapters put the opening line, one paragraph per box line and the closing line in their own paragraphs. `.txt` works too.
+* **Per-box style:** `style=double|box|console|plain` after the kind. Book default: `litrpg: {box_style: box}` in `book.yaml` (also a selector on the Typography tab).
+
+One description, four renderings:
+
+| Where | Result |
+|---|---|
+| EPUB | `div` with `role="group"` and an `aria-label`, a frame in `currentColor` only (no forced colours: e-ink, sepia and dark-mode readers all work), `page-break-inside: avoid`. Passes epubcheck. |
+| Paperback PDF | A framed table in black and white (embedded fonts only), kept together on a page when it fits. |
+| Royal Road (`serial`) | A `<table>` with inline `background-color`, `color` and `text-align` only: Royal Road's cleaner strips classes and most CSS but keeps these, and draws its own table border. Mid-tone backgrounds with soft off-white text (never pure white or black, which its themes swap) are readable in both its light and dark themes. Width: `litrpg: {royalroad_width: 80}` (percent). |
+| AO3, Substack, Patreon | A block quote with bold labels. |
+| Scribble Hub, Wattpad and the other text sites | Bracketed plain lines (`[ Goblin Hunt ]`, then `Objective: Clear the cellar`). |
+
+**Royal Road preview.** In the GUI **Serial** page, **Preview on Royal Road** shows a chapter's copy-ready HTML in an approximation of Royal Road's light theme, dark theme and a phone-width view, and lists what its cleaner would remove (classes, ids, border and shadow CSS, scripts), override (table borders) or make hard to read (pure white or black text, low contrast, tables wider than a phone). The sanitizer rules come from Royal Road's guides and what authors report on its forums, so treat it as a guide and check the site's own Preview before publishing. In code: `seriousbooks_toolkit.rrpreview.sanitize(html)` returns `(clean_html, flags)`.
+
 ## Web serial
 
-`serial export book.yaml --platform royalroad --chapters 1-5` writes paste-ready files per platform (clean HTML, or plain text where the editor has no HTML mode; author notes go into a separate file where the site has a notes box). `serial schedule` plans releases from config, tracks your buffer, writes `schedule.md` with a per-release checklist and `schedule.ics`.
+`serial export book.yaml --platform royalroad --chapters 1-5` writes paste-ready files per platform (clean HTML, or plain text where the editor has no HTML mode; author notes go into a separate file where the site has a notes box). In the GUI each chapter can be previewed as Royal Road will show it (see [LitRPG boxes](#litrpg-boxes)). `serial schedule` plans releases from config, tracks your buffer, writes `schedule.md` with a per-release checklist and `schedule.ics`.
 
 ```yaml
 serial:

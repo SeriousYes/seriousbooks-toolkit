@@ -499,7 +499,7 @@ def schema() -> dict:
     import os
     return {"sections": DEFAULT_ORDER, "licenses": {k: v[0] for k, v in pr.LICENSES.items()}, "levels": {k: v[0] for k, v in LEVELS.items()},
             "uses": USES, "contributions": CONTRIBUTIONS, "platforms": {k: v[0] for k, v in pr.PLATFORMS.items()},
-            "typography_themes": list(THEMES), "typography_fonts": {k: v["name"] for k, v in BUNDLED.items()},
+            "typography_themes": list(THEMES), "box_styles": __import__("seriousbooks_toolkit.statbox", fromlist=["STYLES"]).STYLES, "typography_fonts": {k: v["name"] for k, v in BUNDLED.items()},
             "cover_presets": {k: v["label"] for k, v in cv.PRESETS.items()}, "cover_palettes": list(cv.PALETTES),
             "cover_fonts": {k: v["name"] for k, v in BUNDLED.items()},
             "stores": {k: v["label"] for k, v in __import__("seriousbooks_toolkit.stores", fromlist=["STORES"]).STORES.items()},
@@ -1233,7 +1233,9 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 if raw is None and book:
                     raw = book.data.get("typography")
                 typo = resolve(book, raw if raw is not None else {"theme": "classic"})
-                return S(200, {"html": preview_document(typo), "warnings": typo.warnings, "theme": typo.theme})
+                from .statbox import STYLES as _BS
+                bs = str((body or {}).get("box_style") or (book.box_style if book else "box"))
+                return S(200, {"html": preview_document(typo, box_style=bs if bs in _BS else "box"), "warnings": typo.warnings, "theme": typo.theme})
             p = project_dir(q.get("path") or body.get("path", ""))
             if path == "/api/chapter":
                 from . import chapter_edit as che
@@ -1259,6 +1261,11 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 if act == "save" or (body or {}).get("text") is not None:
                     return S(200, fv.save_book_file(book, rel, str((body or {}).get("text") or "")))
                 raise ConfigError("unknown file action")
+            if path == "/api/serial/preview":
+                from . import serial as sr
+                book = load_config(p)
+                plat = (q.get("platform") or "royalroad").strip() or "royalroad"
+                return S(200, sr.rr_preview(book, int(q.get("index") or 1), plat))
             if path == "/api/serial":
                 from . import serial as sr
                 book = load_config(p)

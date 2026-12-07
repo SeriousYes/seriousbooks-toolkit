@@ -56,7 +56,7 @@ def test_custom_font_license_warning(book, tmp_path):
 
 def test_fenced_stats_and_letters():
     h = md_block("Intro.\n\n```stats\nName: Wren\nRole: Keeper\n```\n\n```letter\nDear Hobb,\n\nThe lamp is out.\n```\n")
-    assert 'class="stats"' in h and 'class="k"' in h and "Wren" in h
+    assert 'class="sbx sbx-stats"' in h and 'class="sbx-k"' in h and "Wren" in h
     assert 'class="letter"' in h and "Dear Hobb" in h
     assert "<pre>" not in h and "<code>" not in h
     box = format_fence("stats", "HP: 12")

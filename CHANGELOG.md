@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.12
+
+- LitRPG boxes: write a system message, stat sheet, quest, level-up, skill or item as a fenced block in a chapter (` ```quest Goblin Hunt `, then a title line if you like, then `Key: Value` lines, plain message lines, `- ` bullets and `---` dividers). `:::kind` works the same without backticks (handy in Word files, where each box line is its own paragraph) and plain `.txt` chapters work too. Ordinary code fences are left alone. Box text is escaped, so nothing in a box can break the page.
+- The box is drawn for where it is going. EPUB: a framed, labelled group that uses only the reader's text colour, so it reads on e-ink, sepia and in dark-mode readers, and the example book still passes epubcheck. Paperback PDF: a framed table in black and white, kept on one page when it fits, with only the embedded book fonts. Royal Road copy: a table with inline background and text colours only (no classes, no border CSS) in mid-tone backgrounds with soft off-white text, readable in both Royal Road themes. Other HTML sites: a block quote with bold labels. Plain-text sites: bracketed lines.
+- Box looks: `box` (default), `double`, `console` and `plain`. Set the book default under Typography, **LitRPG box style**, or in `book.yaml` (`litrpg: {box_style: double, royalroad_width: 80}`); change one box with `style=double` after the kind.
+- Chapter editor: a new **Insert a LitRPG box** menu and button puts a ready-made box at your cursor.
+- Serial: **Preview on Royal Road** on each chapter shows the copy-ready HTML in an approximation of Royal Road's light theme, dark theme and a phone-width view, with a list of what Royal Road's cleaner would remove (classes, ids, border and shadow CSS, scripts), override (table borders) or make hard to read (pure white or black text, low contrast, wide tables). It is built from Royal Road's guides and author reports, so check the site's own Preview before publishing. The copy buttons' plain-text fallback now keeps box rows on separate lines.
+- The example book has two sample boxes in chapter 1 (invented content).
+
 ## 0.13.11
 
 - Grok review: the continuity check (the slow last step on a long book) now runs up to three batches at the same time, and saves each batch's result (and the combined result) next to the chapter summaries, so a rerun skips batches whose chapters have not changed. The Output log says when batches are running together, for example "Checking continuity, batches 1-3 of 3 running". The prompt asks for compact findings, and replies are capped so they cannot run on. You can set a different model just for this step with `grok.continuity_model` in book.yaml, or under Book settings; the default is unchanged (the same model as the rest of the review).

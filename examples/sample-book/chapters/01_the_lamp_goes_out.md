@@ -13,3 +13,17 @@ Nobody answered. Somewhere below, the sea kept up its slow, patient argument wit
 The lamp room was colder than it had any right to be. The great lens stood in its brass cradle, and the flame that should have lived behind it was simply *gone*, with no smoke and no smell of oil.
 
 "That's not a draught," Wren said to the empty room. "That's a decision."
+
+```system Keeper's Notice
+Lamp: Out
+Light remaining: 0 of 1
+Suggested action: Do not panic
+```
+
+Wren read the little brass plate on the lamp's housing, which had never once been wrong. Then she did what the plate suggested, which was nothing at all, loudly.
+
+```quest Relight the Lamp
+Objective: Find out who put it out
+Time limit: One night
+Reward: The respect of one (1) gull
+```

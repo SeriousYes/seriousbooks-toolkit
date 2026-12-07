@@ -16,7 +16,7 @@ from reportlab.lib.units import inch
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import (BaseDocTemplate, CondPageBreak, Flowable, Frame, Image, PageBreak, PageTemplate,
-                                Paragraph, Spacer)
+                                Paragraph, Spacer, Table, TableStyle, KeepTogether)
 from reportlab.platypus.tableofcontents import TableOfContents
 
 from .build import Builder
@@ -272,8 +272,9 @@ def inline(el, plain_links=True) -> str:
 
 
 class Converter:
-    def __init__(self, st, images: dict[str, bytes], width: float, height: float):
+    def __init__(self, st, images: dict[str, bytes], width: float, height: float, box_style: str = "box"):
         self.st, self.images, self.w, self.h = st, images, width, height
+        self.box_style = box_style
 
     def convert(self, body: str, skip_h1: bool = False) -> list:
         root = etree.fromstring(f'<div xmlns="{XHTML}" xmlns:epub="http://www.idpf.org/2007/ops">{body}</div>')
@@ -294,6 +295,9 @@ class Converter:
             elif t in ("section", "div"):
                 if "fig" in cls:
                     out += self.fig(ch)
+                elif "sbx" in cls.split():
+                    out.append(self.box(ch, cls))
+                    first = True
                 elif any(k in cls for k in ("letter", "stats", "sys", "sheet")):
                     style = st["letter"] if "letter" in cls else st["stats"]
                     for sub in ch:
@@ -348,6 +352,65 @@ class Converter:
             elif t in ("pre", "table"):
                 out.append(Paragraph(escape("".join(ch.itertext()).strip()), st["p0"]))
         return out
+
+    def box(self, el, cls: str):
+        """A LitRPG box as a framed table that stays on one page when it can."""
+        from reportlab.lib import colors
+        style = next((c[6:] for c in cls.split() if c.startswith("sbx-s-")), self.box_style)
+        base = self.st["p0"]
+        # "console" is a dashed frame in print: the PDF only uses the embedded book fonts (KDP wants every font embedded)
+        size = base.fontSize * 0.92
+        common = dict(parent=base, fontSize=size, leading=size * 1.3, alignment=0, firstLineIndent=0, spaceAfter=0, spaceBefore=0)
+        left = ParagraphStyle("sbx_l", **common)
+        right = ParagraphStyle("sbx_r", **{**common, "alignment": 2})
+        mid = ParagraphStyle("sbx_c", **{**common, "alignment": 1})
+        head = ParagraphStyle("sbx_h", **{**common, "alignment": 1, "fontName": "Body-Bold"})
+        rows, spans, rules = [], [], []
+        for ch in el:
+            t, c = _local(ch), (ch.get("class") or "")
+            r = len(rows)
+            if t == "p" and "sbx-title" in c:
+                rows.append([Paragraph(inline(ch), head), ""])
+                spans.append(("SPAN", (0, r), (1, r)))
+            elif t == "p" and "sbx-row" in c:
+                k = ch.find(f".//{{{XHTML}}}span[@class='sbx-k']")
+                v = ch.find(f".//{{{XHTML}}}span[@class='sbx-v']")
+                kt = escape("".join(k.itertext())) if k is not None else ""
+                rows.append([Paragraph(f"<b>{kt}</b>", left), Paragraph(inline(v) if v is not None else "", right)])
+            elif t == "p":
+                rows.append([Paragraph(inline(ch), mid), ""])
+                spans.append(("SPAN", (0, r), (1, r)))
+            elif t == "ul":
+                for li in ch:
+                    r = len(rows)
+                    rows.append([Paragraph("\u2022 " + inline(li), left), ""])
+                    spans.append(("SPAN", (0, r), (1, r)))
+            elif t == "hr":
+                rows.append([Spacer(1, 1), ""])
+                spans.append(("SPAN", (0, r), (1, r)))
+                rules.append(("LINEBELOW", (0, r), (1, r), 0.5, colors.black))
+        if not rows:
+            rows = [[Paragraph("&nbsp;", left), ""]]
+        total = self.w * 0.9
+        pad = 4
+        tbl = Table(rows, colWidths=[total * 0.5 - pad, total * 0.5 - pad], hAlign="CENTER")
+        cmds = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 1.5), ("BOTTOMPADDING", (0, 0), (-1, -1), 1.5),
+                ("LEFTPADDING", (0, 0), (-1, -1), pad), ("RIGHTPADDING", (0, 0), (-1, -1), pad)] + spans + rules
+        if style == "plain":
+            cmds += [("LINEBEFORE", (0, 0), (0, -1), 1.6, colors.black)]
+        elif style == "double":
+            cmds += [("BOX", (0, 0), (-1, -1), 0.6, colors.black)]
+        else:
+            cmds += [("BOX", (0, 0), (-1, -1), 0.8, colors.black, None, (3, 2) if style == "console" else None)]
+        tbl.setStyle(TableStyle(cmds))
+        if style == "double":
+            outer = Table([[tbl]], colWidths=[total - 2 * pad + 4], hAlign="CENTER")
+            outer.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1.6, colors.black), ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                                       ("RIGHTPADDING", (0, 0), (-1, -1), 2), ("TOPPADDING", (0, 0), (-1, -1), 2),
+                                       ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+            tbl = outer
+        gap = base.leading * 0.5
+        return KeepTogether([Spacer(1, gap), tbl, Spacer(1, gap)])
 
     def fig(self, el) -> list:
         out = []
@@ -427,7 +490,7 @@ def build_print_pdf(book: Book, out: Path | None = None, edition: str = "reader"
         doc = Doc(str(out), trim, margins, (book.title, book.author))
         w = trim[0] - margins[2] - margins[3]
         h = trim[1] - margins[0] - margins[1]
-        conv = Converter(st, images, w, h)
+        conv = Converter(st, images, w, h, box_style=book.box_style)
         toc = TableOfContents()
         toc.levelStyles = [ParagraphStyle("t0", fontName="Body", fontSize=size, leading=lead * 1.3)]
         toc.dotsMinLevel = 0

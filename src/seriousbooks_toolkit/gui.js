@@ -1584,6 +1584,7 @@ const VIEWS = {
         ${field("ty_dc", "Drop cap", ty.drop_cap, { check: true })}
         ${field("ty_sc", "Small caps on first line", ty.first_line_small_caps, { check: true })}
         ${field("ty_sb", "Scene break", ty.scene_break, { placeholder: "* * * or blank" })}
+        ${fieldSelect("ty_box", "LitRPG box style", sel("ty_box", SCH.box_styles || { box: "Frame" }, (d.litrpg || {}).box_style || "box"))}
         <div class="save-bar"><button class="btn primary" type="submit">Save typography</button></div>
       </form>
       <h3>Preview</h3>
@@ -1604,7 +1605,7 @@ const VIEWS = {
     };
     const preview = async () => {
       try {
-        const r = await api("/api/typography/preview", { path: proj, typography: collect() });
+        const r = await api("/api/typography/preview", { path: proj, typography: collect(), box_style: g("ty_box").value });
         $("#typrev").srcdoc = r.html; $("#tywarn").textContent = (r.warnings || []).join(" ");
       } catch (e) { $("#tywarn").textContent = "Preview: " + e.message; }
     };
@@ -1613,6 +1614,8 @@ const VIEWS = {
       e.preventDefault();
       const data = await api("/api/settings?path=" + encodeURIComponent(proj));
       data.typography = collect();
+      data.litrpg = Object.assign({}, data.litrpg || {}, { box_style: g("ty_box").value });
+      if (data.litrpg.box_style === "box" && Object.keys(data.litrpg).length === 1) delete data.litrpg;
       try { await api("/api/settings", { path: proj, data }); say("Typography saved."); await preview(); }
       catch (er) { say("Not saved: " + er.message, "error"); }
     };
@@ -2057,6 +2060,7 @@ const VIEWS = {
           <button type="button" class="btn secondary" data-copy="body" data-i="${c.index}">Copy chapter</button>
           <button type="button" class="btn secondary" data-copy="title" data-i="${c.index}">Copy title</button>
           ${notes.join(" ")}
+          ${pack.fmt === "html" ? `<button type="button" class="btn secondary" data-rrprev="${c.index}">Preview${platform === "royalroad" ? " on Royal Road" : ""}${c.preview_notes ? ` (${c.preview_notes} note${c.preview_notes === 1 ? "" : "s"})` : ""}</button>` : ""}
         </div>
       </li>`;
     }).join("");
@@ -2103,6 +2107,7 @@ const VIEWS = {
         } catch (e) { say("Couldn't copy: " + e.message, "error"); }
       };
     });
+    m.querySelectorAll("[data-rrprev]").forEach(b => { b.onclick = () => showRrPreview(Number(b.dataset.rrprev), platform, byIdx[b.dataset.rrprev]); });
     $("#serial-platform").onchange = async ev => {
       localStorage.setItem("serial-platform", ev.target.value);
       await show("serial");
@@ -2205,6 +2210,42 @@ async function openChapterApp(rel) {
   } catch (e) { say("Error: " + e.message, "error"); }
 }
 
+const BOX_SNIPPETS = {
+  system: "```system\nSystem Notice\nHP: 120/120\nYou have been warned.\n```",
+  stats: "```stats\nCharacter Sheet\nName: Your Hero\nLevel: 1\nHP: 100/100\nMana: 50/50\n```",
+  quest: "```quest\nQuest Title\nObjective: What to do\nReward: 100 XP\n```",
+  levelup: "```levelup\nLevel Up!\nYou have reached Level 2.\nStrength: +1\n```",
+  skill: "```skill\nSkill Name\nRank: Novice\nEffect: What it does\n```",
+  item: "```item\nItem Name\nRarity: Common\nEffect: What it does\n```",
+};
+const BOX_LABELS = { system: "System message", stats: "Stat sheet", quest: "Quest", levelup: "Level up", skill: "Skill", item: "Item" };
+
+function boxToolbarHtml() {
+  return `<div class="box-toolbar" role="group" aria-label="Insert a LitRPG box">
+    <label for="box-kind">Insert a LitRPG box</label>
+    <select id="box-kind">${Object.entries(BOX_LABELS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>
+    <button type="button" class="btn secondary" id="box-insert">Insert box</button>
+    <span class="dash-note">Title on the first line, then Key: Value lines. See the User Guide.</span>
+  </div>`;
+}
+
+function bindBoxToolbar(ta, onChange) {
+  const btn = $("#box-insert");
+  if (!btn) return;
+  btn.onclick = () => {
+    const snip = BOX_SNIPPETS[$("#box-kind").value] || BOX_SNIPPETS.system;
+    const v = ta.value, a = ta.selectionStart || 0, b = ta.selectionEnd || 0;
+    const before = v.slice(0, a), after = v.slice(b);
+    const pre = before && !before.endsWith("\n\n") ? (before.endsWith("\n") ? "\n" : "\n\n") : "";
+    const post = after && !after.startsWith("\n\n") ? (after.startsWith("\n") ? "\n" : "\n\n") : "";
+    ta.value = before + pre + snip + post + after;
+    const pos = (before + pre + snip).length;
+    ta.focus();
+    ta.setSelectionRange(pos, pos);
+    onChange();
+  };
+}
+
 async function editChapter(rel) {
   const m = $("#main");
   let data;
@@ -2216,6 +2257,7 @@ async function editChapter(rel) {
   m.innerHTML = `<h2>Edit chapter</h2>
     <p class="lede">${esc(data.name)}</p>
     <p class="dash-note">Word count is chapter body text only (no title or scene-break marks), the same as the rest of the toolkit.</p>
+    ${boxToolbarHtml()}
     <textarea id="ch-text" class="mono ch-editor" rows="22" aria-label="Chapter text">${esc(initial)}</textarea>
     <p class="ch-count" id="ch-count">Words: ${(data.words || 0).toLocaleString()}</p>
     <div class="btn-row save-bar">
@@ -2226,6 +2268,7 @@ async function editChapter(rel) {
   const count = () => { $("#ch-count").textContent = "Words: " + liveWords(ta.value).toLocaleString(); };
   ta.addEventListener("input", () => { chapterDirty = ta.value !== initial; count(); });
   count();
+  bindBoxToolbar(ta, () => { chapterDirty = ta.value !== initial; count(); });
   $("#ch-cancel").onclick = async () => {
     if (chapterDirty && !confirm("You have unsaved changes. Leave without saving?")) return;
     chapterDirty = false;
@@ -2395,6 +2438,48 @@ async function copyText(text) {
   const s = String(text || "");
   if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(s);
   else throw new Error("clipboard is not available");
+}
+
+async function showRrPreview(index, platform, ch) {
+  const m = $("#main");
+  let r;
+  try { r = await api("/api/serial/preview?path=" + encodeURIComponent(proj) + "&platform=" + encodeURIComponent(platform) + "&index=" + index); }
+  catch (e) { say("Couldn't build the preview: " + e.message, "error"); return; }
+  const site = platform === "royalroad" ? "Royal Road" : "the site";
+  const labels = { removed: "Removed", changed: "Changed", warn: "Check" };
+  const flags = (r.flags || []).map(f => `<li class="rr-flag rr-${esc(f.level)}"><span class="pill ${f.level === "warn" ? "warn" : "fail"}">${esc(labels[f.level] || f.level)}</span> ${esc(f.text)}${f.count > 1 ? ` <span class="dash-note">(${f.count} places)</span>` : ""}</li>`).join("");
+  let theme = localStorage.getItem("rr-theme") === "dark" ? "dark" : "light";
+  let phone = localStorage.getItem("rr-phone") === "1";
+  m.innerHTML = `<h2>Preview on ${esc(site)}: ${esc(r.title)}</h2>
+    <p class="lede">An approximate view of this chapter after ${esc(site)}'s cleaner. It is not the real site: use the site's own Preview before you publish. Nothing is posted.</p>
+    <div class="btn-row rr-toolbar">
+      <button type="button" class="btn secondary" id="rr-back">Back</button>
+      <span class="rr-toggles" role="group" aria-label="Preview view">
+        <button type="button" class="btn secondary rr-toggle" id="rr-light" aria-pressed="false">Light theme</button>
+        <button type="button" class="btn secondary rr-toggle" id="rr-dark" aria-pressed="false">Dark theme</button>
+        <button type="button" class="btn secondary rr-toggle" id="rr-phone" aria-pressed="false">Phone width</button>
+      </span>
+      <button type="button" class="btn secondary" id="rr-copy">Copy chapter</button>
+    </div>
+    <div class="card rr-flags"><h3>What ${esc(site)} would change</h3>
+      ${flags ? `<ul class="rr-flag-list">${flags}</ul>` : `<p class="dash-note">Nothing found. Everything in this chapter should survive as written.</p>`}
+    </div>
+    <div class="rr-stage"><iframe id="rr-frame" class="rr-frame" title="Royal Road preview" sandbox=""></iframe></div>`;
+  const apply = () => {
+    $("#rr-frame").srcdoc = theme === "dark" ? r.dark : r.light;
+    $("#rr-frame").classList.toggle("phone", phone);
+    $("#rr-light").setAttribute("aria-pressed", String(theme === "light"));
+    $("#rr-dark").setAttribute("aria-pressed", String(theme === "dark"));
+    $("#rr-phone").setAttribute("aria-pressed", String(phone));
+  };
+  $("#rr-light").onclick = () => { theme = "light"; localStorage.setItem("rr-theme", theme); apply(); };
+  $("#rr-dark").onclick = () => { theme = "dark"; localStorage.setItem("rr-theme", theme); apply(); };
+  $("#rr-phone").onclick = () => { phone = !phone; localStorage.setItem("rr-phone", phone ? "1" : "0"); apply(); };
+  $("#rr-back").onclick = () => show("serial");
+  $("#rr-copy").onclick = async () => {
+    try { if (ch) { await copyChapterBody(ch); say("Copied."); } } catch (e) { say("Couldn't copy: " + e.message, "error"); }
+  };
+  apply();
 }
 
 async function copyChapterBody(ch) {
