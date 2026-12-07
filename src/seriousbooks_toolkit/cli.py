@@ -333,6 +333,50 @@ def cmd_import(a) -> int:
     return 0
 
 
+def cmd_codex(a) -> int:
+    from . import codex as cx
+    book = _book(a)
+    if a.ignore:
+        cx.ignore_name(book, a.ignore)
+        print(f"ignoring {a.ignore!r} (saved in {cx.CODEX_FILE})")
+    if a.merge:
+        cx.merge_into(book, a.merge[0], a.merge[1])
+        print(f"{a.merge[0]!r} is now counted with {a.merge[1]!r}")
+    if a.event:
+        ch, _, title = a.event.partition(":")
+        if not ch.strip().isdigit() or not title.strip():
+            raise ConfigError("--event wants CHAPTER:Title, for example --event \"3:The lamp goes out\"")
+        cx.add_event(book, int(ch), title.strip())
+        print(f"added an event to chapter {int(ch)}")
+    if a.import_bible:
+        n = cx.import_bible(book)
+        print(f"imported {n} new character/place entr{'y' if n == 1 else 'ies'} from the series bible and dramatis personae")
+    data = cx.scan(book, a.min)
+    if a.export:
+        for f in cx.write_exports(book, data=data):
+            print(f"wrote {f}")
+    rows = cx.search(data, a.query or "", a.type or "")
+    if a.query and len(rows) == 1:
+        m = cx.mentions(book, rows[0]["name"])
+        e = m["entry"]
+        print(f"{e['name']} ({e['type']})" + (f", also {', '.join(e['aliases'])}" if e["aliases"] else "") + f": {e['count']} mentions in {e['spread']} chapter(s)")
+        if e["notes"]:
+            print(f"  {e['notes']}")
+        for c in m["mentions"]:
+            print(f"  chapter {c['index']}, {c['title']} ({c['count']}x)")
+            for sn in c["snippets"]:
+                print(f"      {sn}")
+        return 0
+    if not rows:
+        print("No names found." if not a.query else f"Nothing in the codex matches {a.query!r}.")
+        return 0
+    print(f"{'Name':28} {'Type':10} {'Mentions':>8} {'Chapters':>8}  First-Last")
+    for e in rows:
+        print(f"{e['name'][:28]:28} {e['type']:10} {e['count']:>8} {e['spread']:>8}  {e['first']}-{e['last']}")
+    print(f"\n{len(rows)} of {len(data['entries'])} entries. Fix mistakes in {cx.CODEX_FILE} (see the README).")
+    return 0
+
+
 def cmd_grok(a) -> int:
     from .grok import run_task
     print(f"wrote {run_task(_book(a), a.task, a.output, a.model)}  (review it, nothing was applied)")
@@ -560,6 +604,13 @@ def main(argv: list[str] | None = None) -> int:
                         "synopsis (chapter summaries + synopses), bible (characters, places, terms, timeline)")
     p.add_argument("-o", "--output", help="default: grok-suggestions.md for listing, output/grok-TASK.md otherwise")
     p.add_argument("--model")
+    p = add("codex", cmd_codex, "searchable list of characters, places and names in your chapters (offline, no AI)")
+    p.add_argument("query", nargs="?", help="a name to look up; one match shows every chapter it appears in")
+    p.add_argument("--type", choices=["character", "place", "thing", "other"]); p.add_argument("--min", type=int, default=2, help="fewest mentions to list (default 2)")
+    p.add_argument("--export", action="store_true", help="write output/codex.md and output/codex.csv")
+    p.add_argument("--import-bible", action="store_true", help="add characters and places from the Grok series bible and dramatis_personae")
+    p.add_argument("--ignore", metavar="NAME", help="stop listing a word that is not a name"); p.add_argument("--merge", nargs=2, metavar=("SPELLING", "NAME"), help="count one spelling with another entry")
+    p.add_argument("--event", metavar="CHAPTER:TITLE", help="add a timeline event")
     p = add("social", cmd_social, "launch post copy, graphics and script ideas (never posts)")
     p.add_argument("--theme"); p.add_argument("--platforms"); p.add_argument("--no-grok", action="store_true"); p.add_argument("--model"); p.add_argument("-o", "--output")
     p = sub.add_parser("serial", help="web-serial exports, release schedule, .ics"); p.set_defaults(fn=cmd_serial)

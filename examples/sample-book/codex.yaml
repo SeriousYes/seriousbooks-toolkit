@@ -1,0 +1,27 @@
+# Corrections for the Codex page (all invented). The toolkit finds names by counting capitalised words;
+# this file adds, merges and ignores entries, and tags story events for the timeline.
+entries:
+  - name: Wren Tolliver
+    type: character
+    aliases: [Wren]
+    notes: Apprentice keeper, sixteen, stubborn about knots.
+  - name: Old Hobb
+    type: character
+    aliases: [Hobb, Mr. Hobb]
+    notes: Head keeper. Says little, notices everything.
+  - name: The Gull-Queen
+    type: character
+    aliases: [the gull]
+    notes: A very large herring gull with opinions.
+  - name: Marrow Bay
+    type: place
+    aliases: [Marrow Bay Light]
+ignore: []
+events:
+  - chapter: 1
+    title: The lamp goes out
+    entries: [Wren Tolliver]
+  - chapter: 3
+    title: The bargain is struck
+    entries: [Wren Tolliver, The Gull-Queen]
+    note: The flame returns at dawn.

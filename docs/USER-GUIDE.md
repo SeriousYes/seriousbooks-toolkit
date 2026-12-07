@@ -17,6 +17,7 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 - [Cover](#cover)
 - [Preview](#preview)
 - [Build & tools](#build--tools)
+- [Codex: names, places and a timeline](#codex-names-places-and-a-timeline)
 - [Grok features (optional)](#grok-features-optional)
 - [LitRPG boxes](#litrpg-boxes)
 - [Serial](#serial)
@@ -180,6 +181,31 @@ Markdown is shown as formatted text. Scripts in a file are not run. **Edit** use
 EPUB, PDF, and Word files still download when you click them. Images can be previewed.
 
 The list skips working folders and leftovers such as `.grok-cache`, chapter backups, and `.bak` files, so you see the files you actually care about.
+
+## Codex: names, places and a timeline
+
+Long books and serials need a list of who and what is where. **Codex** (in the left menu, under Chapters) builds that list for you from your chapters. It works offline, it does not use Grok or any AI, and it never changes your chapters.
+
+![The Codex page with a searchable table of characters and places, how often each is mentioned, and a chart of the chapters they appear in](images/codex-names.png)
+
+- The toolkit looks for capitalised names (such as *Old Hobb* or *Marrow Bay*) and counts them. It shows how many times each name is used, in how many chapters, the first and last chapter, and a small chart of where it appears.
+- It guesses whether a name is a character, a place or something else. It can be wrong. Treat the list as a first draft and fix it.
+- Type in **Search** to find a name, an alias or a note. **Type** narrows the list to characters, places or things.
+- Click a name to see every chapter that mentions it, with the words around each mention. **Edit chapter** opens that chapter in the editor.
+
+![One codex entry, with its type, other names, notes and a snippet from each chapter](images/codex-entry.png)
+
+**Fixing the list.** On a name you can set its type, add other names it goes by (for example *Hobb* for *Old Hobb*), and add a note. **This isn't a name** hides a word that is not a name. **Count together with...** merges two spellings into one entry. **Add a name by hand** covers something the toolkit missed. All of this is saved in a plain file called `codex.yaml` in your book folder (the toolkit keeps a `.bak` copy when it changes). The toolkit never overwrites your corrections when it scans again.
+
+**Timeline.** Switch to **Timeline** to see the book chapter by chapter: which names appear for the first time, the busiest names, and any story moments you tag yourself ("The lamp goes out"). Pick a chapter, type a short title and press **Add event**.
+
+![The Codex timeline, with new names, tagged events and busiest names for each chapter](images/codex-timeline.png)
+
+**If you used the Grok series bible.** When `output/grok-bible.md` exists (or your book settings list a cast), **Import from series bible** adds those characters and places with their descriptions as notes. It adds only what is missing and never replaces your own entries.
+
+**Export.** **Export codex.md and .csv** writes `output/codex.md` (a readable list plus the timeline) and `output/codex.csv` (for a spreadsheet).
+
+From a terminal: `seriousbooks codex book.yaml` lists names, `seriousbooks codex book.yaml hobb` shows every chapter where a name appears, and `--type place`, `--export`, `--import-bible`, `--ignore NAME`, `--merge SPELLING NAME` and `--event 3:Title` do the rest.
 
 ## Grok features (optional)
 

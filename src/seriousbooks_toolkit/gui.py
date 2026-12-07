@@ -9,6 +9,7 @@ it is already running opens the existing window instead of a second copy.
 """
 from __future__ import annotations
 
+import re
 import contextlib
 import io
 import json
@@ -1261,6 +1262,43 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 if act == "save" or (body or {}).get("text") is not None:
                     return S(200, fv.save_book_file(book, rel, str((body or {}).get("text") or "")))
                 raise ConfigError("unknown file action")
+            if path == "/api/codex/entry":
+                from . import codex as cx
+                return S(200, cx.mentions(load_config(p), q.get("name") or ""))
+            if path == "/api/codex":
+                from . import codex as cx
+                book = load_config(p)
+                if method == "POST":
+                    act = (body or {}).get("action")
+                    b = body or {}
+                    if act == "update":
+                        al = b.get("aliases")
+                        if isinstance(al, str):
+                            al = [x.strip() for x in re.split(r"[,\n]", al) if x.strip()]
+                        cx.update_entry(book, str(b.get("name") or ""), type=b.get("type"), aliases=al, notes=b.get("notes"),
+                                        new_name=b.get("new_name"))
+                    elif act in ("ignore", "unignore"):
+                        cx.ignore_name(book, str(b.get("name") or ""), undo=act == "unignore")
+                    elif act == "merge":
+                        cx.merge_into(book, str(b.get("name") or ""), str(b.get("into") or ""))
+                    elif act == "add_event":
+                        ents = b.get("entries") or []
+                        if isinstance(ents, str):
+                            ents = [x.strip() for x in ents.split(",") if x.strip()]
+                        cx.add_event(book, int(b.get("chapter") or 1), str(b.get("title") or ""), str(b.get("note") or ""), ents)
+                    elif act == "delete_event":
+                        cx.delete_event(book, int(b.get("index")))
+                    elif act == "import_bible":
+                        return S(200, {"added": cx.import_bible(book)})
+                    elif act == "export":
+                        return S(200, {"files": [str(f.relative_to(book.base)).replace("\\", "/") for f in cx.write_exports(book)]})
+                    else:
+                        raise ConfigError("unknown codex action")
+                    return S(200, {"ok": True})
+                data = cx.scan(book, int(q.get("min") or 2))
+                data["bible_available"] = len(cx.bible_candidates(book))
+                data["events_raw"] = cx.load_codex(book)["events"]
+                return S(200, data)
             if path == "/api/serial/preview":
                 from . import serial as sr
                 book = load_config(p)

@@ -9,7 +9,7 @@ let bookTitle = "";
 
 const NAV = [
   { label: "Library", items: [["library", "Library"], ["projects", "Projects"]] },
-  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
+  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["codex", "Codex"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
   { label: "Account", items: [["master", "Master settings"], ["about", "About"]] },
 ];
 const TABS = NAV.flatMap(g => g.items);
@@ -1982,6 +1982,139 @@ const VIEWS = {
     m.querySelectorAll("[data-ch]").forEach(b => {
       b.onclick = () => (b.dataset.act === "open" ? openChapterApp(b.dataset.ch) : editChapter(b.dataset.ch));
     });
+  },
+
+  async codex(m) {
+    let view = localStorage.getItem("codex-view") === "timeline" ? "timeline" : "names";
+    let data;
+    const load = async () => { data = await api("/api/codex?path=" + encodeURIComponent(proj)); };
+    try { await load(); } catch (e) { m.innerHTML = `<h2>Codex</h2><p class="status fail">Error: ${esc(e.message)}</p>`; return; }
+    let q = "", kind = "", open = null;
+    const TYPES = { character: "Character", place: "Place", thing: "Thing", other: "Other" };
+    const spark = e => {
+      const n = data.n_chapters || 0, max = Math.max(1, ...Object.values(e.chapters || {}));
+      let cells = "";
+      for (let i = 1; i <= n; i++) {
+        const c = (e.chapters || {})[i] || 0;
+        cells += `<i class="${c ? "on" : ""}" style="${c ? "opacity:" + (0.35 + 0.65 * c / max).toFixed(2) : ""}" title="Chapter ${i}: ${c} mention${c === 1 ? "" : "s"}"></i>`;
+      }
+      return `<span class="codex-spark" aria-hidden="true">${cells}</span>`;
+    };
+    const filtered = () => data.entries.filter(e => (!kind || e.type === kind) &&
+      (!q || [e.name, ...e.aliases, e.notes].join(" ").toLowerCase().includes(q.toLowerCase())));
+    const goChapter = (rel, title) => {
+      if (/\.docx$/i.test(rel)) openChapterApp(rel); else editChapter(rel);
+    };
+    const render = () => {
+      const rows = filtered();
+      const body = view === "names" ? namesHtml(rows) : timelineHtml();
+      m.innerHTML = `<h2>Codex</h2>
+        <p class="lede">Characters, places and other recurring names, found by counting capitalised words in your chapters. It works offline and does not use AI, so check the list and correct it. Corrections are saved in <code>codex.yaml</code> in your book folder.</p>
+        <div class="card codex-bar">
+          <label class="field short" style="margin:0"><span>Search</span><input id="cx-q" type="search" value="${esc(q)}" placeholder="name, alias or note"></label>
+          <label class="field short" style="margin:0"><span>Type</span><select id="cx-kind"><option value="">All</option>${Object.entries(TYPES).map(([k, l]) => `<option value="${k}"${k === kind ? " selected" : ""}>${l}</option>`).join("")}</select></label>
+          <span class="rr-toggles" role="group" aria-label="Codex view">
+            <button type="button" class="btn secondary rr-toggle" id="cx-names" aria-pressed="${view === "names"}">Names</button>
+            <button type="button" class="btn secondary rr-toggle" id="cx-timeline" aria-pressed="${view === "timeline"}">Timeline</button>
+          </span>
+          ${data.bible_available ? `<button type="button" class="btn secondary" id="cx-import" title="Adds characters and places from your Grok series bible draft and dramatis_personae. Nothing is replaced.">Import from series bible (${data.bible_available})</button>` : ""}
+          <button type="button" class="btn secondary" id="cx-export">Export codex.md and .csv</button>
+        </div>
+        ${body}`;
+      bind();
+    };
+    const namesHtml = rows => {
+      const list = rows.map(e => `<tr><td><button type="button" class="linkish" data-open="${esc(e.name)}">${esc(e.name)}</button>${e.aliases.length ? `<div class="dash-note">also ${esc(e.aliases.join(", "))}</div>` : ""}</td>
+        <td>${esc(TYPES[e.type] || e.type)}</td><td>${e.count.toLocaleString()}</td><td>${e.spread}</td><td>${e.first ? e.first + "\u2013" + e.last : "\u2014"}</td><td>${spark(e)}</td></tr>`).join("");
+      return `<div class="card" style="overflow:auto">
+        <table><caption>${rows.length} of ${data.entries.length} names${data.ignored.length ? ` (${data.ignored.length} ignored)` : ""}</caption>
+        <thead><tr><th scope="col">Name</th><th scope="col">Type</th><th scope="col">Mentions</th><th scope="col">Chapters</th><th scope="col">First\u2013last</th><th scope="col">Where</th></tr></thead>
+        <tbody>${list || `<tr><td colspan="6" class="dash-note">Nothing matches. Names need to appear at least twice, with a capital letter, to be listed.</td></tr>`}</tbody></table></div>
+        <details class="card"><summary>Add a name by hand</summary>
+          <div class="codex-add">${field("cx-new", "Name", "", { placeholder: "e.g. Old Hobb" })}
+          ${fieldSelect("cx-new-type", "Type", `<select id="cx-new-type">${Object.entries(TYPES).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select>`)}
+          <div class="btn-row"><button type="button" class="btn secondary" id="cx-add">Add</button></div></div></details>
+        <div id="cx-detail"></div>`;
+    };
+    const timelineHtml = () => {
+      const evs = data.events_raw || [];
+      const items = data.timeline.map(t => {
+        const mine = evs.map((e, i) => [e, i]).filter(([e]) => Number(e.chapter) === t.index);
+        const bits = [];
+        if (t.debuts.length) bits.push(`<span class="pill ok">New</span> ${esc(t.debuts.join(", "))}`);
+        mine.forEach(([e, i]) => bits.push(`<span class="pill warn">Event</span> <strong>${esc(e.title)}</strong>${e.note ? " \u2014 " + esc(e.note) : ""} <button type="button" class="linkish" data-delev="${i}" aria-label="Delete event ${esc(e.title)}">remove</button>`));
+        if (t.busiest.length) bits.push(`<span class="dash-note">Most mentioned: ${esc(t.busiest.join(", "))}</span>`);
+        return `<li class="codex-tl"><div class="codex-tl-head"><span class="serial-ch-num">${t.index}.</span> <strong>${esc(t.title)}</strong>
+          <button type="button" class="btn secondary" data-edit="${esc(((data.chapters[t.index - 1] || {}).rel) || "")}">Edit chapter</button></div>
+          <div class="codex-tl-body">${bits.map(b => `<div>${b}</div>`).join("") || `<span class="dash-note">Nothing new here.</span>`}</div></li>`;
+      }).join("");
+      return `<div class="card"><h3>Add an event</h3><p class="dash-note">Tag a story moment to a chapter, for example "The lamp goes out". It is saved in codex.yaml.</p>
+        <div class="codex-add">
+          ${fieldSelect("cx-ev-ch", "Chapter", `<select id="cx-ev-ch">${data.chapters.map(c => `<option value="${c.index}">${c.index}. ${esc(c.title)}</option>`).join("")}</select>`)}
+          ${field("cx-ev-title", "Event", "", { placeholder: "short title" })}
+          ${field("cx-ev-note", "Note", "", { placeholder: "optional" })}
+          <div class="btn-row"><button type="button" class="btn secondary" id="cx-ev-add">Add event</button></div></div></div>
+        <ol class="serial-list codex-tl-list">${items || `<li class="dash-note">No chapters yet.</li>`}</ol>`;
+    };
+    const save = async (b, msg) => {
+      try { await api("/api/codex", Object.assign({ path: proj }, b)); await load(); if (msg) say(msg); render(); }
+      catch (e) { say("Couldn't save: " + e.message, "error"); }
+    };
+    const showDetail = async name => {
+      open = name;
+      const box = $("#cx-detail");
+      if (!box) return;
+      let r;
+      try { r = await api("/api/codex/entry?path=" + encodeURIComponent(proj) + "&name=" + encodeURIComponent(name)); }
+      catch (e) { box.innerHTML = `<p class="status fail">${esc(e.message)}</p>`; return; }
+      const e = r.entry;
+      const others = data.entries.filter(x => x.name !== e.name).map(x => `<option>${esc(x.name)}</option>`).join("");
+      box.innerHTML = `<div class="card codex-detail"><h3>${esc(e.name)}</h3>
+        <p class="dash-note">${e.count.toLocaleString()} mentions in ${e.spread} chapter${e.spread === 1 ? "" : "s"}${e.first ? ", first in chapter " + e.first + ", last in chapter " + e.last : ""}.</p>
+        <div class="codex-edit">
+          ${fieldSelect("cx-type", "Type", `<select id="cx-type">${Object.entries(TYPES).map(([k, l]) => `<option value="${k}"${k === e.type ? " selected" : ""}>${l}</option>`).join("")}</select>`)}
+          ${field("cx-aliases", "Also called", e.aliases.join(", "), { placeholder: "other spellings, separated by commas" })}
+          ${field("cx-notes", "Notes", e.notes, { placeholder: "anything you want to remember" })}
+          <div class="btn-row">
+            <button type="button" class="btn primary" id="cx-save">Save changes</button>
+            <button type="button" class="btn secondary" id="cx-ignore">This isn't a name</button>
+            <select id="cx-merge-into" aria-label="Count together with"><option value="">Count together with\u2026</option>${others}</select>
+            <button type="button" class="btn secondary" id="cx-merge">Merge</button>
+          </div></div>
+        <h4>Where it appears</h4>
+        <ul class="codex-mentions">${r.mentions.map(c => `<li><div><strong>Chapter ${c.index}: ${esc(c.title)}</strong> <span class="dash-note">${c.count} mention${c.count === 1 ? "" : "s"}</span>
+          <button type="button" class="btn secondary" data-edit="${esc(c.rel)}">Edit chapter</button></div>
+          ${c.snippets.map(sn => `<blockquote class="codex-snip">${esc(sn)}</blockquote>`).join("")}</li>`).join("") || `<li class="dash-note">Not mentioned in any chapter.</li>`}</ul></div>`;
+      box.querySelector("#cx-save").onclick = () => save({ action: "update", name: e.name, type: $("#cx-type").value, aliases: $("#cx-aliases").value, notes: $("#cx-notes").value }, "Saved to codex.yaml.").then(() => showDetail(e.name));
+      box.querySelector("#cx-ignore").onclick = () => { if (confirm(`Stop listing "${e.name}"?`)) save({ action: "ignore", name: e.name }, `${e.name} is now ignored.`); };
+      box.querySelector("#cx-merge").onclick = () => { const t = $("#cx-merge-into").value; if (t) save({ action: "merge", name: e.name, into: t }, `${e.name} is now counted with ${t}.`); };
+      box.querySelectorAll("[data-edit]").forEach(b => { b.onclick = () => goChapter(b.dataset.edit); });
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    const bind = () => {
+      $("#cx-q").oninput = ev => { q = ev.target.value; const pos = ev.target.selectionStart; render(); const el = $("#cx-q"); el.focus(); el.setSelectionRange(pos, pos); };
+      $("#cx-kind").onchange = ev => { kind = ev.target.value; render(); };
+      $("#cx-names").onclick = () => { view = "names"; localStorage.setItem("codex-view", view); render(); };
+      $("#cx-timeline").onclick = () => { view = "timeline"; localStorage.setItem("codex-view", view); render(); };
+      const imp = $("#cx-import");
+      if (imp) imp.onclick = async () => {
+        try { const r = await api("/api/codex", { path: proj, action: "import_bible" }); await load(); say(r.added ? `Imported ${r.added} new entr${r.added === 1 ? "y" : "ies"}.` : "Nothing new to import."); render(); }
+        catch (e) { say("Couldn't import: " + e.message, "error"); }
+      };
+      $("#cx-export").onclick = async () => {
+        try { const r = await api("/api/codex", { path: proj, action: "export" }); say("Wrote " + r.files.join(" and ") + "."); }
+        catch (e) { say("Couldn't export: " + e.message, "error"); }
+      };
+      m.querySelectorAll("[data-open]").forEach(b => { b.onclick = () => showDetail(b.dataset.open); });
+      m.querySelectorAll("[data-edit]").forEach(b => { b.onclick = () => goChapter(b.dataset.edit); });
+      m.querySelectorAll("[data-delev]").forEach(b => { b.onclick = () => save({ action: "delete_event", index: Number(b.dataset.delev) }, "Event removed."); });
+      const add = $("#cx-add");
+      if (add) add.onclick = () => { const n = $("#cx-new").value.trim(); if (n) save({ action: "update", name: n, type: $("#cx-new-type").value }, `${n} added.`); };
+      const ev = $("#cx-ev-add");
+      if (ev) ev.onclick = () => save({ action: "add_event", chapter: Number($("#cx-ev-ch").value), title: $("#cx-ev-title").value, note: $("#cx-ev-note").value }, "Event added.");
+      if (open && view === "names") showDetail(open);
+    };
+    render();
   },
 
   async actions(m) {

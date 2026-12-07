@@ -105,6 +105,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `review book.yaml` | Draft report: repeated words and phrases, AI-isms; `--grok` adds timeline and plot checks. `--fresh` ignores saved chapter summaries and asks Grok again. |
 | `grok book.yaml [--task listing\|blurb\|synopsis\|bible]` | Grok drafts for you to review. `listing` (default): description, 7 keywords, tagline, short blurb, characters into `grok-suggestions.md`. `blurb`: back-cover copy, short blurb, tagline, 3 hooks. `synopsis`: a summary per chapter plus short and full synopses. `bible`: characters, places, terms, timeline and open threads, with paste-ready `dramatis_personae:` and `glossary:`. The last three go to `output/grok-TASK.md`. |
 | `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
+| `codex book.yaml [NAME]` | Offline list of characters, places and recurring names with counts and first/last chapter; `NAME` shows every mention. `--type`, `--export`, `--import-bible`, `--ignore`, `--merge`, `--event 3:Title`. |
 | `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
 | `history`, `snapshot -m`, `diff A B`, `restore REV` | Revision history, word-count trend, readable diffs, safe restore. |
 | `bump major\|minor\|patch book.yaml` | Bump `version:` in the config. |
@@ -435,6 +436,25 @@ Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api
 ## Social launch kit
 
 `social` writes `output/social/posts.md` (copy and hashtags per platform, X 280, Bluesky 300, Threads 500) plus PNG graphics: announcement and quote images at Instagram 1080x1080 and 1080x1350, story/TikTok 1080x1920 and X 1600x900, and TikTok/Reel script ideas. It never posts anything.
+
+## Codex
+
+`codex` scans your chapters (no AI, no network) for capitalised names and lists them as characters, places and other recurring names: how many times each appears, per-chapter counts, and the first and last chapter. Add a name after the book to see each chapter that mentions it with a snippet (`seriousbooks codex book.yaml hobb`).
+
+Corrections live in an optional `codex.yaml` next to `book.yaml`:
+
+```yaml
+entries:
+  - name: Old Hobb
+    type: character            # character, place, thing or other
+    aliases: [Hobb, Mr. Hobb]  # counted together with the name
+    notes: Head keeper.
+ignore: [Monday]               # words that are not names
+events:                        # story moments for the timeline
+  - {chapter: 3, title: The bargain is struck, entries: [Wren Tolliver]}
+```
+
+The GUI has a **Codex** page with search, a per-entry chapter list with an **Edit chapter** button, a timeline and exports (`output/codex.md`, `output/codex.csv`). `--import-bible` adds characters and places from `output/grok-bible.md` or `dramatis_personae` without overwriting your entries. See the [User Guide](docs/USER-GUIDE.md#codex-names-places-and-a-timeline).
 
 ## LitRPG boxes
 
