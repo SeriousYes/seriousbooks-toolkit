@@ -1,0 +1,319 @@
+# SeriousBooks Toolkit user guide
+
+This guide is for indie authors who want to use the toolkit's app, not the command line. It is written as text, with screenshots, so you can read it at your own pace. There is no audio or video to follow.
+
+The screenshots use the toolkit's invented sample book, *The Lighthouse at Marrow Bay* by Sam Example. They are not from a real manuscript.
+
+**Version described here:** 0.13.11
+
+## Contents
+
+- [What the toolkit does](#what-the-toolkit-does)
+- [Install on Windows](#install-on-windows)
+- [Create or open a book](#create-or-open-a-book)
+- [The Dashboard](#the-dashboard)
+- [Chapters](#chapters)
+- [Book settings](#book-settings)
+- [Cover](#cover)
+- [Preview](#preview)
+- [Build & tools](#build--tools)
+- [Grok features (optional)](#grok-features-optional)
+- [Serial](#serial)
+- [History and backups](#history-and-backups)
+- [The diagnostic log](#the-diagnostic-log)
+- [Troubleshooting](#troubleshooting)
+- [Mac and Linux](#mac-and-linux)
+
+## What the toolkit does
+
+SeriousBooks Toolkit lives on your computer. You give it a folder of chapters and a few details about the book. It can:
+
+- Build a Kindle-ready EPUB, and an interior PDF for a paperback if you want one
+- Check the file against common KDP rules (cover size, links, and so on)
+- Let you edit chapters, preview the book, and manage a cover
+- Run a draft review, and optionally ask Grok for continuity notes and marketing copy
+- Prep chapters to paste into a web-serial site such as Royal Road or Scribble Hub
+
+Nothing is posted, published, or uploaded unless you do that yourself. The app opens in your browser at a local address (only on your machine). You can close the tab when you are done, or click **Quit** at the bottom of the sidebar.
+
+## Install on Windows
+
+You do not need Git, and you do not need to type any commands.
+
+1. Download [Install-SeriousBooks.bat](https://raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/master/install/windows/Install-SeriousBooks.bat). If your browser shows the text of the file, use **Save As** and keep the `.bat` ending.
+2. Double-click the downloaded file.
+3. If Windows warns that the file came from the internet, click **More info** and then **Run anyway**. The installer is a short open-source script. You can open it in Notepad first and read it if you like.
+4. When it says **All set**, close the window.
+
+A **SeriousBooks Toolkit** shortcut is added to your Desktop and to the Start menu (under **SeriousBooks Toolkit**). Double-click it. The toolkit opens in your browser.
+
+The program is installed in `C:\Users\YourName\seriousbooks`. A `_master` folder is created there for author details you reuse (your name, copyright, Also By list). Your book projects can live in that same folder.
+
+### Update
+
+When a new version is out, the app can show a small banner (it checks GitHub at most once a day, says nothing when you are offline, and you can turn this off under **About**).
+
+To update, open the Start menu, find **SeriousBooks Toolkit**, and choose **Update SeriousBooks Toolkit**. If the toolkit is open, the updater closes it, updates, and opens it again. Your books and the `_master` folder are left alone.
+
+### Uninstall
+
+Choose **Uninstall SeriousBooks Toolkit** from the same Start menu folder. This removes the program and its shortcuts. It never deletes your books or the `_master` folder.
+
+A [GitHub Release](https://github.com/SeriousYes/seriousbooks-toolkit/releases) may also attach a Windows install zip, so you can download the installer from there too.
+
+## Create or open a book
+
+When you first open the toolkit with no book yet, a five-step **New book** wizard starts. You can also open it later from the Library.
+
+![The first step of the New book wizard, with fields for title, subtitle, series, and author](images/wizard.png)
+
+1. **Book basics** — a title is enough to get started. The author name is filled in from your master folder when one is set.
+2. **Chapters** — pick a folder or files. The toolkit copies them; it does not move or delete your originals. Markdown, plain text, and Word (`.docx`) all work.
+3. **Front and back** — optional pages such as a dedication or an about-the-author note.
+4. **Cover** — optional. You can add one later.
+5. **Review and build** — creates the book folder, runs a first build and check, and opens the Dashboard.
+
+If you already have a book folder (a `book.yaml` file inside it), click **I already have a book folder** on the first step, or go to **Projects** in the sidebar and add the folder. **Library** lists every book under a folder; click a title to open it.
+
+Each book is just a folder on your computer. The usual place after a Windows install is `C:\Users\YourName\seriousbooks\your-book-title`.
+
+## The Dashboard
+
+The Dashboard is the home page for the open book. It shows word and chapter counts, the last build, the last store check, a words-per-chapter chart, a list of files the toolkit made, and highlights from the latest draft review.
+
+![Dashboard for the sample book, with word counts, a chapter chart, a cover warning with a Fix this button, a files list, and review notes](images/dashboard.png)
+
+Word counts are chapter body text only. They do not include chapter titles or scene-break marks.
+
+If a check can be fixed automatically — for example a cover that is shorter than KDP wants — a **Fix this** button appears next to the warning. See [Cover](#cover).
+
+Click a file name in **Files the toolkit made** to open it. Text files open in the toolkit; an EPUB or PDF downloads. See [The file viewer](#the-file-viewer).
+
+The current book's title sits at the top of the sidebar. On a narrow window, the sidebar hides behind a **Menu** button. **Light mode** / **Dark mode** is under the book title. **Quit** is at the bottom of the sidebar.
+
+## Chapters
+
+Open **Chapters** in the sidebar to see every chapter, its word count, and a button for each file.
+
+![Chapter list with Edit buttons on Markdown and text files, and Open in Word on a Word file](images/chapters.png)
+
+- **Edit** appears on Markdown (`.md`) and plain text (`.txt`) chapters. It opens the chapter in the toolkit.
+- **Open in Word** appears on Word (`.docx`) chapters. It opens the file in Word (or your usual app for Word files). The toolkit does not edit `.docx` in the page.
+
+![The in-toolkit chapter editor, with the sample chapter text, a word count, and Save and Cancel](images/chapter-editor.png)
+
+**Save** writes the chapter and keeps a backup (the last few backups are kept automatically). If you click **Cancel** with unsaved changes, you are asked to confirm. The word count on this page uses the same rule as the rest of the toolkit: body text only.
+
+## Book settings
+
+**Book settings** is where you edit the title, author, description, copyright, front and back matter, and other details stored in `book.yaml`.
+
+![Book settings, showing metadata, copyright, and matter text for the sample book](images/settings.png)
+
+Each field has a small **?** tip. Hover over it, or move the keyboard focus to it, to read the tip.
+
+**Front and back matter** uses On/Off toggles. **On** includes a section when it has content. **Off** leaves it out.
+
+**Save settings** rewrites `book.yaml`. Comments in that file are not kept; a copy of the previous file is saved as `book.yaml.bak`.
+
+Near the bottom of the page there is an optional **Grok** section, including a **Continuity model** setting. See [The optional continuity model](#the-optional-continuity-model).
+
+**Master settings** (under Account in the sidebar) is the one place for details you reuse across books: author, copyright, Also By, and similar. New books can inherit them.
+
+## Cover
+
+**Cover** shows the ebook front and the paperback wrap, with size, DPI, and a plain-language KDP check. You can choose an image, open the cover folder, download the front or the wrap, or rebuild the wrap.
+
+![Cover page with a short ebook front (a warning), a paperback wrap preview, and a Generate cover section](images/cover.png)
+
+KDP's ideal ebook cover is 1600 pixels wide by 2560 pixels tall (height 1.6 times the width). If your cover is shorter than that, the check says so in those terms, and a **Fix this** button appears on the Dashboard (and you can also run the same fix from the command line).
+
+**Fix this** makes a new 1600×2560 JPEG (or the same width with height 1.6 times that, within the usual cap). The art is fitted to the width and centered on a blurred, slightly darkened backdrop. The original file is never overwritten.
+
+![Adjust cover for KDP dialog, with the current short cover beside a taller adjusted version, and Cancel and Use this cover buttons](images/cover-fix.png)
+
+Look at the before-and-after preview. **Use this cover** points the book at the new file and keeps the old one. Then **Rebuild EPUB** so the new cover is in the file you upload.
+
+You can also generate a typographic cover from the title, author, and series (no API key needed), or use optional Grok art for a background. Grok art is billed by xAI. Title and author are lettered on top so the spelling stays sharp.
+
+## Preview
+
+**Preview** opens the latest EPUB in an in-app reader on your computer. It does not use the internet.
+
+![Preview of the sample book in a Kindle Paperwhite frame, showing the first chapter](images/preview.png)
+
+Page through the book with **Prev** / **Next** or the arrow keys. The **Contents** list comes from the book itself. You can pick a device frame (Kindle Paperwhite, phone, or tablet) and a preview-only font size and theme (white, sepia, or dark). These choices do not change the EPUB.
+
+If there is no EPUB yet, or chapters have changed since the last build, use **Build now**.
+
+## Build & tools
+
+**Build & tools** runs the same jobs as the command line, with buttons instead of typing.
+
+![Build and tools, with buttons to build the EPUB, run checks and reviews, make covers, write Grok drafts, and a files list](images/build-tools.png)
+
+Common buttons:
+
+- **Build EPUB** — writes the ebook into the book's `output` folder
+- **Build EPUB and print PDF** — also writes the paperback interior
+- **Store check with epubcheck** — KDP-style checks, plus the official EPUB validator if Java and epubcheck are installed
+- **Draft review (local checks)** — repeated words, repeated phrases, and an AI-ism list, with no API key
+- **Draft review with Grok** — adds timeline and plot notes; needs an API key (see below)
+- **Start Grok review from scratch** — a checkbox. Tick this if you want the review to ignore saved chapter summaries and start over
+- **Backup now** and **Record revision** — see [History and backups](#history-and-backups)
+- **Grok drafts** — store listing copy, a blurb, chapter summaries, or a series bible. Each one writes a file for you to read. It never changes your book
+
+While a job runs, those buttons wait so you do not start a second job by accident. A progress panel and the Output log show what is happening. See [The progress panel](#the-progress-panel).
+
+### The file viewer
+
+In any **Files the toolkit made** list (Dashboard, Build & tools, or Serial), click a text file (`.md`, `.txt`, `.html`, `.json`, `.yaml`, `.csv`) to open it in the toolkit instead of downloading it.
+
+![The review report opened in the file viewer, with Back, Edit, and Download, and the formatted Markdown report](images/file-viewer.png)
+
+Markdown is shown as formatted text. Scripts in a file are not run. **Edit** uses the same editor as chapters (a backup is kept; you are warned about unsaved changes). A **Download** link is still there.
+
+EPUB, PDF, and Word files still download when you click them. Images can be previewed.
+
+The list skips working folders and leftovers such as `.grok-cache`, chapter backups, and `.bak` files, so you see the files you actually care about.
+
+## Grok features (optional)
+
+Grok is optional. Every Grok button works only if you have set an xAI API key. Without a key, the toolkit shows a clear message and skips those steps. Local reviews, builds, covers, and typographic templates still work.
+
+Grok never changes your book on its own. It writes a report or a draft file for you to read and decide what to do.
+
+### Setting your API key
+
+1. Create a key at [console.x.ai](https://console.x.ai).
+2. On Windows, search the Start menu for **environment variables** and open **Edit environment variables for your account**.
+3. Under **User variables**, click **New**. Set the name to `XAI_API_KEY` and the value to your key. Click **OK**.
+4. Quit the toolkit completely (**Quit** in the sidebar, and close the tab if it is still open). Open it again from the Start menu or the Desktop shortcut, so it can see the new key.
+
+The key is read from your environment only. The toolkit does not store it in the book folder or in the diagnostic log.
+
+### The review
+
+**Draft review (local checks)** does not need a key. **Draft review with Grok** adds timeline continuity and plot-hole notes, checked against your `reference` notes if you have them. The report is saved as `output/review-report.md`, and the Dashboard shows a short highlight list.
+
+On a long book, Grok first summarizes each chapter, then checks continuity in batches of 12 chapters, then combines those checks. Up to three continuity batches can run at the same time. Chapter summaries and batch results are saved, so running the review again skips work that has not changed. If you want a clean run, tick **Start Grok review from scratch**.
+
+### Drafts
+
+On Build & tools, under **Grok drafts**:
+
+- Store listing copy
+- Blurb and back cover
+- Chapter summaries and synopsis
+- Series bible and characters
+
+Each button writes a Markdown file in `output` for you to edit. A large series bible is built from cached chapter summaries in batches, then combined.
+
+### The progress panel
+
+While a review, a draft, a build, or a similar job is running, a progress panel appears above the Output log.
+
+![A mid-run Grok review: an overall bar at 93 percent, a grid of finished chapter cells, and three continuity batch bars filling in, with the merge step still waiting](images/job-progress.png)
+
+You will see:
+
+- An overall bar with a percent and the time elapsed
+- A compact grid of cells for chapter summaries (one cell per chapter)
+- A small bar for each continuity batch or draft step, which fills as text arrives (it stops at 95% until that step actually finishes, so a long reply does not look “done” too early)
+
+States are labeled, not just colored: waiting, running, done, skipped, or failed. Cached work is marked done. The Output log is still underneath and can be collapsed. You can leave the log closed and still watch the bars.
+
+If a long Grok call is still thinking, the log also prints a “Still waiting on Grok...” line about every 30 seconds, with the time elapsed and how many characters have arrived so far.
+
+### Costs and caching
+
+Image generation and chat calls are billed by xAI, not by the toolkit. The toolkit does not add a fee. Check xAI's current prices before you run a large review or generate cover art.
+
+To keep repeat costs down, the toolkit saves chapter summaries and continuity results in a cache folder inside `output` (`.grok-cache`). A second review of the same unchanged chapters can reuse that work. Tick **Start Grok review from scratch** when you want to ignore the cache. That cache is a working folder; it is not listed in **Files the toolkit made**.
+
+Results are files for you to read. Nothing is applied to chapters automatically.
+
+### The optional continuity model
+
+By default, the continuity step of a Grok review uses the same model as the rest of the review (the default is `grok-4.7`, or whatever you set as `grok.model`).
+
+If you want a different model for that one step only, open **Book settings**, find the **Grok** section, and choose a **Continuity model**. Leave it blank to keep the default. The names in the list come from [docs.x.ai](https://docs.x.ai/docs/models). This setting does not change chapter summaries or Grok drafts.
+
+## Serial
+
+**Serial** is for web-serial sites. The toolkit never posts for you. You copy a chapter and paste it into the site's own editor, and you use the site's own scheduler.
+
+![The Serial page set to Royal Road, with Copy chapter, Copy title, and Copy author note on each sample chapter](images/serial.png)
+
+Pick a **Platform** at the top. The help line under the buttons changes with the site.
+
+- **Royal Road** — **Copy chapter** places clean HTML on the clipboard, so you can paste into Royal Road's HTML editor. The site's own tip is to use the editor's “clean paste” option if paragraph spacing looks wrong. You can also generate a schedule and export files.
+- **Scribble Hub** — the editor has no HTML source mode, so **Copy chapter** gives you plain text, ready to paste.
+
+Each chapter also has **Copy title** and, when you have one, **Copy author note**. After a successful copy, the button reads **Copied** for a moment.
+
+**Generate schedule and calendar** writes a schedule you can follow. **Export** writes paste-ready files into `output`. **Nothing is posted from this toolkit.**
+
+## History and backups
+
+**History** is how you look back at earlier versions of the book, compare two points, or restore a file.
+
+![The History page, with Show history, Compare, and Restore. Restore notes that a safety snapshot is made first](images/history.png)
+
+- **Show history** lists revisions (and how the word count changed).
+- **Show diff** compares two revisions, or a revision to your current working files.
+- **Restore** puts a revision back. A safety snapshot is taken first, so you can undo a restore with another restore. You can restore the whole project or only one file.
+
+**Backup now** on Build & tools zips the project (not the `output` folder, previous backups, or secrets) into `backups`. The newest backups are kept (20 by default). This is a good habit before a big restore or a risky edit.
+
+A **Record revision** button takes a named snapshot when you want one, even if you have not just built the book.
+
+## The diagnostic log
+
+If something goes wrong, the diagnostic log is the first place to look. It records what you ran, how long it took, and any error. It does not store your API key or your book text.
+
+![The About page, showing version 0.13.11, the update checkbox, and the diagnostic log with Open log and Copy log for support](images/about.png)
+
+On the **About** page you will find:
+
+- **Open log** — opens the log file in your usual text app
+- **Copy log for support** — copies the last 200 lines, ready to paste into a bug report
+
+On Windows the log is usually `C:\Users\YourName\seriousbooks\logs\seriousbooks.log`.
+
+Please attach that file, or paste those last 200 lines, when you open a bug report.
+
+## Troubleshooting
+
+**Windows would not run the installer.** If you see a warning that the file came from the internet, click **More info** and then **Run anyway**. You can open `Install-SeriousBooks.bat` in Notepad first and read it.
+
+**I set `XAI_API_KEY` but the toolkit still says it is not set.** Quit the app completely (**Quit**, then close the tab). Open it again from the Start menu or the Desktop shortcut. The toolkit that was already running cannot see a key you added after it started.
+
+**A button seems stuck, or two things will not run at once.** Only one job runs at a time. Watch the progress panel and the Output log. When the job finishes, the buttons work again.
+
+**A Grok review or draft sits on “Asking Grok…” for a long time.** That can be normal on a long book. Watch the progress panel and the “Still waiting on Grok...” lines. Continuity checks can take several minutes per batch. If the call really times out, the message is in plain language and does not blame your internet unless the connection itself failed. Chapter summaries are saved, so running the review again is usually faster.
+
+**The cover check warns that the cover is too short.** KDP's ideal is 1600×2560. Use **Fix this** on the Dashboard (or the Cover page) to make a taller copy. The original file stays in the folder. Rebuild the EPUB after you choose **Use this cover**.
+
+**I closed the browser tab and thought the app was still running.** Closing the last tab stops the app after a few seconds (or after a job that is already running finishes). You can also click **Quit**. Opening the app again while it is already running brings back the existing window, instead of starting a second copy.
+
+**I cannot find my book.** Look in `C:\Users\YourName\seriousbooks`, or in the folder you chose in **Projects**. Each book is a folder with `book.yaml` and a `chapters` folder. The `_master` folder is your shared author info, not a book.
+
+**Uninstall deleted the program but I still have questions about my files.** Uninstall does not delete your books or `_master`. Those folders stay where they were.
+
+**I need to send a bug report.** Use **About** → **Copy log for support**, and say what you clicked and what you expected. Please do not send unpublished manuscript text, API keys, or personal data.
+
+**I use a Mac or Linux.** See the short notes below, and the [README](../README.md) install section.
+
+## Mac and Linux
+
+The same app is available on a Mac and on Linux. The features in this guide are the same.
+
+- **Mac:** download [Install-SeriousBooks.zip](https://github.com/SeriousYes/seriousbooks-toolkit/raw/master/install/mac/Install-SeriousBooks.zip), unzip it, and double-click **Install-SeriousBooks.command**. The first time, macOS may ask you to right-click the file, choose **Open**, then **Open** again.
+- **Linux (or a Mac terminal):** see the [README](../README.md#linux-or-mac-from-a-terminal) for the install script.
+
+To update, run the installer again. If the toolkit is open, the updater closes it, updates, and opens it again.
+
+---
+
+SeriousBooks Toolkit is free and MIT licensed, copyright Yes Serious. Optional donations and the full technical reference live in the [README](../README.md).

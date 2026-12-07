@@ -6,17 +6,19 @@
 
 A universal open-source author toolkit: draft checks to KDP-ready EPUB and print.
 
+**User guide:** [docs/USER-GUIDE.md](docs/USER-GUIDE.md) — a walkthrough of the app for authors, with screenshots (Windows install, books, covers, Grok, Serial, and more).
+
 Source: [github.com/SeriousYes/seriousbooks-toolkit](https://github.com/SeriousYes/seriousbooks-toolkit).
 
 Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yaml`; it builds a valid **EPUB3** (passes epubcheck) with a visible Contents page, front and back matter, and a KDP compliance report. It also does the paperback interior PDF, covers, launch graphics, web-serial exports, revision history, backups, a draft reviewer and a local GUI.
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
 
-v0.6.0. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
+v0.13.11. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
 
 ## Install (Windows)
 
-You do not need to type any commands, install Git, or know what a virtual environment is.
+You do not need to type any commands, install Git, or know what a virtual environment is. For a full walkthrough with screenshots, see the [User guide](docs/USER-GUIDE.md).
 
 1. Download **[Install-SeriousBooks.bat](https://raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/master/install/windows/Install-SeriousBooks.bat)** (if your browser shows the text of the file, use **Save As** and keep the `.bat` ending).
 2. Double-click the downloaded file.
