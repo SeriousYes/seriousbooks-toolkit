@@ -472,6 +472,37 @@ def cmd_tracker(a) -> int:
     return 0
 
 
+def cmd_rrstats(a) -> int:
+    from . import rrstats as rs
+    book = _book(a)
+    if a.import_csv:
+        n = rs.import_csv(book, Path(a.import_csv).read_text(encoding="utf-8-sig"))
+        print(f"imported {n} row(s) into {rs.STATS_FILE}")
+    if a.export:
+        print(f"wrote {rs.export_csv(book)}")
+    vals = {k: getattr(a, k) for k in rs.FIELDS if getattr(a, k) is not None}
+    if a.paste_file:
+        vals = {**rs.parse_pasted(Path(a.paste_file).read_text(encoding="utf-8")), **vals}
+    if vals:
+        r = rs.add(book, a.date or rs.datetime.date.today().isoformat(), vals, a.note or "")
+        print(f"saved {r['date']}: " + ", ".join(f"{k.replace('_', ' ')} {r[k]}" for k in rs.FIELDS if r[k] is not None))
+    s = rs.summary(book)
+    if not s["rows"]:
+        print("No numbers yet. Add some with, for example: seriousbooks rrstats book.yaml --views 1234 --followers 56")
+        return 0
+    last = s["latest"]
+    print(f"\nLatest entry {last['date']} ({len(s['rows'])} entries in {rs.STATS_FILE})")
+    for k, (label, _t) in rs.FIELDS.items():
+        if last[k] is None:
+            continue
+        ch = s["changes"][k]
+        extra = ""
+        if ch:
+            extra = f"   {ch['delta']:+g} since {ch['since']}" + (f" ({ch['percent']:+.1f}%)" if ch["percent"] is not None else "")
+        print(f"  {label:15} {last[k]:>10,}{extra}")
+    return 0
+
+
 def cmd_grok(a) -> int:
     from .grok import run_task
     print(f"wrote {run_task(_book(a), a.task, a.output, a.model)}  (review it, nothing was applied)")
@@ -713,6 +744,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--all", action="store_true", help="show two snippets per item instead of one")
     p.add_argument("--fine", metavar="ID", help="mark one item as fine (its id is printed under it)")
     p.add_argument("--ignore-word", metavar="KIND:WORD", help="never flag a word, e.g. filler:suddenly or repeat:lamp")
+    p = add("rrstats", cmd_rrstats, "log your Royal Road numbers (typed or pasted by you; nothing is fetched) and see the change since last time")
+    p.add_argument("--date", help="year-month-day (default today)")
+    for name, label in (("views", "total views"), ("average-views", "average views"), ("followers", "followers"), ("favorites", "favorites"),
+                        ("ratings", "number of ratings"), ("pages", "pages"), ("score", "overall score out of 5")):
+        p.add_argument("--" + name, dest=name.replace("-", "_"), metavar="N", help=label)
+    p.add_argument("--note", help="a note for this entry")
+    p.add_argument("--paste-file", metavar="FILE", help="a text file with the statistics panel copied from Royal Road")
+    p.add_argument("--import-csv", metavar="FILE", help="merge a CSV with Date and number columns")
+    p.add_argument("--export", action="store_true", help="write output/royalroad-stats.csv")
     p = add("tracker", cmd_tracker, "follow LitRPG stats, levels, skills and inventory chapter by chapter and flag what does not add up")
     p.add_argument("--character", help="only this character (part of the name is enough)")
     p.add_argument("--warnings", action="store_true", help="only the warnings, not the tables")

@@ -22,6 +22,7 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 - [Codex: names, places and a timeline](#codex-names-places-and-a-timeline)
 - [Writing checks](#writing-checks)
 - [Stat tracker for LitRPG](#stat-tracker-for-litrpg)
+- [Reader stats: your Royal Road numbers over time](#reader-stats-your-royal-road-numbers-over-time)
 - [Story blocks: texts, letters and signs](#story-blocks-texts-letters-and-signs)
 - [Grok features (optional)](#grok-features-optional)
 - [LitRPG boxes](#litrpg-boxes)
@@ -302,6 +303,21 @@ From a terminal: `seriousbooks writing book.yaml` (add `--chapter 3`, `--kind ly
 **Leave a box out.** Put `track=off` after the box word: ` ```system track=off Keeper's Notice `. The box still appears in your book; only the tracker skips it.
 
 From a terminal: `seriousbooks tracker book.yaml` (add `--character Wren`, `--warnings`, or `--fine ID`).
+
+## Reader stats: your Royal Road numbers over time
+
+**Reader stats** (under Book) is a log of your Royal Road numbers: total views, average views, followers, favorites, ratings, pages and overall score. **You type or paste them in yourself.** The toolkit never signs in to Royal Road and never contacts it.
+
+![The Reader stats page with charts for each number and the change since the previous entry](images/reader-stats.png)
+
+1. On your fiction's page on Royal Road, copy the statistics panel, and paste it into **Paste the statistics here**. Press **Read the numbers from it**; the boxes fill in, and you check them. You can also just type the numbers.
+2. Check the **Date** (today is filled in) and add a **Note** if you like, then press **Save entry**. An entry for a date you already have updates that date.
+
+Each number gets a card with its latest value, how much it changed since the previous entry (and the percentage) and a small chart over time. The table below lists every entry, and **delete** removes one. Numbers are kept in `royalroad-stats.csv` next to `book.yaml`, one row per date, so a spreadsheet can open it; **Export CSV** writes a copy to `output/` and **Import CSV** merges one (it needs a Date column and columns named like Views, Followers, Favorites).
+
+The Dashboard has a **Royal Road stats** card with your latest views, followers and favorites, the change since last time and a small chart.
+
+From a terminal: `seriousbooks rrstats book.yaml` shows the latest numbers; add some with `--views 1234 --followers 56 [--date 2026-12-07]`, read a pasted panel from a text file with `--paste-file FILE`, and use `--import-csv FILE` and `--export`.
 
 ## Story blocks: texts, letters and signs
 

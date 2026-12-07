@@ -9,7 +9,7 @@ let bookTitle = "";
 
 const NAV = [
   { label: "Library", items: [["library", "Library"], ["projects", "Projects"]] },
-  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["codex", "Codex"], ["writing", "Writing checks"], ["tracker", "Stat tracker"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
+  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["codex", "Codex"], ["writing", "Writing checks"], ["tracker", "Stat tracker"], ["rrstats", "Reader stats"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
   { label: "Account", items: [["master", "Master settings"], ["about", "About"]] },
 ];
 const TABS = NAV.flatMap(g => g.items);
@@ -1085,6 +1085,31 @@ function reviewCountChart(counts) {
     }).join("") + `</div>`;
 }
 
+/* A small accessible line chart: points = [{date, value}]. */
+function lineChartSvg(points, opts = {}) {
+  const w = opts.w || 320, h = opts.h || 110, padL = opts.small ? 6 : 44, padR = 8, padT = 10, padB = opts.small ? 6 : 24;
+  if (!points.length) return "";
+  const xs = points.map(p => Date.parse(p.date + "T00:00:00Z") / 864e5);
+  const ys = points.map(p => p.value);
+  let x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = opts.zero ? 0 : Math.min(...ys), y1 = Math.max(...ys);
+  if (x1 === x0) { x0 -= 1; x1 += 1; }
+  if (y1 === y0) { y1 += 1; y0 = Math.max(0, y0 - 1); }
+  const X = x => padL + (x - x0) / (x1 - x0) * (w - padL - padR), Y = y => padT + (1 - (y - y0) / (y1 - y0)) * (h - padT - padB);
+  const path = points.map((p, i) => (i ? "L" : "M") + X(xs[i]).toFixed(1) + " " + Y(ys[i]).toFixed(1)).join(" ");
+  const dots = points.map((p, i) => `<circle cx="${X(xs[i]).toFixed(1)}" cy="${Y(ys[i]).toFixed(1)}" r="${opts.small ? 2 : 3}" class="lc-dot"><title>${esc(p.date)}: ${esc(String(p.value))}</title></circle>`).join("");
+  const fmt = v => Number.isInteger(v) ? v.toLocaleString() : String(v);
+  const axes = opts.small ? "" : `<text x="${padL - 4}" y="${padT + 4}" text-anchor="end" class="lc-ax">${esc(fmt(y1))}</text><text x="${padL - 4}" y="${h - padB}" text-anchor="end" class="lc-ax">${esc(fmt(y0))}</text>
+    <text x="${padL}" y="${h - 6}" class="lc-ax">${esc(points[0].date)}</text><text x="${w - padR}" y="${h - 6}" text-anchor="end" class="lc-ax">${esc(points[points.length - 1].date)}</text>
+    <line x1="${padL}" y1="${h - padB}" x2="${w - padR}" y2="${h - padB}" class="lc-axis"/>`;
+  return `<svg class="linechart" viewBox="0 0 ${w} ${h}" role="img" aria-label="${esc(opts.label || "Chart")}: ${points.length} points from ${esc(points[0].date)} to ${esc(points[points.length - 1].date)}, last value ${esc(fmt(ys[ys.length - 1]))}">${axes}<path d="${path}" class="lc-line" fill="none"/>${dots}</svg>`;
+}
+function changeText(ch, isFloat) {
+  if (!ch) return "";
+  const sgn = ch.delta > 0 ? "+" : "";
+  const pct = ch.percent != null ? ` (${sgn}${ch.percent}%)` : "";
+  return `${sgn}${isFloat ? ch.delta : ch.delta.toLocaleString()}${pct} since ${ch.since}`;
+}
+
 function dashWordsCard(s) {
   const ch = s.chapters || [];
   const avg = s.words_average || 0;
@@ -1102,6 +1127,22 @@ function dashWordsCard(s) {
       <div class="table-scroll">${table}</div>
     </details>
   </div>`;
+}
+
+function dashRRCard(rr) {
+  if (!rr) return "";
+  if (!rr.rows.length) {
+    return `<div class="card dash-card"><h3>Royal Road stats</h3><p class="dash-note">Keep a log of your views, followers and favorites over time. Nothing is fetched from Royal Road; you type or paste the numbers. <button type="button" class="linkish" data-goto="rrstats">Add your first numbers</button></p></div>`;
+  }
+  const bits = ["views", "followers", "favorites"].filter(k => rr.latest[k] != null).map(k => {
+    const f = rr.fields[k], ch = rr.changes[k];
+    return `<div class="rr-mini"><span class="stat-label">${esc(f.label)}</span><span class="stat-value">${rr.latest[k].toLocaleString()}</span>
+      <span class="stat-sub ${ch && ch.delta > 0 ? "rr-up" : ""}">${ch ? esc(changeText(ch, false)) : "first entry"}</span></div>`;
+  }).join("");
+  const spark = rr.series.views.length > 1 ? lineChartSvg(rr.series.views, { label: "Total views", small: true, w: 220, h: 50 }) : "";
+  return `<div class="card dash-card"><h3>Royal Road stats</h3>
+    <div class="rr-mini-row">${bits}<div class="rr-spark">${spark}</div></div>
+    <p class="dash-note">Last entry ${esc(rr.latest.date)}. <button type="button" class="linkish" data-goto="rrstats">Add today's numbers or see all charts</button></p></div>`;
 }
 
 function dashChecksCard(lb, pill) {
@@ -1487,6 +1528,8 @@ grok:
   async dashboard(m) {
     const s = await api("/api/status?path=" + encodeURIComponent(proj));
     const lb = s.last_build;
+    let rr = null;
+    try { rr = await api("/api/rrstats?path=" + encodeURIComponent(proj)); } catch (_) {}
     const pill = (st, label) => `<span class="pill ${st}">${esc(label)}</span>`;
     const serialWarn = (s.serial && s.serial.warnings || []).map(w => tidySerialWarning(w, s.serial)).filter(Boolean);
     const created = justCreated && justCreated.path === proj ? justCreated : null;
@@ -1515,9 +1558,10 @@ grok:
       (s.serial && !s.serial.error ? `<div class="card"><h3>Serial</h3>
         <p>Buffer: ${s.serial.buffer_chapters} chapters not live, ${s.serial.releases_left} releases planned, next ${esc(s.serial.next_release ? fmtDate(s.serial.next_release) : "none")}.</p>
         ${serialWarn.length ? `<p>${serialWarn.map(w => "<strong>" + esc(w) + "</strong>").join(" ")}</p>` : ""}</div>` : "") +
-      dashWordsCard(s) + dashChecksCard(lb, pill) + dashFilesCard(s) + dashReviewCard(s);
+      dashRRCard(rr) + dashWordsCard(s) + dashChecksCard(lb, pill) + dashFilesCard(s) + dashReviewCard(s);
     const toCover = $("#to-cover");
     if (toCover) toCover.onclick = () => show("cover");
+    m.querySelectorAll("[data-goto]").forEach(b => { b.onclick = () => show(b.dataset.goto); });
     m.querySelectorAll("[data-fix]").forEach(b => { b.onclick = () => openFix(b.dataset.fix); });
     bindFileLinks(m);
   },
@@ -2367,6 +2411,62 @@ grok:
         }
         else if (t.id === "tr-c-add") act({ action: "correct", chapter: Number($("#tr-c-ch").value), character: $("#tr-c-who").value, kind: $("#tr-c-kind").value, name: $("#tr-c-name").value, value: $("#tr-c-val").value, note: $("#tr-c-note").value }, "Saved in " + data.file_name + ".");
       };
+    };
+    render();
+  },
+
+  async rrstats(m) {
+    let d;
+    const load = async () => { d = await api("/api/rrstats?path=" + encodeURIComponent(proj)); };
+    try { await load(); } catch (e) { m.innerHTML = `<p class="status fail">Error: ${esc(e.message)}</p>`; return; }
+    const act = async (b, msg) => {
+      try { const r = await api("/api/rrstats", Object.assign({ path: proj }, b)); d = r.rows ? r : d; if (!r.rows) await load(); if (msg) say(typeof msg === "function" ? msg(r) : msg); render(); return r; }
+      catch (e) { say("Error: " + e.message, "error"); }
+    };
+    const render = () => {
+      const last = d.latest;
+      const cards = Object.entries(d.fields).filter(([k]) => d.series[k].length).map(([k, f]) => {
+        const pts = d.series[k], cur = pts[pts.length - 1].value, ch = d.changes[k];
+        return `<article class="card rr-stat"><h3>${esc(f.label)}</h3><p class="stat-value">${esc(f.float ? String(cur) : cur.toLocaleString())}</p>
+          <p class="stat-sub ${ch && ch.delta > 0 ? "rr-up" : ""}">${ch ? esc(changeText(ch, f.float)) : "First entry"}</p>${lineChartSvg(pts, { label: f.label })}</article>`;
+      }).join("");
+      const rows = d.rows.slice().reverse().map(r => `<tr><th scope="row">${esc(r.date)}</th>${Object.keys(d.fields).map(k => `<td>${r[k] == null ? "" : esc(d.fields[k].float ? String(r[k]) : r[k].toLocaleString())}</td>`).join("")}<td>${esc(r.note || "")}</td>
+        <td><button type="button" class="linkish" data-del="${esc(r.date)}" aria-label="Delete the entry for ${esc(r.date)}">delete</button></td></tr>`).join("");
+      m.innerHTML = `<h2>Reader stats</h2>
+        <p class="lede">A log of your Royal Road numbers over time. You type or paste them in; the toolkit never signs in to Royal Road or contacts it. Numbers are kept in <code>${esc(d.file)}</code> next to <code>book.yaml</code> (one row per date), so you can also open it in a spreadsheet.</p>
+        <div class="card"><h3>Add today's numbers</h3>
+          <p class="dash-note">On your fiction's page on Royal Road, copy the statistics panel (Total Views, Average Views, Followers, Favorites, Ratings, Pages) and paste it below, or just type the numbers. An entry for a date you already have updates it.</p>
+          <div class="field area"><label for="rr-paste">Paste the statistics here (optional)</label><textarea id="rr-paste" rows="3" placeholder="TOTAL VIEWS 12,345  AVERAGE VIEWS 410  FOLLOWERS 231 ..."></textarea></div>
+          <div class="btn-row"><button type="button" class="btn secondary" id="rr-read">Read the numbers from it</button></div>
+          <div class="codex-add">${field("rr-date", "Date", d.today, { short: true })}
+            ${Object.entries(d.fields).map(([k, f]) => field("rr-" + k, f.label, "", { short: true })).join("")}
+            ${field("rr-note", "Note", "", { placeholder: "e.g. after the chapter 12 release" })}</div>
+          <div class="btn-row"><button type="button" class="btn primary" id="rr-save">Save entry</button></div></div>
+        ${cards ? `<div class="rr-grid">${cards}</div>` : `<div class="card"><p class="dash-note">No entries yet. Add your first numbers above and the charts appear here.</p></div>`}
+        ${rows ? `<div class="card" style="overflow:auto"><h3>All entries</h3><table><thead><tr><th scope="col">Date</th>${Object.values(d.fields).map(f => `<th scope="col">${esc(f.label)}</th>`).join("")}<th scope="col">Note</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>` : ""}
+        <div class="card"><h3>CSV</h3>
+          <p class="dash-note">Export writes <code>output/royalroad-stats.csv</code>. Import merges a CSV that has a Date column and columns named like Views, Followers, Favorites, Ratings, Pages.</p>
+          <div class="btn-row"><button type="button" class="btn secondary" id="rr-export">Export CSV</button>
+            <label class="btn secondary" for="rr-import" style="cursor:pointer">Import CSV\u2026</label><input type="file" id="rr-import" accept=".csv,text/csv" style="position:absolute;left:-9999px"></div></div>`;
+      const vals = () => { const o = {}; Object.keys(d.fields).forEach(k => { o[k] = $("#rr-" + k).value.trim(); }); return o; };
+      $("#rr-read").onclick = async () => {
+        try {
+          const r = await api("/api/rrstats", { path: proj, action: "parse", paste: $("#rr-paste").value });
+          const got = Object.keys(r.values || {});
+          got.forEach(k => { $("#rr-" + k).value = r.values[k]; });
+          say(got.length ? "Filled in " + got.length + " number" + (got.length === 1 ? "" : "s") + ". Check them, then press Save entry." : "I could not find any numbers in that text. Type them in instead.", got.length ? "" : "error");
+        } catch (e) { say("Error: " + e.message, "error"); }
+      };
+      $("#rr-save").onclick = () => act({ action: "add", date: $("#rr-date").value, values: vals(), note: $("#rr-note").value }, "Saved.");
+      $("#rr-export").onclick = () => act({ action: "export" }, r => "Wrote " + r.exported + ".");
+      $("#rr-import").onchange = e => {
+        const f = e.target.files[0];
+        if (!f) return;
+        const rd = new FileReader();
+        rd.onload = () => act({ action: "import", text: String(rd.result) }, r => "Imported " + r.imported + " row" + (r.imported === 1 ? "" : "s") + ".");
+        rd.readAsText(f);
+      };
+      m.querySelectorAll("[data-del]").forEach(b => { b.onclick = () => { if (confirm("Delete the entry for " + b.dataset.del + "?")) act({ action: "delete", date: b.dataset.del }, "Deleted."); }; });
     };
     render();
   },

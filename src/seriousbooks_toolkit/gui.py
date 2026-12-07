@@ -1262,6 +1262,34 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 if act == "save" or (body or {}).get("text") is not None:
                     return S(200, fv.save_book_file(book, rel, str((body or {}).get("text") or "")))
                 raise ConfigError("unknown file action")
+            if path == "/api/rrstats":
+                from . import rrstats as rs
+                book = load_config(p)
+                if method == "POST":
+                    b = body or {}
+                    act = b.get("action")
+                    if act == "add":
+                        vals = dict(b.get("values") or {})
+                        if b.get("paste"):
+                            vals = {**rs.parse_pasted(str(b["paste"])), **{k: v for k, v in vals.items() if str(v).strip() != ""}}
+                        rs.add(book, str(b.get("date") or ""), vals, str(b.get("note") or ""))
+                    elif act == "parse":
+                        return S(200, {"values": rs.parse_pasted(str(b.get("paste") or ""))})
+                    elif act == "delete":
+                        rs.delete(book, str(b.get("date") or ""))
+                    elif act == "import":
+                        n = rs.import_csv(book, str(b.get("text") or ""))
+                        d = rs.summary(book)
+                        d["imported"] = n
+                        return S(200, d)
+                    elif act == "export":
+                        f = rs.export_csv(book)
+                        d = rs.summary(book)
+                        d["exported"] = str(f.relative_to(book.base)).replace("\\", "/")
+                        return S(200, d)
+                    else:
+                        raise ConfigError("unknown action")
+                return S(200, rs.summary(book))
             if path == "/api/tracker":
                 from . import tracker as tr
                 book = load_config(p)
