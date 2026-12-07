@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.6
+
+- Windows: if the toolkit was opened by a program that started before your xAI key was saved, it now reads `XAI_API_KEY` (and `XAI_TIMEOUT`) from your Windows user settings instead of saying the key is not set.
+- Installer: the same-file check from 0.13.5 now works on Windows PowerShell 5.1.
+
+
 ## 0.13.5
 
 - Windows Update: fixed "Cannot overwrite the item ...seriousbooks.ico with itself". When Update runs the installer from your SeriousBooks folder, it no longer tries to copy the icon or the installer onto themselves.

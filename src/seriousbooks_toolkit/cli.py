@@ -473,6 +473,8 @@ def cmd_bump(a) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from .winenv import load_user_env
+    load_user_env()
     ap = argparse.ArgumentParser(prog="seriousbooks", description="Build KDP-ready EPUB3 (and print PDF, covers, launch kit) from a folder of chapters.")
     ap.add_argument("--version", action="version", version=f"SeriousBooks Toolkit {__version__}")
     sub = ap.add_subparsers(dest="cmd", required=True)
