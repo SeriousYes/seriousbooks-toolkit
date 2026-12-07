@@ -29,7 +29,7 @@ The installer puts the program in `C:\Users\YourName\seriousbooks` and creates a
 
 To update later, open the Start menu and choose **Update SeriousBooks Toolkit**. If the toolkit is open, the updater closes it, updates, and opens it again. The toolkit shows a small banner when a new version is out. It checks GitHub at most once a day with a short timeout, says nothing when you're offline, and you can turn it off under **About** (or set `SERIOUSBOOKS_NO_UPDATE_CHECK=1`). To remove the program, choose **Uninstall SeriousBooks Toolkit**. Uninstall never deletes your books or the `_master` folder.
 
-A future [GitHub Release](https://github.com/SeriousYes/seriousbooks-toolkit/releases) will also attach this installer as a file on the Releases page, so you can download it from there too. (No release has been published yet.)
+The [latest release](https://github.com/SeriousYes/seriousbooks-toolkit/releases/latest) also has a Windows install zip (**SeriousBooks-Toolkit-0.15.0-windows-install.zip**) with this installer, so you can download it from there too.
 
 ### Mac (double-click)
 

@@ -348,7 +348,7 @@ From a terminal: `seriousbooks rrstats book.yaml` shows the latest numbers; add 
 
 Stories have more than narration: text messages, letters and notes, and signs. Write each one as a simple block and the toolkit draws it properly in the eBook, the paperback, Royal Road and other sites. You never touch HTML. In the chapter editor, pick one next to **Insert a LitRPG box or story block** and press **Insert** to get a sample to change.
 
-![The chapter editor with the insert menu offering LitRPG boxes and story blocks](images/story-editor-menu.png)
+![The chapter editor with the insert menu offering LitRPG boxes and story blocks](images/chapter-editor-box.png)
 
 Like LitRPG boxes, a story block starts with three backticks and a word, and ends with three backticks (`:::` works too).
 
@@ -646,4 +646,4 @@ SeriousBooks Toolkit is free and MIT licensed, copyright Yes Serious. Optional d
 
 ## Contact
 
-To reach the author, Yes Serious: X [@Seriousyes](https://x.com/Seriousyes), Instagram [@yes.serious](https://www.instagram.com/yes.serious/), GitHub [github.com/SeriousYes](https://github.com/SeriousYes). email [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com). For bugs and feature requests use [the issue tracker](https://github.com/SeriousYes/seriousbooks-toolkit/issues). The same links are on the GUI **About** page under **Contact the author**. Links open in your normal web browser.
+To reach the author, Yes Serious: X [@Seriousyes](https://x.com/Seriousyes), Instagram [@yes.serious](https://www.instagram.com/yes.serious/), GitHub [github.com/SeriousYes](https://github.com/SeriousYes), email [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com). For bugs and feature requests use [the issue tracker](https://github.com/SeriousYes/seriousbooks-toolkit/issues). The same links are on the GUI **About** page under **Contact the author**. Links open in your normal web browser.
