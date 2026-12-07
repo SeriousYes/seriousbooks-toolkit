@@ -390,6 +390,43 @@ def cmd_codex(a) -> int:
     return 0
 
 
+def cmd_writing(a) -> int:
+    from . import writing as wr
+    book = _book(a)
+    if a.fine:
+        wr.mark_fine(book, a.fine)
+        print(f"marked as fine (saved in {wr.IGNORE_FILE})")
+    if a.ignore_word:
+        kind, _, word = a.ignore_word.partition(":")
+        wr.ignore_word(book, kind, word)
+        print(f"ignoring {kind} {word!r} everywhere (saved in {wr.IGNORE_FILE})")
+    data = wr.check_book(book)
+    kinds = [k for k in (a.kind or "").split(",") if k] or list(wr.KINDS)
+    bad = [k for k in kinds if k not in wr.KINDS]
+    if bad:
+        raise ConfigError(f"unknown kind {bad[0]!r}; choose from {', '.join(wr.KINDS)}")
+    shown = 0
+    for ch in data["chapters"]:
+        if a.chapter and ch["index"] != a.chapter:
+            continue
+        rows = [i for i in ch["issues"] if i["kind"] in kinds]
+        if not rows:
+            continue
+        print(f"\nChapter {ch['index']}: {ch['title']}  ({ch['words']:,} words)")
+        for i in rows:
+            shown += 1
+            print(f"  [{i['kind']}] {i['label']}" + (f"\n        {i['detail']}" if i["detail"] else ""))
+            if not a.summary:
+                for ex in i["examples"][:2 if a.all else 1]:
+                    print(f"        {ex['snippet']}")
+                print(f"        (to ignore: --fine '{i['id']}')")
+    print("\nTotals: " + ", ".join(f"{wr.KINDS[k].lower()} {n}" for k, n in data["totals"].items())
+          + (f"; {data['hidden']} marked as fine" if data["hidden"] else ""))
+    if not shown:
+        print("Nothing to flag with the current limits.")
+    return 0
+
+
 def cmd_grok(a) -> int:
     from .grok import run_task
     print(f"wrote {run_task(_book(a), a.task, a.output, a.model)}  (review it, nothing was applied)")
@@ -624,6 +661,13 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--import-bible", action="store_true", help="add characters and places from the Grok series bible and dramatis_personae")
     p.add_argument("--ignore", metavar="NAME", help="stop listing a word that is not a name"); p.add_argument("--merge", nargs=2, metavar=("SPELLING", "NAME"), help="count one spelling with another entry")
     p.add_argument("--event", metavar="CHAPTER:TITLE", help="add a timeline event")
+    p = add("writing", cmd_writing, "offline writing checks: repeated words, -ly adverbs, filler words, long sentences, repeated openers, dialogue tags")
+    p.add_argument("--chapter", type=int, help="only this chapter number")
+    p.add_argument("--kind", help="comma list of: repeat, ly, filler, long, opener, tags")
+    p.add_argument("--summary", action="store_true", help="no snippets, just the headlines")
+    p.add_argument("--all", action="store_true", help="show two snippets per item instead of one")
+    p.add_argument("--fine", metavar="ID", help="mark one item as fine (its id is printed under it)")
+    p.add_argument("--ignore-word", metavar="KIND:WORD", help="never flag a word, e.g. filler:suddenly or repeat:lamp")
     p = add("box-png", cmd_box_png, "save a LitRPG box or story block from a chapter as a picture (PNG) for social posts")
     p.add_argument("--chapter", type=int, default=1, help="chapter number (default 1)")
     p.add_argument("--box", type=int, help="which box in the chapter (1, 2, ...); default all. Use --list to see them")

@@ -9,7 +9,7 @@ let bookTitle = "";
 
 const NAV = [
   { label: "Library", items: [["library", "Library"], ["projects", "Projects"]] },
-  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["codex", "Codex"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
+  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["codex", "Codex"], ["writing", "Writing checks"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
   { label: "Account", items: [["master", "Master settings"], ["about", "About"]] },
 ];
 const TABS = NAV.flatMap(g => g.items);
@@ -2184,6 +2184,95 @@ grok:
     });
   },
 
+  async writing(m) {
+    let data, showFine = false;
+    const KEYS = [
+      ["repeat_window", "Repeated word: closer than (words)", "number"], ["repeat_phrase_window", "Repeated phrase: closer than (words)", "number"],
+      ["repeat_min_letters", "Shortest word counted for repeats (letters)", "number"], ["repeat_skip", "Words never counted as repeats", "list"],
+      ["ly_per_1000", "-ly adverbs per 1,000 words", "number"], ["filler_per_1000", "Filler uses per 1,000 words", "number"],
+      ["filler_words", "Filler words (word=limit for its own limit)", "list"], ["long_sentence_words", "Long sentence: more than (words)", "number"],
+      ["opener_run", "Sentences in a row with the same first word", "number"], ["fancy_tag_percent", "Colourful dialogue tags: more than (% of tags)", "number"],
+      ["fancy_tag_min", "...and at least this many", "number"],
+    ];
+    const load = async () => { data = await api("/api/writing?path=" + encodeURIComponent(proj) + (showFine ? "&fine=1" : "")); };
+    try { await load(); } catch (e) { m.innerHTML = `<p class="status fail">Error: ${esc(e.message)}</p>`; return; }
+    const kindOpts = () => Object.entries(data.kinds).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
+    const fmt = v => Array.isArray(v) ? v.join(", ") : String(v);
+    const issueHtml = (it, ch) => {
+      const ex = it.examples.slice(0, 3).map(e => {
+        let sn = esc(e.snippet);
+        if (e.hit) sn = sn.replace(esc(e.hit), "<mark>" + esc(e.hit) + "</mark>");
+        return `<blockquote class="codex-snip">${sn}</blockquote>`;
+      }).join("");
+      const open = it.examples.length ? it.examples.slice(0, 3).map((e, i) => `<button type="button" class="btn secondary mx-btn" data-wopen="${esc(ch.rel)}" data-ex='${esc(JSON.stringify({ find: e.find, nth: e.nth }))}'>${it.examples.length > 1 ? "Open spot " + (i + 1) : "Open in editor"}</button>`).join(" ") : "";
+      const fineBtn = it.fine ? `<button type="button" class="btn secondary mx-btn" data-wunfine="${esc(it.id)}">Show again</button>`
+        : `<button type="button" class="btn secondary mx-btn" data-wfine="${esc(it.id)}" data-label="${esc(it.label)}">Mark as fine</button>`;
+      const every = !it.fine && it.word ? `<button type="button" class="btn secondary mx-btn" data-wword="${esc(it.word)}" data-wkind="${it.kind}">Ignore \u201c${esc(it.word)}\u201d everywhere</button>` : "";
+      return `<li class="wc-issue${it.fine ? " wc-fine" : ""}"><div><span class="pill ${it.kind === "long" || it.kind === "tags" ? "warn" : "ok"}">${esc(data.kinds[it.kind])}</span> <strong>${esc(it.label)}</strong>${it.detail ? `<div class="dash-note">${esc(it.detail)}</div>` : ""}</div>${ex}
+        <div class="btn-row">${open} ${fineBtn} ${every}</div></li>`;
+    };
+    const render = () => {
+      const kind = (m.querySelector("#wc-kind") || {}).value || "";
+      const only = (m.querySelector("#wc-ch") || {}).value || "";
+      const chips = Object.entries(data.totals).map(([k, n]) => `<span class="pill ${n ? "warn" : "ok"}">${esc(data.kinds[k])}: ${n}</span>`).join(" ");
+      const chs = data.chapters.filter(c => !only || String(c.index) === only).map(c => {
+        const its = c.issues.filter(i => !kind || i.kind === kind);
+        const n = its.filter(i => !i.fine).length;
+        const counts = Object.entries(c.counts).filter(([, v]) => v).map(([k, v]) => `${v} ${data.kinds[k].toLowerCase()}`).join(", ");
+        return `<details class="card wc-ch"${only || (n && n <= 12 && data.chapters.length <= 3) ? " open" : ""}>
+          <summary><strong>${c.index}. ${esc(c.title)}</strong> <span class="dash-note">${c.words.toLocaleString()} words \u2014 ${n ? n + " to look at" + (counts ? ": " + esc(counts) : "") : "nothing flagged"}</span></summary>
+          <ul class="serial-list">${its.map(i => issueHtml(i, c)).join("") || `<li class="dash-note">Nothing flagged here.</li>`}</ul></details>`;
+      }).join("");
+      const prev = { kind, only };
+      const rows = KEYS.map(([k, label, typ]) => {
+        const st = (data.master.keys["writing_checks." + k] || { state: "default" });
+        const where = st.state === "book" ? "set for this book" : st.state === "master" ? "master default" : "built-in default";
+        return `<tr><th scope="row"><label for="ws-${k}">${esc(label)}</label></th>
+          <td><input id="ws-${k}" data-k="${k}" data-t="${typ}" value="${esc(fmt(data.settings[k]))}" ${typ === "number" ? 'type="number" min="0" step="any" style="width:6rem"' : 'type="text" style="min-width:16rem;width:100%"'}></td>
+          <td class="dash-note">${where}${st.has_master ? ` (master: ${esc(fmt(st.master_value))})` : ""}</td>
+          <td><button type="button" class="btn secondary mx-btn" data-wsave="${k}">Save for this book</button>
+          <button type="button" class="btn secondary mx-btn" data-wdef="${k}">Save as master default</button>
+          ${st.state === "book" ? `<button type="button" class="btn secondary mx-btn" data-wuse="${k}">Use master default</button>` : ""}</td></tr>`;
+      }).join("");
+      const fines = data.ignore.fine.length + Object.values(data.ignore.words).reduce((a, b) => a + b.length, 0);
+      m.innerHTML = `<h2>Writing checks</h2>
+        <p class="lede">Simple counting, no AI: repeated words and phrases, -ly adverbs, filler words, very long sentences, repeated sentence openers and dialogue tags. LitRPG boxes and story blocks are left out. These are habits to look at, not mistakes. <strong>Mark as fine</strong> anything you did on purpose; that is remembered in <code>writing-ignore.yaml</code>.</p>
+        <div class="card codex-bar"><div>${chips}</div>
+          <label class="field short" style="margin:0"><span>Chapter</span><select id="wc-ch"><option value="">All chapters</option>${data.chapters.map(c => `<option value="${c.index}"${String(c.index) === prev.only ? " selected" : ""}>${c.index}. ${esc(c.title)}</option>`).join("")}</select></label>
+          <label class="field short" style="margin:0"><span>Check</span><select id="wc-kind"><option value="">All</option>${kindOpts()}</select></label>
+          <label class="check-line"><input type="checkbox" id="wc-fine"${showFine ? " checked" : ""}> Show ones marked as fine (${data.hidden})</label></div>
+        ${chs || `<p class="dash-note">No chapters yet.</p>`}
+        <details class="card"><summary><strong>Limits</strong> \u2014 how picky the checks are (0 turns a check off)</summary>
+          <p class="dash-note">Each limit can be set for this book, or once for every book as a master default. A book's own value wins.</p>
+          <table class="section-table"><tbody>${rows}</tbody></table>
+          ${fines ? `<p class="dash-note">Ignored everywhere: ${esc(Object.entries(data.ignore.words).flatMap(([k, v]) => v.map(w => k + ":" + w)).join(", ") || "nothing")}. <button type="button" class="linkish" id="wc-clear-words">Clear that list</button></p>` : ""}</details>`;
+      if (prev.kind) m.querySelector("#wc-kind").value = prev.kind;
+      bind();
+    };
+    const act = async (b, msg) => {
+      try { await api("/api/writing", Object.assign({ path: proj }, b)); await load(); if (msg) say(msg); render(); }
+      catch (e) { say("Error: " + e.message, "error"); }
+    };
+    const parse = inp => inp.dataset.t === "list" ? inp.value.split(",").map(x => x.trim()).filter(Boolean) : Number(inp.value);
+    const bind = () => {
+      $("#wc-ch").onchange = render; $("#wc-kind").onchange = render;
+      $("#wc-fine").onchange = async e => { showFine = e.target.checked; await load(); render(); };
+      m.onclick = ev => {
+        const t = ev.target.closest("button");
+        if (!t) return;
+        if (t.dataset.wopen) { const ex = JSON.parse(t.dataset.ex || "{}"); if (/\.docx$/i.test(t.dataset.wopen)) openChapterApp(t.dataset.wopen); else editChapter(t.dataset.wopen, "writing", ex); }
+        else if (t.dataset.wfine) act({ action: "fine", id: t.dataset.wfine, label: t.dataset.label }, "Marked as fine. It will not be flagged again.");
+        else if (t.dataset.wunfine) act({ action: "unfine", id: t.dataset.wunfine }, "It will be flagged again.");
+        else if (t.dataset.wword) act({ action: "ignore_word", kind: t.dataset.wkind, word: t.dataset.wword }, "Ignoring that word everywhere.");
+        else if (t.dataset.wsave) { const i = $("#ws-" + t.dataset.wsave); act({ action: "save_settings", values: { [t.dataset.wsave]: parse(i) } }, "Saved for this book."); }
+        else if (t.dataset.wdef) { const i = $("#ws-" + t.dataset.wdef); act({ action: "save_default", key: t.dataset.wdef, value: parse(i) }, "Saved as the master default for all books."); }
+        else if (t.dataset.wuse) act({ action: "use_master", key: t.dataset.wuse }, "This book now uses the master default.");
+        else if (t.id === "wc-clear-words") Promise.all(Object.entries(data.ignore.words).flatMap(([k, v]) => v.map(w => api("/api/writing", { path: proj, action: "unignore_word", kind: k, word: w })))).then(async () => { await load(); render(); });
+      };
+    };
+    render();
+  },
+
   async codex(m) {
     let view = localStorage.getItem("codex-view") === "timeline" ? "timeline" : "names";
     let data;
@@ -2585,7 +2674,7 @@ function bindBoxToolbar(ta, onChange) {
 }
 
 let editReturn = "chapters";
-async function editChapter(rel, back) {
+async function editChapter(rel, back, find) {
   editReturn = back || "chapters";
   const m = $("#main");
   let data;
@@ -2624,6 +2713,21 @@ async function editChapter(rel, back) {
     } catch (e) { say("Not saved: " + e.message, "error"); }
   };
   ta.focus();
+  if (find && find.find) jumpToText(ta, find.find, find.nth || 0);
+}
+/* Select the nth place in the editor that has these words, allowing markup (*, quotes, dashes) between them. */
+function jumpToText(ta, words, nth) {
+  const ws = String(words).split(/\s+/).filter(Boolean).map(w => w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  if (!ws.length) return;
+  const re = new RegExp(ws.join("[^A-Za-z0-9\\u00c0-\\u024f]{1,8}"), "gi");
+  let m, i = 0, hit = null;
+  while ((m = re.exec(ta.value))) { hit = m; if (i++ >= nth) break; }
+  if (!hit) { say("Could not find that spot; it may have been edited."); return; }
+  ta.focus();
+  ta.setSelectionRange(hit.index, hit.index + hit[0].length);
+  const line = ta.value.slice(0, hit.index).split("\n").length;
+  const lh = parseFloat(getComputedStyle(ta).lineHeight) || 20;
+  ta.scrollTop = Math.max(0, (line - 4) * lh);
 }
 
 function renderOutputFiles(files, newRels) {

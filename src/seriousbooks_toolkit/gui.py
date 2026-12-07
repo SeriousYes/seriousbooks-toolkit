@@ -1262,6 +1262,37 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 if act == "save" or (body or {}).get("text") is not None:
                     return S(200, fv.save_book_file(book, rel, str((body or {}).get("text") or "")))
                 raise ConfigError("unknown file action")
+            if path == "/api/writing":
+                from . import writing as wr
+                from . import settings_master as sm
+                book = load_config(p)
+                if method == "POST":
+                    b = body or {}
+                    act = b.get("action")
+                    if act in ("fine", "unfine"):
+                        wr.mark_fine(book, str(b.get("id") or ""), str(b.get("label") or ""), undo=act == "unfine")
+                    elif act in ("ignore_word", "unignore_word"):
+                        wr.ignore_word(book, str(b.get("kind") or ""), str(b.get("word") or ""), undo=act == "unignore_word")
+                    elif act == "save_settings":
+                        wr.save_book_settings(book, dict(b.get("values") or {}))
+                    elif act in ("save_default", "use_master"):
+                        key = "writing_checks." + str(b.get("key") or "")
+                        if str(b.get("key")) not in wr.DEFAULTS:
+                            raise ConfigError("not a writing-check setting")
+                        if act == "use_master":
+                            sm.use_master(book, key)
+                        else:
+                            v = b.get("value")
+                            probe = type("P", (), {})()
+                            probe.data = {"writing_checks": {b["key"]: v}}
+                            wr.settings_for(probe)
+                            sm.save_default(book, key, v)
+                    else:
+                        raise ConfigError("unknown action")
+                    book = load_config(p)
+                data = wr.check_book(book, include_fine=(q.get("fine") or "") == "1")
+                data["master"] = sm.state(book, ["writing_checks." + k for k in wr.DEFAULTS])
+                return S(200, data)
             if path == "/api/codex/entry":
                 from . import codex as cx
                 return S(200, cx.mentions(load_config(p), q.get("name") or ""))

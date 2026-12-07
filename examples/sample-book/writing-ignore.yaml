@@ -1,0 +1,6 @@
+# Writing checks: things marked as fine. Edit or delete lines to see them again.
+fine:
+- id: filler|chapters/01_the_lamp_goes_out.md|that
+  label: '"that" is used on purpose in this chapter'
+words:
+  repeat: [lamp]

@@ -833,3 +833,10 @@ p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
 .mbar-text { color: var(--muted, #555); }
 .section-table .mbar .is-default { display: none; }
 .mbar { margin-left: 0; }
+.wc-issue { list-style: none; margin: 0 0 .9rem; padding: 0 0 .6rem; border-bottom: 1px solid var(--border, #ddd); }
+.wc-fine { opacity: .6; }
+.wc-ch > summary { cursor: pointer; }
+.wc-issue mark { background: #ffe58a; color: inherit; padding: 0 .1rem; }
+@media (prefers-color-scheme: dark) { .wc-issue mark { background: #6b5a14; } }
+html[data-theme="dark"] .wc-issue mark { background: #6b5a14; }
+.check-line { display: inline-flex; align-items: center; gap: .35rem; }

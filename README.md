@@ -105,6 +105,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `review book.yaml` | Draft report: repeated words and phrases, AI-isms; `--grok` adds timeline and plot checks. `--fresh` ignores saved chapter summaries and asks Grok again. |
 | `grok book.yaml [--task listing\|blurb\|synopsis\|bible]` | Grok drafts for you to review. `listing` (default): description, 7 keywords, tagline, short blurb, characters into `grok-suggestions.md`. `blurb`: back-cover copy, short blurb, tagline, 3 hooks. `synopsis`: a summary per chapter plus short and full synopses. `bible`: characters, places, terms, timeline and open threads, with paste-ready `dramatis_personae:` and `glossary:`. The last three go to `output/grok-TASK.md`. |
 | `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
+| `writing book.yaml` | Offline writing checks per chapter: repeated words and phrases, -ly adverbs, filler words, long sentences, repeated openers, dialogue tags (LitRPG boxes skipped). `--chapter`, `--kind`, `--summary`, `--fine ID`, `--ignore-word filler:word`. Limits: `writing_checks:` in `book.yaml` or the master `defaults.yaml`. |
 | `codex book.yaml [NAME]` | Offline list of characters, places and recurring names with counts and first/last chapter; `NAME` shows every mention. `--type`, `--export`, `--import-bible`, `--ignore`, `--merge`, `--event 3:Title`. |
 | `box-png book.yaml [--chapter N --box N]` | Save a LitRPG box or story block as a PNG picture for social posts (`--list` shows them). |
 | `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
@@ -464,6 +465,10 @@ The GUI has a **Codex** page with search, a per-entry chapter list with an **Edi
 In the GUI's **Book settings**, each front/back matter page shows where its words come from (a file in your book, a master page, or generated from a `book.yaml` field). **Edit** opens the file; **Create from default** writes the current generated words into `front/<page>.md` or `back/<page>.md` and sets `sections.<page>.file` so the build uses it; **Use for all books** saves it in the master folder. The build honours `sections.<page>.file` for copyright, dedication, epigraph, dramatis personae, glossary, about the author and the other file-capable pages.
 
 Nearly every Book setting can also have a master default (precedence: `book.yaml` > master folder > built-in). Book settings shows under each field whether the master default is in use, with **Use master default** and **Save as master default**; **Master settings > Book defaults** edits `_master/defaults.yaml` directly. Title, subtitle, description and version stay per book. See the [User Guide](docs/USER-GUIDE.md#front-and-back-matter-where-each-page-comes-from).
+
+## Writing checks
+
+`seriousbooks writing book.yaml` (and the GUI's **Writing checks** page) flags repeated words and phrases, many -ly adverbs, filler words, very long sentences, runs of sentences with the same opener and colourful dialogue tags, per chapter and for the whole book. It is plain counting: no AI, no key, and it skips LitRPG boxes and story blocks. Limits live under `writing_checks:` in `book.yaml`, or once for every book in the master folder's `defaults.yaml` (the book's value wins). Things you mark as fine are kept in `writing-ignore.yaml`. See the [User Guide](docs/USER-GUIDE.md#writing-checks).
 
 ## Story blocks
 

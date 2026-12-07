@@ -20,6 +20,7 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 - [Preview](#preview)
 - [Build & tools](#build--tools)
 - [Codex: names, places and a timeline](#codex-names-places-and-a-timeline)
+- [Writing checks](#writing-checks)
 - [Story blocks: texts, letters and signs](#story-blocks-texts-letters-and-signs)
 - [Grok features (optional)](#grok-features-optional)
 - [LitRPG boxes](#litrpg-boxes)
@@ -247,6 +248,31 @@ Long books and serials need a list of who and what is where. **Codex** (in the l
 **Export.** **Export codex.md and .csv** writes `output/codex.md` (a readable list plus the timeline) and `output/codex.csv` (for a spreadsheet).
 
 From a terminal: `seriousbooks codex book.yaml` lists names, `seriousbooks codex book.yaml hobb` shows every chapter where a name appears, and `--type place`, `--export`, `--import-bible`, `--ignore NAME`, `--merge SPELLING NAME` and `--event 3:Title` do the rest.
+
+## Writing checks
+
+**Writing checks** (under Book in the sidebar) is a second pair of eyes for writing habits. It works offline by counting words, with no AI and no key. It never changes your chapters.
+
+![Writing checks, listing the flagged habits in a chapter with snippets and buttons](images/writing-checks.png)
+
+It looks at each chapter for:
+
+- **Repeated words and phrases:** the same word again within 25 words, or the same three-word phrase again within 150 words.
+- **-ly adverbs:** more than 10 per 1,000 words in a chapter.
+- **Filler words:** just, really, very, quite, rather, actually, basically, suddenly, literally, simply, totally, completely, definitely, and `that` (the list is yours to change).
+- **Very long sentences:** more than 40 words.
+- **Repeated sentence openers:** three or more sentences in a row starting with the same word.
+- **Dialogue tags:** when more than 40% of your tags (and at least four) are colourful verbs such as *hissed* or *snarled* instead of *said* or *asked*.
+
+LitRPG boxes and story blocks are left out. Each chapter shows how many things were flagged; open it to see snippets with the words highlighted. **Open in editor** (or **Open spot 1, 2, 3**) opens the chapter editor with the spot selected; **Cancel** or **Save** brings you back to this page.
+
+These are habits, not mistakes. **Mark as fine** hides one thing for good, and **Ignore "word" everywhere** hides a repeated or filler word in every chapter. Both are remembered in `writing-ignore.yaml` next to `book.yaml`; tick **Show ones marked as fine** to bring them back, or delete lines in the file.
+
+**Limits** (at the bottom of the page) sets how picky each check is; 0 turns a check off. Each limit says whether it is the built-in value, a **master default** for all your books, or set for this book. **Save for this book** writes it to `book.yaml` (`writing_checks:`), **Save as master default** writes it to your master folder's `defaults.yaml`, and **Use master default** removes this book's own value. A filler word can have its own limit: `that=12` means that word is flagged above 12 per 1,000 words.
+
+![The Limits panel with master default and per-book settings](images/writing-limits.png)
+
+From a terminal: `seriousbooks writing book.yaml` (add `--chapter 3`, `--kind ly,filler`, `--summary`, `--fine ID` or `--ignore-word filler:suddenly`). The older **Draft review (local checks)** in Build & tools writes a report file; Writing checks is the live version with limits you can change.
 
 ## Story blocks: texts, letters and signs
 

@@ -128,3 +128,7 @@ litrpg:
     ember:
       frame: double
       bg: "#6a2418"
+
+# Writing checks: limits for the offline writing checks (Writing checks page). Everything is optional.
+writing_checks:
+  long_sentence_words: 35
