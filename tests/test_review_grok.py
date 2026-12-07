@@ -286,3 +286,12 @@ def test_call_api_empty_content_is_grok_empty(monkeypatch):
     with pytest.raises(grok.GrokEmpty) as ei:
         grok.call_api([{"role": "user", "content": "hi"}], "m", "k")
     assert "finish reason: stop" in str(ei.value)
+
+
+def test_safe_print_lines_never_run_together(capsys):
+    import threading as th
+    ts = [th.Thread(target=lambda i=i: [grok.safe_print(f"line {i}-{k}") for k in range(50)]) for i in range(4)]
+    for t in ts: t.start()
+    for t in ts: t.join()
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) == 200 and all(l.startswith("line ") and l.count("line") == 1 for l in lines)

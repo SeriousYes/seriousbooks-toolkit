@@ -55,6 +55,9 @@ class GrokTimeout(GrokError):
         self.waited = waited
 
 
+_PRINT_LOCK = threading.Lock()
+
+
 def safe_print(*args, **kwargs) -> None:
     """Print that never crashes when stdout/stderr is None (pythonw) and always flushes."""
     stream = kwargs.pop("file", None)
@@ -64,8 +67,14 @@ def safe_print(*args, **kwargs) -> None:
         stream = sys.stderr
     if stream is None:
         return
+    sep = kwargs.pop("sep", " ")
+    end = kwargs.pop("end", "\n")
+    line = (" " if sep is None else sep).join(str(a) for a in args) + ("\n" if end is None else end)
     try:
-        print(*args, file=stream, flush=True, **kwargs)
+        # One write per line, under a lock, so lines from parallel chapter reads never run together.
+        with _PRINT_LOCK:
+            stream.write(line)
+            stream.flush()
     except (OSError, ValueError, AttributeError):
         return
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.8
+
+- Output log: progress lines from chapters read at the same time no longer run together on one line.
+
+
 ## 0.13.7
 
 - Draft review with Grok: if Grok sends back a blank or unreadable answer for one chapter, the toolkit asks once more, and if it is still blank it skips just that chapter and finishes the review (the report lists skipped chapters). Before, one blank answer stopped the whole review with "could not parse the model reply as JSON". The final continuity step also retries once on a blank answer. The diagnostic log now records each Grok call's finish reason and reply length (never the text).
