@@ -579,10 +579,36 @@ function writeSectionMode(o, sid, mode) {
     else o.sections[sid] = val;
   }
 }
-function sectionTable(ids, sec, info) {
+function fmtMaster(v) {
+  if (Array.isArray(v)) return v.join(", ") || "(empty)";
+  if (v === true) return "On";
+  if (v === false) return "Off";
+  const t = String(v == null ? "" : v).replace(/\s+/g, " ").trim();
+  return t.length > 60 ? t.slice(0, 57) + "..." : (t || "(empty)");
+}
+function masterBar(key) { return `<div class="mbar" data-mkey="${esc(key)}" role="group" aria-label="Master default"></div>`; }
+function matterCell(sid, mx) {
+  if (!mx) return "";
+  const btn = (attr, text, extra = "") => `<button type="button" class="btn secondary mx-btn" ${attr}="${esc(sid)}"${extra}>${text}</button>`;
+  let where = esc(mx.where || "");
+  if (mx.kind === "file" && mx.path) where = `File <code>${esc(mx.path)}</code>` + (mx.where && mx.where !== "file in your book" ? ` <span class="hint">(${esc(mx.where)})</span>` : "");
+  else if (mx.kind === "master" && mx.path) where = `Master page <code>${esc(mx.path)}</code> <span class="hint">(shared by all your books)</span>`;
+  else if (mx.kind === "folder") where = `Folder <code>${esc(mx.path)}</code>`;
+  else if (mx.kind === "file-missing") where = esc(mx.where);
+  const acts = [];
+  if (mx.kind === "file" && mx.editable) acts.push(`<button type="button" class="btn secondary mx-btn" data-mxedit="${esc(mx.path)}" aria-label="Edit ${esc(mx.label)}">Edit</button>`);
+  if (mx.can_create && mx.kind !== "file") acts.push(btn("data-mxcreate", mx.kind === "none" ? "Create a file" : "Create from default"));
+  if (mx.can_master) acts.push(btn("data-mxmaster", "Use for all books"));
+  if (mx.kind === "master") acts.push(btn("data-mxgo", "Edit master page", ' data-go="master"'));
+  if (mx.link === "master" && mx.kind !== "master") acts.push(btn("data-mxgo", "Edit in Master settings", ' data-go="master"'));
+  else if (mx.link && mx.link !== "master") acts.push(btn("data-mxgo", "Go to the field", ` data-go="${esc(mx.link)}"`));
+  return `<div class="mx"><span class="mx-where">${where}</span>${acts.length ? `<span class="mx-acts">${acts.join(" ")}</span>` : ""}</div>`;
+}
+function sectionTable(ids, sec, info, matter, ms) {
   const rows = ids.map(sid => {
     const mode = sectionMode(sec, sid);
-    const chosen = mode === "off" ? "off" : "on";
+    const me = ((ms || {}).keys || {})["sections." + sid];
+    const chosen = mode === "off" || (mode === "auto" && me && me.state === "master" && me.master_value === false) ? "off" : "on";
     const inf = (info || {})[sid] || {};
     const hint = inf.has_content ? "" : ` <span class="hint">(no content yet)</span>`;
     const label = SECTION_LABELS[sid] || sid.replace(/_/g, " ");
@@ -595,10 +621,12 @@ function sectionTable(ids, sec, info) {
             ${opt("on", "On")}${opt("off", "Off")}
           </div>${hint}
         </div>
+        ${matterCell(sid, (matter || {})[sid])}
+        ${masterBar("sections." + sid)}
       </td>
     </tr>`;
   }).join("");
-  return `<table class="section-table"><thead><tr><th scope="col">Section</th><th scope="col">Include</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<table class="section-table"><thead><tr><th scope="col">Section</th><th scope="col">Include, and where its words are</th></tr></thead><tbody>${rows}</tbody></table>`;
 }
 function applySections(o) {
   const incoming = { ...(o.sections || {}) };
@@ -1237,7 +1265,7 @@ const VIEWS = {
           <div class="btn-row"><button type="button" class="btn primary" id="mimport">Import from old profile</button></div></div>` : ""}
         <nav class="subnav" aria-label="Master sections">
           <a href="#m-author">Author</a><a href="#m-copyright">Copyright</a><a href="#m-alsoby">Also By</a>
-          <a href="#m-ai">AI usage</a><a href="#m-typo">Typography defaults</a><a href="#m-pages">Reusable pages</a>
+          <a href="#m-ai">AI usage</a><a href="#m-defaults">Book defaults</a><a href="#m-typo">Typography defaults</a><a href="#m-pages">Reusable pages</a>
         </nav>
 
         <form id="mf-author" class="card">
@@ -1286,6 +1314,23 @@ const VIEWS = {
           ${field("mai_tools", "Tools named", (ai.tools || []).join(", "))}
           ${field("mai_note", "Note", ai.note, { area: true, rows: 3 })}
           <div class="save-bar"><button class="btn primary" type="submit">Save AI usage</button></div>
+        </section></form>
+
+        <form id="mf-defaults" class="card">
+        <section id="m-defaults">
+          <h3>Book defaults</h3>
+          <p class="lede">Any Book setting can have a default for all your books. It is used by every book that does not set that value itself (precedence: the book's own setting, then this list, then the toolkit's built-in default). Write it as YAML, using the same names as <code>book.yaml</code>. Example:</p>
+          <pre class="mono" style="margin:.2rem 0 .6rem">language: en
+store: kdp
+sections:
+  dedication: false      # Dedication off unless a book turns it on
+  sneak_peek: false
+about_author: Short bio used by every book.
+grok:
+  continuity_model: grok-4</pre>
+          <p class="lede">Copyright, AI usage and typography have their own cards above and below. Title, subtitle, description and version are different for every book. In a book's <strong>Book settings</strong>, <em>Save as master default</em> adds to this list for you.</p>
+          ${field("mdef", "defaults.yaml", (v.files || {})["defaults.yaml"] || "", { area: true, rows: 10, mono: true })}
+          <div class="save-bar"><button class="btn primary" type="submit">Save book defaults</button></div>
         </section></form>
 
         <form id="mf-ty" class="card">
@@ -1363,6 +1408,11 @@ const VIEWS = {
           tools: val("mai_tools") ? val("mai_tools").split(",").map(s => s.trim()) : [], note: val("mai_note") || undefined };
         Object.keys(data).forEach(k => (data[k] === undefined || (Array.isArray(data[k]) && !data[k].length)) && delete data[k]);
         try { v = await api("/api/master", { action: "save_map", dir: v.dir, name: "ai-usage.yaml", data }); say("AI usage saved."); draw(); }
+        catch (er) { say("Not saved: " + er.message, "error"); }
+      };
+      $("#mf-defaults").onsubmit = async e => {
+        e.preventDefault();
+        try { v = await api("/api/master", { action: "save", dir: v.dir, name: "defaults.yaml", text: $("#mdef").value }); say("Book defaults saved."); draw(); }
         catch (er) { say("Not saved: " + er.message, "error"); }
       };
       $("#mf-ty").onsubmit = async e => {
@@ -1477,18 +1527,35 @@ const VIEWS = {
     SCH = await api("/api/schema");
     let info = {};
     try { info = await api("/api/sections?path=" + encodeURIComponent(proj)); } catch (_) {}
-    const cr = d.copyright || {}, ai = d.ai_disclosure || {}, sec = d.sections || {};
+    let matter = {};
+    try { matter = (await api("/api/matter?path=" + encodeURIComponent(proj))).items || {}; } catch (_) {}
+    const MK = [["language", "language"], ["store", "store"], ["holder", "copyright.holder"], ["license", "copyright.license"],
+      ["license_text", "copyright.license_text"], ["dedication", "dedication"], ["about_author", "about_author"], ["order", "order"],
+      ["ai_level", "ai_disclosure.level"], ["ai_uses", "ai_disclosure.uses"], ["ai_contrib", "ai_disclosure.contributions"],
+      ["ai_tools", "ai_disclosure.tools"], ["ai_note", "ai_disclosure.note"], ["continuity_model", "grok.continuity_model"]];
+    const secIds = [...FRONT_SECTIONS, ...BACK_SECTIONS, ...REF_SECTIONS];
+    const allKeys = [...MK.map(x => x[1]), ...secIds.map(x => "sections." + x)];
+    let ms = { keys: {}, master: "" };
+    try { ms = await api("/api/settings/master?path=" + encodeURIComponent(proj) + "&keys=" + encodeURIComponent(allKeys.join(","))); } catch (_) {}
+    // a value the book does not set shows the master's value (it is used when the book is built)
+    const M = (key, bookVal) => { const e = ms.keys[key]; return e && e.state === "master" ? e.master_value : bookVal; };
+    const cr0 = d.copyright || {}, ai0 = d.ai_disclosure || {};
+    const cr = { ...cr0, holder: M("copyright.holder", cr0.holder), license: M("copyright.license", cr0.license), license_text: M("copyright.license_text", cr0.license_text) };
+    const ai = { ...ai0, level: M("ai_disclosure.level", ai0.level), uses: M("ai_disclosure.uses", ai0.uses), contributions: M("ai_disclosure.contributions", ai0.contributions),
+      tools: M("ai_disclosure.tools", ai0.tools), note: M("ai_disclosure.note", ai0.note) };
+    const sec = d.sections || {};
     m.innerHTML = `<h2>Book settings</h2>
       <p class="lede">Saving rewrites book.yaml (comments are not kept; a copy is saved as book.yaml.bak).</p>
+      <p class="lede">Under many settings you will see whether the book is using your <strong>master default</strong> or has its own value. <strong>Save as master default</strong> makes the value you see the default for every book; <strong>Use master default</strong> removes this book's own value. Title, subtitle, description and version are different for every book, so they have no master default. Anything not on this page can be set for all books in <strong>Master settings &gt; Book defaults</strong>.${ms.master ? "" : " There is no master folder yet; the first time you save a master default one is made for you."}</p>
       <form id="sf">
         <fieldset><legend>Metadata</legend>
           ${field("title", "Title", d.title)}
           ${field("subtitle", "Subtitle", d.subtitle)}
           ${field("author", "Author", d.author)}
-          ${field("language", "Language code", d.language || "en", { short: true })}
+          ${field("language", "Language code", M("language", d.language) || "en", { short: true })}
           ${field("version", "Version", d.version, { short: true, placeholder: "1.0.0" })}
           ${field("description", "Description", d.description, { area: true, rows: 4 })}
-          ${fieldSelect("store", "Store", sel("store", SCH.stores || { kdp: "Amazon KDP" }, d.store || "kdp"))}
+          ${fieldSelect("store", "Store", sel("store", SCH.stores || { kdp: "Amazon KDP" }, M("store", d.store) || "kdp"))}
         </fieldset>
         <fieldset><legend>Copyright and license</legend>
           ${field("holder", "Copyright holder", cr.holder)}
@@ -1496,17 +1563,17 @@ const VIEWS = {
           ${field("license_text", "Custom license wording", cr.license_text, { area: true, rows: 3 })}
         </fieldset>
         <fieldset><legend>Matter text</legend>
-          ${field("dedication", "Dedication", d.dedication, { area: true, rows: 3 })}
-          ${field("about_author", "About the author", d.about_author, { area: true, rows: 4 })}
+          ${field("dedication", "Dedication", M("dedication", d.dedication), { area: true, rows: 3 })}
+          ${field("about_author", "About the author", M("about_author", d.about_author), { area: true, rows: 4 })}
         </fieldset>
         <fieldset><legend>Front and back matter</legend>
-          <p class="lede">On includes a section when it has content. Off leaves it out.</p>
-          <div class="section-grid">
-            <div><h3 class="nav-group" style="margin:0 0 .4rem">Front matter</h3>${sectionTable(FRONT_SECTIONS, sec, info)}</div>
-            <div><h3 class="nav-group" style="margin:0 0 .4rem">Back matter</h3>${sectionTable(BACK_SECTIONS, sec, info)}</div>
+          <p class="lede">On includes a section when it has content. Off leaves it out. Under each one you can see where its words come from; <strong>Edit</strong> opens the file in the toolkit, <strong>Create from default</strong> writes the current words to a file in your book that the build then uses, and <strong>Use for all books</strong> saves it once in your master folder.</p>
+          <div class="section-stack">
+            <div><h3 class="nav-group" style="margin:0 0 .4rem">Front matter</h3>${sectionTable(FRONT_SECTIONS, sec, info, matter, ms)}</div>
+            <div><h3 class="nav-group" style="margin:0 0 .4rem">Back matter</h3>${sectionTable(BACK_SECTIONS, sec, info, matter, ms)}</div>
           </div>
-          <div style="margin-top:.8rem"><h3 class="nav-group" style="margin:0 0 .4rem">Author edition</h3>${sectionTable(REF_SECTIONS, sec, info)}</div>
-          ${field("order", "Custom order", (d.order || []).join(", "))}
+          <div style="margin-top:.8rem"><h3 class="nav-group" style="margin:0 0 .4rem">Author edition</h3>${sectionTable(REF_SECTIONS, sec, info, matter, ms)}</div>
+          ${field("order", "Custom order", (M("order", d.order) || []).join(", "))}
           <p class="hint" style="margin-left:0">Comma-separated section ids, blank = default. Valid: ${(SCH.sections || []).join(", ")}</p>
         </fieldset>
         <fieldset><legend>AI usage page</legend>
@@ -1521,14 +1588,82 @@ const VIEWS = {
           ${fieldSelect("continuity_model", "Continuity model", sel("continuity_model", (() => {
             const models = { "": "Same as the review model (" + (SCH.grok_default_model || "grok-4.7") + ")" };
             (SCH.grok_text_models || []).forEach(m => { models[m] = m; });
-            const cur = (d.grok || {}).continuity_model;
+            const cur = M("grok.continuity_model", (d.grok || {}).continuity_model);
             if (cur && !(cur in models)) models[cur] = cur;
             return models;
-          })(), (d.grok || {}).continuity_model || ""))}
+          })(), M("grok.continuity_model", (d.grok || {}).continuity_model) || ""))}
           <p class="hint" style="margin-left:0">Leave blank to use the same model as the rest of the review. The names in the list come from <a href="https://docs.x.ai/docs/models" target="_blank" rel="noopener">docs.x.ai</a>. This applies only to the continuity step of a Grok review, not to chapter summaries or drafts.</p>
         </fieldset>
         <div class="save-bar"><button class="btn primary" type="submit">Save settings</button></div>
       </form>`;
+    const gv = id => ($("#" + id) ? $("#" + id).value.trim() : "");
+    const gvals = n => $$("input[name=" + n + "]:checked").map(x => x.value);
+    const list = t => t.split(",").map(x => x.trim()).filter(Boolean);
+    const GET = {
+      "language": () => gv("language"), "store": () => gv("store"), "copyright.holder": () => gv("holder"), "copyright.license": () => gv("license"),
+      "copyright.license_text": () => gv("license_text"), "dedication": () => gv("dedication"), "about_author": () => gv("about_author"),
+      "order": () => list(gv("order")), "ai_disclosure.level": () => gv("ai_level"), "ai_disclosure.uses": () => gvals("ai_uses"),
+      "ai_disclosure.contributions": () => gvals("ai_contrib"), "ai_disclosure.tools": () => list(gv("ai_tools")), "ai_disclosure.note": () => gv("ai_note"),
+      "grok.continuity_model": () => gv("continuity_model"),
+    };
+    secIds.forEach(sid => { GET["sections." + sid] = () => { const p = document.querySelector(`input[name="sec_${sid}"]:checked`); return p && p.value === "off" ? false : ""; }; });
+    MK.forEach(([id, key]) => {
+      const host = document.getElementById(id) ? document.getElementById(id).closest(".field") : (document.querySelector(`input[name="${id}"]`) || {}).closest ? document.querySelector(`input[name="${id}"]`).closest("fieldset") : null;
+      if (host) host.insertAdjacentHTML(host.tagName === "FIELDSET" ? "beforeend" : "afterend", masterBar(key));
+    });
+    const initial = {};
+    Object.keys(GET).forEach(k => { initial[k] = JSON.stringify(GET[k]()); });
+    const drawBars = () => {
+      m.querySelectorAll(".mbar").forEach(el => {
+        const key = el.dataset.mkey, e = ms.keys[key] || { state: "default", has_master: false };
+        const mv = e.has_master ? fmtMaster(e.master_value) : "";
+        let t, b = "";
+        if (e.state === "master") t = `Using the master default: <strong>${esc(mv)}</strong>`;
+        else if (e.state === "book") {
+          t = `Set for this book. ` + (e.has_master ? ` Master default: <strong>${esc(mv)}</strong>` : " No master default yet.");
+          if (e.has_master) b += `<button type="button" class="btn secondary mx-btn" data-mbuse="${esc(key)}">Use master default</button> `;
+        } else t = `<span class="is-default">Built-in default.</span>`;
+        const quiet = key.startsWith("sections.") && e.state === "default" && GET[key]() === "";   // On is the built-in default
+        if (e.state !== "master") b += `<button type="button" class="btn secondary mx-btn" data-mbsave="${esc(key)}">Save as master default</button>`;
+        el.innerHTML = quiet ? "" : `<span class="mbar-text">${t}</span> ${b}`;
+        el.style.display = quiet ? "none" : "";
+      });
+    };
+    const refreshBar = async () => { try { ms = await api("/api/settings/master?path=" + encodeURIComponent(proj) + "&keys=" + encodeURIComponent(allKeys.join(","))); } catch (_) {} drawBars(); };
+    drawBars();
+    secIds.forEach(sid => $$(`input[name="sec_${sid}"]`).forEach(r => r.addEventListener("change", drawBars)));
+    m.onclick = async ev => {
+      const t = ev.target.closest("button");
+      if (!t) return;
+      try {
+        if (t.dataset.mbsave) {
+          let val = GET[t.dataset.mbsave]();
+          if (val === "" || (Array.isArray(val) && !val.length)) val = null;
+          await api("/api/settings/master", { path: proj, action: "save_default", key: t.dataset.mbsave, value: val });
+          say(val === null ? "Removed the master default for that setting." : "Saved as the master default. Books that do not set their own value now use it.");
+          await refreshBar();
+        } else if (t.dataset.mbuse) {
+          await api("/api/settings/master", { path: proj, action: "use_master", key: t.dataset.mbuse });
+          say("This book now uses the master default.");
+          await show("settings");
+        } else if (t.dataset.mxedit) {
+          await editChapter(t.dataset.mxedit, "settings");
+        } else if (t.dataset.mxcreate) {
+          const r = await api("/api/matter", { path: proj, action: "create", sid: t.dataset.mxcreate });
+          const it = (r.items || {})[t.dataset.mxcreate] || {};
+          say("Created " + (it.path || "the file") + ". The build now uses it.");
+          if (it.path) await editChapter(it.path, "settings"); else await show("settings");
+        } else if (t.dataset.mxmaster) {
+          await api("/api/matter", { path: proj, action: "to_master", sid: t.dataset.mxmaster });
+          say("Saved in your master folder. Every book without its own file for this page will use it.");
+          await show("settings");
+        } else if (t.dataset.mxgo) {
+          const go = t.dataset.go;
+          if (go === "master") await show("master");
+          else { const el = document.getElementById(go); if (el) { el.scrollIntoView({ block: "center" }); el.focus(); } }
+        }
+      } catch (er) { say("Error: " + er.message, "error"); }
+    };
     $("#sf").onsubmit = async e => {
       e.preventDefault();
       const v = id => $("#" + id).value.trim();
@@ -1549,7 +1684,22 @@ const VIEWS = {
       if (v("continuity_model")) grokOut.continuity_model = v("continuity_model");
       else delete grokOut.continuity_model;
       if (Object.keys(grokOut).length) o.grok = grokOut; else delete o.grok;
-      try { await api("/api/settings", { path: proj, data: o }); say("Settings saved."); }
+      // a value still showing the master default is not copied into this book
+      const drop = (obj, dotted) => { const ps = dotted.split("."); let c = obj; for (let i = 0; i < ps.length - 1; i++) { if (!c || typeof c !== "object") return; c = c[ps[i]]; } if (c && typeof c === "object") delete c[ps[ps.length - 1]]; };
+      MK.forEach(([id, key]) => {
+        const e = ms.keys[key];
+        if (e && e.state === "master" && JSON.stringify(GET[key]()) === initial[key]) drop(o, key);
+      });
+      ["copyright", "ai_disclosure", "grok"].forEach(k => { if (o[k] && typeof o[k] === "object" && !Object.keys(o[k]).length) delete o[k]; });
+      secIds.forEach(sid => {
+        const e = ms.keys["sections." + sid];
+        if (e && e.state === "master" && JSON.stringify(GET["sections." + sid]()) === initial["sections." + sid] && o.sections) {
+          const cur = o.sections[sid];
+          if (typeof cur === "boolean") delete o.sections[sid]; else if (cur && typeof cur === "object") { delete cur.enabled; if (!Object.keys(cur).length) delete o.sections[sid]; }
+        }
+      });
+      if (o.sections && !Object.keys(o.sections).length) delete o.sections;
+      try { await api("/api/settings", { path: proj, data: o }); say("Settings saved."); await refreshBar(); }
       catch (er) { say("Not saved: " + er.message, "error"); }
     };
   },
@@ -2434,7 +2584,9 @@ function bindBoxToolbar(ta, onChange) {
   };
 }
 
-async function editChapter(rel) {
+let editReturn = "chapters";
+async function editChapter(rel, back) {
+  editReturn = back || "chapters";
   const m = $("#main");
   let data;
   try { data = await api("/api/chapter?path=" + encodeURIComponent(proj) + "&rel=" + encodeURIComponent(rel)); }
@@ -2442,7 +2594,7 @@ async function editChapter(rel) {
   if (data.kind === "docx") { openChapterApp(rel); return; }
   chapterDirty = false;
   const initial = data.text || "";
-  m.innerHTML = `<h2>Edit chapter</h2>
+  m.innerHTML = `<h2>${editReturn === "settings" ? "Edit page" : "Edit chapter"}</h2>
     <p class="lede">${esc(data.name)}</p>
     <p class="dash-note">Word count is chapter body text only (no title or scene-break marks), the same as the rest of the toolkit.</p>
     ${boxToolbarHtml()}
@@ -2460,15 +2612,15 @@ async function editChapter(rel) {
   $("#ch-cancel").onclick = async () => {
     if (chapterDirty && !confirm("You have unsaved changes. Leave without saving?")) return;
     chapterDirty = false;
-    await show("chapters");
+    await show(editReturn);
   };
   $("#ch-save").onclick = async () => {
     try {
       const r = await api("/api/chapter", { path: proj, rel: data.rel || rel, action: "save", text: ta.value });
       chapterDirty = false;
-      say("Chapter saved. " + (r.words || 0).toLocaleString() + " words. A backup was kept.");
+      say("Saved. " + (r.words || 0).toLocaleString() + " words. A backup was kept.");
       $("#ch-count").textContent = "Words: " + (r.words || 0).toLocaleString() + " (saved)";
-      await show("chapters");
+      await show(editReturn);
     } catch (e) { say("Not saved: " + e.message, "error"); }
   };
   ta.focus();

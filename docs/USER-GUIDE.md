@@ -4,7 +4,7 @@ This guide is for indie authors who want to use the toolkit's app, not the comma
 
 The screenshots use the toolkit's invented sample book, *The Lighthouse at Marrow Bay* by Sam Example. They are not from a real manuscript.
 
-**Version described here:** 0.13.12
+**Version described here:** 0.14.0
 
 ## Contents
 
@@ -14,6 +14,8 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 - [The Dashboard](#the-dashboard)
 - [Chapters](#chapters)
 - [Book settings](#book-settings)
+- [Front and back matter: where each page comes from](#front-and-back-matter-where-each-page-comes-from)
+- [Master defaults for book settings](#master-defaults-for-book-settings)
 - [Cover](#cover)
 - [Preview](#preview)
 - [Build & tools](#build--tools)
@@ -125,6 +127,44 @@ Each field has a small **?** tip. Hover over it, or move the keyboard focus to i
 Near the bottom of the page there is an optional **Grok** section, including a **Continuity model** setting. See [The optional continuity model](#the-optional-continuity-model).
 
 **Master settings** (under Account in the sidebar) is the one place for details you reuse across books: author, copyright, Also By, and similar. New books can inherit them.
+
+## Front and back matter: where each page comes from
+
+Under **Book settings > Front and back matter**, every page has an On/Off switch and a line saying **where its words come from**:
+
+- **File `front/dedication.md`** means the words live in a file in your book. Press **Edit** to open it in the toolkit's editor. Saving keeps a backup, as in Chapters.
+- **generated from book.yaml: dedication** means the words come from a setting. Press **Create from default** to write those exact words into a file (`front/` or `back/`, named after the page). The build then uses the file instead, and **Edit** opens it. Nothing is overwritten: if the file already exists, the toolkit uses it and does not touch it.
+- **Master page** means the words come from a page in your master folder that every book shares. **Edit master page** opens Master settings. **Use for all books** saves this page in the master folder (the copyright wording, or a page under `pages/`) so your other books use it too. A book's own file still wins.
+- **generated from your chapter titles (nothing to edit)** (Contents, Title page, AI usage, Maps, Praise and Also By) are built automatically. The row has a **Go to the field** or **Edit in Master settings** button that takes you to where their data is edited.
+
+For the copyright page, the file holds the wording; the **Copyright** heading, book title and author line stay automatic. The Dramatis personae and Glossary files are simple lists, for example `**Wren**: apprentice keeper.` (one paragraph per line).
+
+![Front and back matter with file paths, Edit and Create from default buttons](images/matter-sources.png)
+
+## Master defaults for book settings
+
+Almost every Book setting can have a default for all your books. The order is always: **the book's own value, then your master default, then the toolkit's built-in default.** Books you already have keep working exactly as before; a master default only fills in values a book does not set.
+
+In **Book settings**, under many fields (language, store, copyright holder and license, dedication, about the author, custom order, AI usage, the continuity model, and every On/Off switch) a small line tells you which one applies:
+
+- **Using the master default: ...** The book has no value of its own.
+- **Set for this book. Master default: ...** The book overrides it. **Use master default** removes the book's own value (a copy is kept as `book.yaml.bak`). Save your other edits first.
+- **Built-in default.** Nothing is set anywhere yet.
+
+**Save as master default** makes the value you see in the field the default for every book. Where it is stored: copyright settings in `copyright.yaml`, AI usage in `ai-usage.yaml`, typography in `typography.yaml`, everything else in `defaults.yaml`, all inside your master folder (a master folder is created for you if there is none). Title, subtitle, description and version are different for every book, so they have no master default.
+
+![Book settings showing which values come from the master defaults](images/master-defaults-book.png)
+
+For anything not shown on the page, open **Master settings > Book defaults** and write it as YAML using the same names as `book.yaml`. For example, to leave the Dedication off in every book unless a book turns it on:
+
+```yaml
+sections:
+  dedication: false
+```
+
+![The Book defaults card in Master settings](images/master-defaults-card.png)
+
+Front and back matter works the same way: put your about-the-author, copyright wording or any `pages/*.md` page in the master folder once, and every book uses it. A book can still have its own file for a page (see above), which always wins.
 
 ## Cover
 

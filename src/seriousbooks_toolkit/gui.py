@@ -1322,6 +1322,35 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 argv = ACTIONS[act](str(p), body.get("options") or {})
                 job_id = start_cli_job(argv, files_root=p)
                 return S(200, {"job": job_id, "running": True})
+            if path == "/api/settings/master":
+                from . import settings_master as sm
+                book = load_config(p)
+                if method == "POST":
+                    b = body or {}
+                    act, key = b.get("action"), str(b.get("key") or "")
+                    if act == "save_default":
+                        sm.save_default(book, key, b.get("value"))
+                    elif act == "use_master":
+                        sm.use_master(book, key)
+                    else:
+                        raise ConfigError("unknown action")
+                    book = load_config(p)
+                keys = [k for k in (q.get("keys") or ",".join((body or {}).get("keys") or [])).split(",") if k]
+                return S(200, sm.state(book, keys))
+            if path == "/api/matter":
+                from . import matter as mt
+                book = load_config(p)
+                if method == "POST":
+                    b = body or {}
+                    sid = str(b.get("sid") or "")
+                    if b.get("action") == "create":
+                        mt.create_from_default(book, sid)
+                    elif b.get("action") == "to_master":
+                        mt.save_to_master(book, sid)
+                    else:
+                        raise ConfigError("unknown action")
+                    book = load_config(p)
+                return S(200, {"items": mt.describe(book)})
             if path == "/api/blocks":
                 from . import png as pg
                 return S(200, {"blocks": pg.chapter_blocks(load_config(p), int(q.get("chapter") or 1))})

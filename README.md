@@ -14,7 +14,7 @@ Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yam
 
 Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
 
-v0.13.12. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
+v0.14.0. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
 
 ## Install (Windows)
 
@@ -458,6 +458,12 @@ events:                        # story moments for the timeline
 ```
 
 The GUI has a **Codex** page with search, a per-entry chapter list with an **Edit chapter** button, a timeline and exports (`output/codex.md`, `output/codex.csv`). `--import-bible` adds characters and places from `output/grok-bible.md` or `dramatis_personae` without overwriting your entries. See the [User Guide](docs/USER-GUIDE.md#codex-names-places-and-a-timeline).
+
+## Front and back matter and master defaults
+
+In the GUI's **Book settings**, each front/back matter page shows where its words come from (a file in your book, a master page, or generated from a `book.yaml` field). **Edit** opens the file; **Create from default** writes the current generated words into `front/<page>.md` or `back/<page>.md` and sets `sections.<page>.file` so the build uses it; **Use for all books** saves it in the master folder. The build honours `sections.<page>.file` for copyright, dedication, epigraph, dramatis personae, glossary, about the author and the other file-capable pages.
+
+Nearly every Book setting can also have a master default (precedence: `book.yaml` > master folder > built-in). Book settings shows under each field whether the master default is in use, with **Use master default** and **Save as master default**; **Master settings > Book defaults** edits `_master/defaults.yaml` directly. Title, subtitle, description and version stay per book. See the [User Guide](docs/USER-GUIDE.md#front-and-back-matter-where-each-page-comes-from).
 
 ## Story blocks
 

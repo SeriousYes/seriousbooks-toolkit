@@ -823,3 +823,13 @@ p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
 .pic-list { list-style: none; padding: 0; margin: 0 0 0.8rem; }
 .pic-list li { display: flex; justify-content: space-between; gap: 1rem; align-items: center; padding: 0.35rem 0; border-bottom: 1px solid var(--line, #e1e4e2); }
 .pic-preview { max-width: min(100%, 540px); border: 1px solid var(--line, #bbb); border-radius: 8px; margin-top: 0.4rem; }
+
+.section-stack > div { margin-bottom: 1rem; }
+.mx { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .8rem; margin-top: .35rem; font-size: .92rem; }
+.mx-where code { background: var(--panel-2, #eef1f5); padding: 0 .3rem; border-radius: 4px; }
+.mx-acts { display: inline-flex; flex-wrap: wrap; gap: .35rem; }
+.mx-btn { padding: .2rem .6rem; font-size: .85rem; min-height: 0; }
+.mbar { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .6rem; margin-top: .3rem; font-size: .88rem; opacity: .95; }
+.mbar-text { color: var(--muted, #555); }
+.section-table .mbar .is-default { display: none; }
+.mbar { margin-left: 0; }
