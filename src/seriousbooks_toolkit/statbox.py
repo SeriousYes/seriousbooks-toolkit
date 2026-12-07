@@ -157,6 +157,7 @@ class Box:
     kind: str = "system"
     title: str = ""
     style: str = ""                     # "" = use the book's default
+    track: bool = True                  # False when the fence says track=off (the stat tracker skips the box)
     rows: list = field(default_factory=list)   # ("kv", key, value) ("msg", text) ("li", text) ("rule",)
 
     @property
@@ -183,7 +184,9 @@ def parse_box(kind: str, info: str, body: str) -> Box:
     words = []
     for tok in (info or "").split():
         m = re.match(r"(?i)^style=([a-z][a-z0-9_-]{0,23})$", tok)
-        if m:
+        if re.match(r"(?i)^(track=(off|no|false|0)|notrack)$", tok):
+            box.track = False                        # keep this box out of the stat tracker
+        elif m:
             box.style = m.group(1).lower()           # a built-in look or one saved under litrpg: styles:
         else:
             words.append(tok)
@@ -233,7 +236,7 @@ def aria_label(box: Box) -> str:
 
 
 def to_epub_html(box: Box) -> str:
-    cls = f"sbx sbx-{box.kind}" + (f" sbx-s-{box.style}" if box.style else "")
+    cls = f"sbx sbx-{box.kind}" + (f" sbx-s-{box.style}" if box.style else "") + ("" if box.track else " sbx-notrack")
     out = [f'<div class="{cls}" role="group" aria-label="{_attr(aria_label(box))}">']
     if box.title:
         out.append(f'<p class="sbx-title">{_esc(box.title)}</p>')
@@ -260,7 +263,7 @@ def to_epub_html(box: Box) -> str:
     return "".join(out)
 
 
-_DIV = re.compile(r'<div class="sbx sbx-(?P<kind>[a-z]+)(?: sbx-s-(?P<style>[a-z0-9_-]+))?"[^>]*>(?P<inner>.*?)</div>', re.S)
+_DIV = re.compile(r'<div class="sbx sbx-(?P<kind>[a-z]+)(?: sbx-s-(?P<style>[a-z0-9_-]+))?(?P<nt> sbx-notrack)?"[^>]*>(?P<inner>.*?)</div>', re.S)
 
 
 def _unesc(s: str) -> str:
@@ -269,7 +272,7 @@ def _unesc(s: str) -> str:
 
 def from_epub_html(m: re.Match) -> Box:
     kind = m.group("kind") if m.group("kind") in KINDS else "system"
-    box = Box(kind=kind, style=m.group("style") or "")
+    box = Box(kind=kind, style=m.group("style") or "", track=not m.group("nt"))
     inner = m.group("inner")
     for tag in re.finditer(r'<p class="sbx-title">(.*?)</p>|<p class="sbx-row"><span class="sbx-k">(.*?)</span> <span class="sbx-v">(.*?)</span></p>'
                            r'|<p class="sbx-msg">(.*?)</p>|<li>(.*?)</li>|(<hr class="sbx-rule"/>)', inner, re.S):

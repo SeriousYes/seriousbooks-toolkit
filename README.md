@@ -106,6 +106,7 @@ Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a 
 | `grok book.yaml [--task listing\|blurb\|synopsis\|bible]` | Grok drafts for you to review. `listing` (default): description, 7 keywords, tagline, short blurb, characters into `grok-suggestions.md`. `blurb`: back-cover copy, short blurb, tagline, 3 hooks. `synopsis`: a summary per chapter plus short and full synopses. `bible`: characters, places, terms, timeline and open threads, with paste-ready `dramatis_personae:` and `glossary:`. The last three go to `output/grok-TASK.md`. |
 | `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
 | `writing book.yaml` | Offline writing checks per chapter: repeated words and phrases, -ly adverbs, filler words, long sentences, repeated openers, dialogue tags (LitRPG boxes skipped). `--chapter`, `--kind`, `--summary`, `--fine ID`, `--ignore-word filler:word`. Limits: `writing_checks:` in `book.yaml` or the master `defaults.yaml`. |
+| `tracker book.yaml` | LitRPG stat/inventory tracker: follows levels, attributes, gold, skills and items per character across chapters and flags totals that do not add up, falling levels, items used but never gained and skills with no gain. `--character`, `--warnings`, `--fine ID`. Corrections in `litrpg-tracker.yaml`; `track=off` on a box leaves it out. |
 | `codex book.yaml [NAME]` | Offline list of characters, places and recurring names with counts and first/last chapter; `NAME` shows every mention. `--type`, `--export`, `--import-bible`, `--ignore`, `--merge`, `--event 3:Title`. |
 | `box-png book.yaml [--chapter N --box N]` | Save a LitRPG box or story block as a PNG picture for social posts (`--list` shows them). |
 | `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
@@ -469,6 +470,10 @@ Nearly every Book setting can also have a master default (precedence: `book.yaml
 ## Writing checks
 
 `seriousbooks writing book.yaml` (and the GUI's **Writing checks** page) flags repeated words and phrases, many -ly adverbs, filler words, very long sentences, runs of sentences with the same opener and colourful dialogue tags, per chapter and for the whole book. It is plain counting: no AI, no key, and it skips LitRPG boxes and story blocks. Limits live under `writing_checks:` in `book.yaml`, or once for every book in the master folder's `defaults.yaml` (the book's value wins). Things you mark as fine are kept in `writing-ignore.yaml`. See the [User Guide](docs/USER-GUIDE.md#writing-checks).
+
+## Stat tracker
+
+`seriousbooks tracker book.yaml` (and the GUI's **Stat tracker** page) reads your LitRPG status sheets, level-ups, skills, items and system messages in chapter order, keeps a table per character (levels, attributes, gold, skills, inventory), understands `+10`, `-5`, `15 -> 20`, `15 (+5)`, `New skill: X` and `Used: X`, and warns when totals do not add up, a level goes down, an item is used that was never gained or a skill appears with no gain. Add `track=off` after a box word to leave that box out; record off-page changes and notes in `litrpg-tracker.yaml`. See the [User Guide](docs/USER-GUIDE.md#stat-tracker-for-litrpg).
 
 ## Story blocks
 

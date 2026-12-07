@@ -427,6 +427,51 @@ def cmd_writing(a) -> int:
     return 0
 
 
+def cmd_tracker(a) -> int:
+    from . import tracker as tr
+    book = _book(a)
+    if a.fine:
+        tr.mark_fine(book, a.fine)
+        print(f"marked as fine (saved in {tr.TRACKER_FILE})")
+    data = tr.analyze(book)
+    if not data["characters"]:
+        print("No LitRPG stat, skill or item boxes found. Write them as ```stats Name ... ``` blocks (see the README).")
+        return 0
+    chs = [c["index"] for c in data["chapters"]]
+    for ch in data["characters"]:
+        if a.character and a.character.lower() not in ch["name"].lower():
+            continue
+        print(f"\n{ch['name']}")
+        if not a.warnings:
+            if ch["stats"]:
+                print("  " + f"{'':16}" + "".join(f"{('ch ' + str(i)):>9}" for i in chs))
+            for s in ch["stats"]:
+                row, last = [], None
+                for i in chs:
+                    cell = s["cells"].get(str(i))
+                    if cell and cell["value"] is not None:
+                        last = cell["value"]
+                        d = f" ({cell['delta']:+g})" if cell.get("delta") else ""
+                        row.append(f"{last:g}{d}".rjust(9) + ("!" if cell.get("warn") else ""))
+                    elif cell and cell.get("delta"):
+                        row.append(f"{cell['delta']:+g} (?)".rjust(9))
+                    else:
+                        row.append((f"{last:g}" if last is not None else "").rjust(9))
+                print("  " + f"{s['stat'][:15]:16}" + "".join(r.ljust(9) if r.endswith("!") else r for r in row))
+            if ch["skills"]:
+                print("  Skills: " + ", ".join(f"{s['name']} (ch {s['gained']})" for s in ch["skills"]))
+            if ch["items"]:
+                print("  Items: " + ", ".join(f"{s['name']} x{s['qty']}" for s in ch["items"]))
+    live = [w for w in data["warnings"] if not w["fine"]]
+    print(f"\n{len(live)} warning(s)" + (f", {len(data['warnings']) - len(live)} marked as fine" if len(live) != len(data["warnings"]) else "")
+          + f"; {data['boxes']} box(es) read" + (f", {data['skipped']} skipped (track=off)" if data["skipped"] else ""))
+    for w in live:
+        if a.character and a.character.lower() not in w["character"].lower():
+            continue
+        print(f"  chapter {w['chapter']} [{w['character']}] {w['text']}\n      id: {w['id']}   box line: {w['find']}")
+    return 0
+
+
 def cmd_grok(a) -> int:
     from .grok import run_task
     print(f"wrote {run_task(_book(a), a.task, a.output, a.model)}  (review it, nothing was applied)")
@@ -668,6 +713,10 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--all", action="store_true", help="show two snippets per item instead of one")
     p.add_argument("--fine", metavar="ID", help="mark one item as fine (its id is printed under it)")
     p.add_argument("--ignore-word", metavar="KIND:WORD", help="never flag a word, e.g. filler:suddenly or repeat:lamp")
+    p = add("tracker", cmd_tracker, "follow LitRPG stats, levels, skills and inventory chapter by chapter and flag what does not add up")
+    p.add_argument("--character", help="only this character (part of the name is enough)")
+    p.add_argument("--warnings", action="store_true", help="only the warnings, not the tables")
+    p.add_argument("--fine", metavar="ID", help="mark one warning as fine (its id is printed under it)")
     p = add("box-png", cmd_box_png, "save a LitRPG box or story block from a chapter as a picture (PNG) for social posts")
     p.add_argument("--chapter", type=int, default=1, help="chapter number (default 1)")
     p.add_argument("--box", type=int, help="which box in the chapter (1, 2, ...); default all. Use --list to see them")

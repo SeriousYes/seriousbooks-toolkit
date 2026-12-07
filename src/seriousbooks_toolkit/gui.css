@@ -840,3 +840,13 @@ p.hint { margin: 0.15rem 0 0.8rem; margin-left: 0; }
 @media (prefers-color-scheme: dark) { .wc-issue mark { background: #6b5a14; } }
 html[data-theme="dark"] .wc-issue mark { background: #6b5a14; }
 .check-line { display: inline-flex; align-items: center; gap: .35rem; }
+.tr-table { border-collapse: collapse; width: 100%; }
+.tr-table th, .tr-table td { padding: .25rem .5rem; text-align: right; border-bottom: 1px solid var(--border, #ddd); white-space: nowrap; }
+.tr-table th[scope=row] { text-align: left; }
+.tr-table small { opacity: .75; }
+.tr-carry { opacity: .45; }
+.tr-warn { background: #ffe4b5; font-weight: 600; }
+.tr-fixed { outline: 1px dashed currentColor; outline-offset: -3px; }
+.tr-used small { font-style: italic; }
+html[data-theme="dark"] .tr-warn { background: #5a4310; }
+.sr-only { position: absolute; left: -9999px; }

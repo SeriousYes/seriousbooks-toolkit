@@ -14,7 +14,7 @@ The lamp room was colder than it had any right to be. The great lens stood in it
 
 "That's not a draught," Wren said to the empty room. "That's a decision."
 
-```system Keeper's Notice
+```system track=off Keeper's Notice
 Lamp: Out
 Light remaining: 0 of 1
 Suggested action: Do not panic
@@ -34,4 +34,12 @@ Wren read the little brass plate on the lamp's housing, which had never once bee
 Objective: Find out who put it out
 Time limit: One night
 Reward: The respect of one (1) gull
+```
+
+```stats Wren Tolliver
+Level: 1
+Strength: 5
+Knots: 3
+Gold: 12
+Skills: Knots
 ```

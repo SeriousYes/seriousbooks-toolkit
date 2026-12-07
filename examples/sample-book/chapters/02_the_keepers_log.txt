@@ -29,6 +29,17 @@ Wren looked at the window. On the sill, a very large herring gull looked back at
 
 * * *
 
+```item Brass Key
+Opens: The lamp room door
+```
+
+```levelup
+Character: Wren Tolliver
+Level: 1 -> 2
+Strength: 6 (+1)
++5 Gold
+```
+
 "I'm not talking to a bird," she said.
 
 The gull tilted its head, as if to say that was a shame, because the bird was prepared to talk to her.

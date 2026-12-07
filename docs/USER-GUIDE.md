@@ -21,6 +21,7 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 - [Build & tools](#build--tools)
 - [Codex: names, places and a timeline](#codex-names-places-and-a-timeline)
 - [Writing checks](#writing-checks)
+- [Stat tracker for LitRPG](#stat-tracker-for-litrpg)
 - [Story blocks: texts, letters and signs](#story-blocks-texts-letters-and-signs)
 - [Grok features (optional)](#grok-features-optional)
 - [LitRPG boxes](#litrpg-boxes)
@@ -273,6 +274,34 @@ These are habits, not mistakes. **Mark as fine** hides one thing for good, and *
 ![The Limits panel with master default and per-book settings](images/writing-limits.png)
 
 From a terminal: `seriousbooks writing book.yaml` (add `--chapter 3`, `--kind ly,filler`, `--summary`, `--fine ID` or `--ignore-word filler:suddenly`). The older **Draft review (local checks)** in Build & tools writes a report file; Writing checks is the live version with limits you can change.
+
+## Stat tracker for LitRPG
+
+**Stat tracker** (under Book) reads the LitRPG boxes in your chapters in order and follows each character's levels, attributes, gold, skills and inventory from chapter to chapter. It is plain arithmetic: no AI, no key.
+
+![The stat tracker, with a table of stats by chapter and a list of warnings](images/stat-tracker.png)
+
+**What it reads.** Status sheets (`stats`), `levelup`, `skill`, `item` and `system` boxes. Name the character with the box title (` ```stats Wren Tolliver `) or a `Character: Wren Tolliver` row. A box with no name belongs to the character named most recently, and a first name such as "Wren" is matched to a single longer name that contains it. Changes can be written many ways:
+
+| You write | It understands |
+| --- | --- |
+| `Strength: 12` | the value is now 12 |
+| `Strength: +3`, `Gold: -20`, or a line `+3 Strength` | a change of +3 or -20 |
+| `Strength: 15 (+3)` | now 15, which was a change of +3 |
+| `Level: 4 -> 5` | from 4 to 5 |
+| `New skill: Shadowstep`, or a `skill Shadowstep` box | a skill is gained |
+| `Skills: Knots, Lockpick` | the skills the character has |
+| `New item: Rope x2`, or an `item Brass Key` box | items are gained |
+| `Used: Brass Key` (also `Lost`, `Consumed`) | an item is used up |
+| `Inventory: Rope x2, Lamp` | what the character carries |
+
+**What it warns about.** A number that is not the earlier value plus the changes in between (it shows the sum: `12 (ch 1) +3 (ch 2) = 15`), a level that goes down, an item that is used but was never gained (or used more times than gained), a skill that is listed but was never gained, and gold below zero. Things that go up and down all the time (HP, MP, XP, stamina) are shown but never warned about; change that list with `litrpg_tracker: {volatile: [hp, mp]}` in `book.yaml` or the master **Book defaults**.
+
+**Use it.** Pick a character at the top. The table shows each value where it changes, with the change underneath in small type, and the value carried forward in grey; orange cells have a warning. **Open in editor** jumps to the line in the chapter; **Mark as fine** hides a warning. **Correct this...** (or the **Corrections and notes** box) records things that happened off the page: a stat set to a number at the start of a chapter, an item or skill gained, or a note. All of this is kept in `litrpg-tracker.yaml` next to `book.yaml`, which you can also edit by hand (`characters: {Wren Tolliver: [Wren]}` joins other names for one person).
+
+**Leave a box out.** Put `track=off` after the box word: ` ```system track=off Keeper's Notice `. The box still appears in your book; only the tracker skips it.
+
+From a terminal: `seriousbooks tracker book.yaml` (add `--character Wren`, `--warnings`, or `--fine ID`).
 
 ## Story blocks: texts, letters and signs
 

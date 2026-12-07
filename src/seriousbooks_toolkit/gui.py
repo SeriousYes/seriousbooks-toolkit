@@ -1262,6 +1262,22 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 if act == "save" or (body or {}).get("text") is not None:
                     return S(200, fv.save_book_file(book, rel, str((body or {}).get("text") or "")))
                 raise ConfigError("unknown file action")
+            if path == "/api/tracker":
+                from . import tracker as tr
+                book = load_config(p)
+                if method == "POST":
+                    b = body or {}
+                    act = b.get("action")
+                    if act == "correct":
+                        tr.add_correction(book, int(b.get("chapter") or 0), str(b.get("character") or ""), str(b.get("kind") or ""),
+                                          str(b.get("name") or ""), b.get("value"), str(b.get("note") or ""))
+                    elif act == "remove":
+                        tr.remove_entry(book, str(b.get("which") or ""), int(b.get("index")))
+                    elif act in ("fine", "unfine"):
+                        tr.mark_fine(book, str(b.get("id") or ""), undo=act == "unfine")
+                    else:
+                        raise ConfigError("unknown action")
+                return S(200, tr.analyze(load_config(p)))
             if path == "/api/writing":
                 from . import writing as wr
                 from . import settings_master as sm

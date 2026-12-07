@@ -9,7 +9,7 @@ let bookTitle = "";
 
 const NAV = [
   { label: "Library", items: [["library", "Library"], ["projects", "Projects"]] },
-  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["codex", "Codex"], ["writing", "Writing checks"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
+  { label: "Book", items: [["dashboard", "Dashboard"], ["settings", "Book settings"], ["cover", "Cover"], ["preview", "Preview"], ["chapters", "Chapters"], ["codex", "Codex"], ["writing", "Writing checks"], ["tracker", "Stat tracker"], ["typography", "Typography"], ["actions", "Build & tools"], ["history", "History"], ["serial", "Serial"]] },
   { label: "Account", items: [["master", "Master settings"], ["about", "About"]] },
 ];
 const TABS = NAV.flatMap(g => g.items);
@@ -2268,6 +2268,104 @@ grok:
         else if (t.dataset.wdef) { const i = $("#ws-" + t.dataset.wdef); act({ action: "save_default", key: t.dataset.wdef, value: parse(i) }, "Saved as the master default for all books."); }
         else if (t.dataset.wuse) act({ action: "use_master", key: t.dataset.wuse }, "This book now uses the master default.");
         else if (t.id === "wc-clear-words") Promise.all(Object.entries(data.ignore.words).flatMap(([k, v]) => v.map(w => api("/api/writing", { path: proj, action: "unignore_word", kind: k, word: w })))).then(async () => { await load(); render(); });
+      };
+    };
+    render();
+  },
+
+  async tracker(m) {
+    let data, who = localStorage.getItem("tr-char") || "", showFine = false;
+    const load = async () => { data = await api("/api/tracker?path=" + encodeURIComponent(proj)); };
+    try { await load(); } catch (e) { m.innerHTML = `<p class="status fail">Error: ${esc(e.message)}</p>`; return; }
+    const KIND = { mismatch: "Numbers do not add up", level_down: "Level went down", item_no_gain: "Item used, never gained", skill_no_gain: "Skill with no gain", negative: "Below zero" };
+    const num = v => v == null ? "" : (Number.isInteger(v) ? String(v) : String(Math.round(v * 100) / 100));
+    const sg = d => (d > 0 ? "+" : "") + num(d);
+    const render = () => {
+      if (!data.characters.some(c => c.name === who)) who = (data.characters[0] || {}).name || "";
+      const ch = data.characters.find(c => c.name === who);
+      const chs = data.chapters;
+      const head = `<tr><th scope="col"></th>${chs.map(c => `<th scope="col" title="${esc(c.title)}"><button type="button" class="linkish" data-chopen="${esc(c.rel)}">Ch ${c.index}</button></th>`).join("")}</tr>`;
+      const statRows = ch ? ch.stats.map(s => {
+        let last = null;
+        const tds = chs.map(c => {
+          const cell = s.cells[String(c.index)];
+          if (cell) {
+            if (cell.value != null) last = cell.value;
+            const cls = (cell.warn ? "tr-warn" : "") + (cell.fixed ? " tr-fixed" : "");
+            const val = cell.value != null ? num(cell.value) : "";
+            const d = cell.delta ? `<small>${sg(cell.delta)}${cell.value == null ? " ?" : ""}</small>` : "";
+            return `<td class="${cls}">${esc(val)} ${d}${cell.warn ? ' <span class="sr-only">warning</span>' : ""}</td>`;
+          }
+          return `<td class="tr-carry">${last == null ? "" : esc(num(last))}</td>`;
+        }).join("");
+        return `<tr><th scope="row">${esc(s.stat)}${s.volatile ? ' <small class="dash-note">(goes up and down)</small>' : ""}</th>${tds}</tr>`;
+      }).join("") : "";
+      const skillRows = ch ? ch.skills.map(s => {
+        let lvl = null;
+        const tds = chs.map(c => {
+          const cell = s.cells[String(c.index)];
+          if (cell) { if (cell.level != null) lvl = cell.level; return `<td>${cell.new ? "new" : ""} ${cell.level != null ? "Lv " + num(cell.level) : ""}</td>`; }
+          return `<td class="tr-carry">${c.index > s.gained ? "\u2713" : ""}</td>`;
+        }).join("");
+        return `<tr><th scope="row">${esc(s.name)}</th>${tds}</tr>`;
+      }).join("") : "";
+      const itemRows = ch ? ch.items.map(s => {
+        let q = null;
+        const tds = chs.map(c => {
+          const cell = s.cells[String(c.index)];
+          if (cell) { q = cell.qty; return `<td class="${cell.used ? "tr-used" : ""}">${num(cell.qty)}${cell.used ? " <small>used</small>" : ""}</td>`; }
+          return `<td class="tr-carry">${q == null ? "" : num(q)}</td>`;
+        }).join("");
+        return `<tr><th scope="row">${esc(s.name)}</th>${tds}</tr>`;
+      }).join("") : "";
+      const tbl = (title, rows) => rows ? `<div class="card" style="overflow:auto"><h3>${title}</h3><table class="tr-table"><thead>${head}</thead><tbody>${rows}</tbody></table></div>` : "";
+      const ws = data.warnings.filter(w => showFine || !w.fine).filter(w => !ch || w.character === ch.name);
+      const wl = ws.map(w => `<li class="wc-issue${w.fine ? " wc-fine" : ""}"><span class="pill warn">${esc(KIND[w.kind] || w.kind)}</span> <strong>Chapter ${w.chapter}</strong> \u2014 ${esc(w.text)}
+        <blockquote class="codex-snip">${esc(w.find)}</blockquote>
+        <div class="btn-row"><button type="button" class="btn secondary mx-btn" data-wopen="${w.chapter}" data-find='${esc(JSON.stringify({ find: w.find, nth: w.nth }))}'>Open in editor</button>
+        ${w.fine ? `<button type="button" class="btn secondary mx-btn" data-unfine="${esc(w.id)}">Show again</button>` : `<button type="button" class="btn secondary mx-btn" data-fine="${esc(w.id)}">Mark as fine</button>`}
+        <button type="button" class="btn secondary mx-btn" data-fix="${esc(w.id)}" data-ch="${w.chapter}" data-subject="${esc(w.subject.replace(/#\d+$/, ""))}" data-kind="${w.kind}">Correct this\u2026</button></div></li>`).join("");
+      const entries = (arr, which) => arr.map((e, i) => `<li>Chapter ${e.chapter}, ${esc(e.character)}: ${esc(e.text || (e.stat ? e.stat + " = " + e.value : e.item ? e.item + " x" + e.qty : "skill " + e.skill) + (e.note ? " \u2014 " + e.note : ""))}
+        <button type="button" class="linkish" data-rm="${which}:${i}">remove</button></li>`).join("");
+      m.innerHTML = `<h2>Stat tracker</h2>
+        <p class="lede">Follows your LitRPG boxes chapter by chapter, for each character: levels, attributes, gold, skills and inventory. It understands <code>+10</code>, <code>-5</code>, <code>15 -&gt; 20</code>, <code>15 (+5)</code>, <code>New skill: X</code> and <code>Used: X</code>, and warns when numbers do not add up. It reads ${data.boxes} box${data.boxes === 1 ? "" : "es"}${data.skipped ? ` (${data.skipped} skipped with <code>track=off</code>)` : ""}. It is plain arithmetic, so check each warning; <strong>Correct this</strong> and <strong>Mark as fine</strong> are kept in <code>${esc(data.file_name)}</code>.</p>
+        ${data.characters.length ? `<div class="card codex-bar"><label class="field short" style="margin:0"><span>Character</span><select id="tr-who">${data.characters.map(c => `<option${c.name === who ? " selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
+          <span class="pill ${data.open_warnings ? "warn" : "ok"}">${data.open_warnings} warning${data.open_warnings === 1 ? "" : "s"}</span>
+          <label class="check-line"><input type="checkbox" id="tr-fine"${showFine ? " checked" : ""}> Show ones marked as fine</label></div>` : `<div class="card"><p>No LitRPG boxes with stats yet. Write a status sheet such as:</p><pre class="mono">\`\`\`stats Wren Tolliver\nLevel: 4\nStrength: 12\nGold: 100\n\`\`\`</pre></div>`}
+        ${tbl("Levels, stats and gold", statRows)}${tbl("Skills", skillRows)}${tbl("Inventory", itemRows)}
+        <div class="card"><h3>Warnings</h3><ul class="serial-list">${wl || `<li class="dash-note">Nothing to warn about.</li>`}</ul></div>
+        <details class="card" id="tr-fixbox"><summary><strong>Corrections and notes</strong> \u2014 things that happened off the page</summary>
+          <p class="dash-note">A correction is applied at the start of that chapter and silences the warning that follows from it.</p>
+          <div class="codex-add">
+            ${field("tr-c-ch", "Chapter number", "", { short: true })}${field("tr-c-who", "Character", ch ? ch.name : "")}
+            ${fieldSelect("tr-c-kind", "It is a", `<select id="tr-c-kind"><option value="stat">Stat (set a number)</option><option value="item">Item (set how many)</option><option value="skill">Skill (gained)</option><option value="note">Note</option></select>`)}
+            ${field("tr-c-name", "Stat, item or skill name", "")}${field("tr-c-val", "Number", "", { short: true })}${field("tr-c-note", "Note", "")}
+            <div class="btn-row"><button type="button" class="btn secondary" id="tr-c-add">Save correction</button></div></div>
+          ${data.corrections.length || data.notes.length ? `<ul class="serial-list">${entries(data.corrections, "corrections")}${entries(data.notes, "notes")}</ul>` : ""}</details>`;
+      bind();
+    };
+    const act = async (b, msg) => {
+      try { await api("/api/tracker", Object.assign({ path: proj }, b)); await load(); if (msg) say(msg); render(); }
+      catch (e) { say("Error: " + e.message, "error"); }
+    };
+    const bind = () => {
+      const sel = $("#tr-who"); if (sel) sel.onchange = () => { who = sel.value; localStorage.setItem("tr-char", who); render(); };
+      const f = $("#tr-fine"); if (f) f.onchange = e => { showFine = e.target.checked; render(); };
+      m.onclick = ev => {
+        const t = ev.target.closest("button");
+        if (!t) return;
+        const rel = n => (data.chapters.find(c => c.index === Number(n)) || {}).rel;
+        if (t.dataset.chopen) { if (/\.docx$/i.test(t.dataset.chopen)) openChapterApp(t.dataset.chopen); else editChapter(t.dataset.chopen, "tracker"); }
+        else if (t.dataset.wopen) { const r = rel(t.dataset.wopen); if (/\.docx$/i.test(r)) openChapterApp(r); else editChapter(r, "tracker", JSON.parse(t.dataset.find || "{}")); }
+        else if (t.dataset.fine) act({ action: "fine", id: t.dataset.fine }, "Marked as fine.");
+        else if (t.dataset.unfine) act({ action: "unfine", id: t.dataset.unfine }, "It will warn again.");
+        else if (t.dataset.rm) { const [w, i] = t.dataset.rm.split(":"); act({ action: "remove", which: w, index: Number(i) }, "Removed."); }
+        else if (t.dataset.fix) {
+          const kind = { item_no_gain: "item", skill_no_gain: "skill" }[t.dataset.kind] || "stat";
+          $("#tr-fixbox").open = true; $("#tr-c-ch").value = t.dataset.ch; $("#tr-c-kind").value = kind; $("#tr-c-name").value = t.dataset.subject;
+          $("#tr-c-val").focus(); $("#tr-fixbox").scrollIntoView({ block: "center" });
+        }
+        else if (t.id === "tr-c-add") act({ action: "correct", chapter: Number($("#tr-c-ch").value), character: $("#tr-c-who").value, kind: $("#tr-c-kind").value, name: $("#tr-c-name").value, value: $("#tr-c-val").value, note: $("#tr-c-note").value }, "Saved in " + data.file_name + ".");
       };
     };
     render();
