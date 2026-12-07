@@ -311,8 +311,8 @@ function Init-MasterFolder {
 function Test-SamePath {
     param([string]$A, [string]$B)
     try {
-        $fa = [System.IO.Path]::GetFullPath($A).TrimEnd('\\','/')
-        $fb = [System.IO.Path]::GetFullPath($B).TrimEnd('\\','/')
+        $fa = [System.IO.Path]::GetFullPath($A).TrimEnd([char[]]@('\','/'))
+        $fb = [System.IO.Path]::GetFullPath($B).TrimEnd([char[]]@('\','/'))
         return [string]::Equals($fa, $fb, [System.StringComparison]::OrdinalIgnoreCase)
     } catch { return $false }
 }
