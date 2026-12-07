@@ -264,7 +264,7 @@ let chapterDirty = false;
 async function show(id, focus) {
   if (id === "profile") id = "master";
   if (chapterDirty) {
-    if (!confirm("You have unsaved chapter changes. Leave without saving?")) return;
+    if (!confirm("You have unsaved changes. Leave without saving?")) return;
     chapterDirty = false;
   }
   tab = id;
@@ -796,8 +796,122 @@ function fmtBytes(n) {
   return (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + " MB";
 }
 
+function posixRel(rel) {
+  return String(rel || "").replace(/\\/g, "/");
+}
+
 function fileHref(rel) {
-  return "/file?path=" + encodeURIComponent(proj) + "&rel=" + encodeURIComponent(rel) + "&t=" + T;
+  return "/file?path=" + encodeURIComponent(proj) + "&rel=" + encodeURIComponent(posixRel(rel)) + "&t=" + T;
+}
+
+function fileLabel(f) {
+  const rel = posixRel(f && f.rel);
+  const name = (f && f.name) || rel.split("/").pop();
+  return rel && rel !== ("output/" + name) ? rel.replace(/^output\//, "") : (name || rel);
+}
+
+function fileKind(rel) {
+  const name = (posixRel(rel).split("/").pop() || "");
+  if (/\.(md|markdown|txt|html|htm|json|ya?ml|csv)$/i.test(name)) return "view";
+  if (/\.(jpe?g|png|gif|webp)$/i.test(name)) return "image";
+  return "download";
+}
+
+function fileLink(f, extra) {
+  const rel = posixRel(f && f.rel);
+  const label = esc(fileLabel(f));
+  const kind = fileKind(rel);
+  const badge = extra || "";
+  if (kind === "download") {
+    return `<a href="${fileHref(rel)}" download>${label}</a>${badge}`;
+  }
+  return `<a href="${fileHref(rel)}" data-view="${esc(rel)}">${label}</a>${badge}`;
+}
+
+function bindFileLinks(root) {
+  (root || document).querySelectorAll("[data-view]").forEach(a => {
+    a.onclick = ev => { ev.preventDefault(); openBookFile(a.getAttribute("data-view")); };
+  });
+}
+
+let fileReturnTab = "dashboard";
+
+async function openBookFile(rel, edit) {
+  if (tab !== "file") fileReturnTab = tab || "dashboard";
+  try {
+    const data = await api("/api/view?path=" + encodeURIComponent(proj) + "&rel=" + encodeURIComponent(rel));
+    if (data.kind === "download") {
+      window.location.href = fileHref(data.rel || rel);
+      return;
+    }
+    if (edit) editBookFile(data);
+    else showFileViewer(data);
+  } catch (e) { say("Couldn't open the file: " + e.message, "error"); }
+}
+
+function showFileViewer(data) {
+  const m = $("#main");
+  const rel = data.rel;
+  const back = fileReturnTab || "dashboard";
+  const dl = `<a class="file-dl" href="${fileHref(rel)}" download>Download</a>`;
+  let body;
+  if (data.kind === "image") {
+    body = `<p class="file-toolbar">${dl}</p>
+      <p><img class="file-preview" src="${fileHref(rel)}&amp;inline=1" alt="${esc(data.name)}"></p>`;
+  } else {
+    const editBtn = `<button type="button" class="btn secondary" id="file-edit">Edit</button>`;
+    const rendered = (data.kind === "markdown" || data.kind === "html")
+      ? `<div class="file-rendered">${data.html || ""}</div>`
+      : `<pre class="file-pre mono">${esc(data.text || "")}</pre>`;
+    body = `<p class="file-toolbar">${editBtn} ${dl}</p>${rendered}`;
+  }
+  m.innerHTML = `<h2>${esc(data.name)}</h2>
+    <p class="lede">${esc(rel)}</p>
+    ${body}`;
+  const backBtn = document.createElement("button");
+  backBtn.type = "button";
+  backBtn.className = "btn secondary";
+  backBtn.id = "file-back";
+  backBtn.textContent = "Back";
+  const toolbar = m.querySelector(".file-toolbar");
+  if (toolbar) toolbar.prepend(backBtn);
+  else m.querySelector("h2").insertAdjacentElement("afterend", backBtn);
+  $("#file-back").onclick = () => show(back);
+  const ed = $("#file-edit");
+  if (ed) ed.onclick = () => editBookFile(data);
+}
+
+function editBookFile(data) {
+  const m = $("#main");
+  chapterDirty = false;
+  const initial = data.text || "";
+  const rel = data.rel;
+  m.innerHTML = `<h2>Edit ${esc(data.name)}</h2>
+    <p class="lede">${esc(rel)}</p>
+    <textarea id="ch-text" class="mono ch-editor" rows="22" aria-label="File text">${esc(initial)}</textarea>
+    <p class="ch-count" id="ch-count">Words: ${(data.words || 0).toLocaleString()}</p>
+    <div class="btn-row save-bar">
+      <button type="button" class="btn primary" id="ch-save">Save</button>
+      <button type="button" class="btn secondary" id="ch-cancel">Cancel</button>
+    </div>`;
+  const ta = $("#ch-text");
+  const count = () => { $("#ch-count").textContent = "Words: " + liveWords(ta.value).toLocaleString(); };
+  ta.addEventListener("input", () => { chapterDirty = ta.value !== initial; count(); });
+  count();
+  $("#ch-cancel").onclick = async () => {
+    if (chapterDirty && !confirm("You have unsaved changes. Leave without saving?")) return;
+    chapterDirty = false;
+    await openBookFile(rel);
+  };
+  $("#ch-save").onclick = async () => {
+    try {
+      const r = await api("/api/view", { path: proj, rel, action: "save", text: ta.value });
+      chapterDirty = false;
+      say("Saved. " + (r.words || 0).toLocaleString() + " words. A backup was kept.");
+      await openBookFile(r.rel || rel);
+    } catch (e) { say("Not saved: " + e.message, "error"); }
+  };
+  ta.focus();
 }
 
 function wordChartSvg(chapters, average) {
@@ -904,8 +1018,7 @@ function dashFilesCard(s) {
     return `<div class="card dash-card"><h3>Files the toolkit made</h3><p class="dash-note">Nothing in the output folder yet. Build the book or run a tool from Build &amp; tools.</p></div>`;
   }
   const rows = files.map(f => {
-    const label = f.rel && f.rel !== ("output/" + f.name) ? esc(f.rel.replace(/^output\//, "")) : esc(f.name);
-    return `<tr><td><a href="${fileHref(f.rel)}" download>${label}</a></td><td>${esc(fmtBytes(f.size_bytes))}</td><td>${esc(fmtDate(f.modified))}</td></tr>`;
+    return `<tr><td>${fileLink(f)}</td><td>${esc(fmtBytes(f.size_bytes))}</td><td>${esc(fmtDate(f.modified))}</td></tr>`;
   }).join("");
   return `<div class="card dash-card">
     <h3>Files the toolkit made</h3>
@@ -921,7 +1034,7 @@ function dashReviewCard(s) {
   if (!r) {
     return `<div class="card dash-card"><h3>Draft review highlights</h3><p class="dash-note">No draft review yet. Run Draft review, or Draft review with Grok, from Build &amp; tools.</p></div>`;
   }
-  const link = `<a href="${fileHref(r.rel || "output/review-report.md")}" download>Open the full report</a>`;
+  const link = `<a href="${fileHref(r.rel || "output/review-report.md")}" data-view="${esc(r.rel || "output/review-report.md")}">Open the full report</a>`;
   if (r.error) {
     return `<div class="card dash-card"><h3>Draft review highlights</h3>
       <p>Last review: ${esc(fmtDate(r.modified))}. ${link}</p>
@@ -1264,6 +1377,7 @@ const VIEWS = {
     const toCover = $("#to-cover");
     if (toCover) toCover.onclick = () => show("cover");
     m.querySelectorAll("[data-fix]").forEach(b => { b.onclick = () => openFix(b.dataset.fix); });
+    bindFileLinks(m);
   },
 
   async settings(m) {
@@ -2007,7 +2121,7 @@ async function editChapter(rel) {
   ta.addEventListener("input", () => { chapterDirty = ta.value !== initial; count(); });
   count();
   $("#ch-cancel").onclick = async () => {
-    if (chapterDirty && !confirm("You have unsaved chapter changes. Leave without saving?")) return;
+    if (chapterDirty && !confirm("You have unsaved changes. Leave without saving?")) return;
     chapterDirty = false;
     await show("chapters");
   };
@@ -2032,13 +2146,14 @@ function renderOutputFiles(files, newRels) {
     return;
   }
   const rows = files.map(f => {
-    const label = f.rel && f.rel !== ("output/" + f.name) ? f.rel.replace(/^output\//, "") : f.name;
-    const badge = fresh.has(f.rel) ? ' <span class="pill ok">new</span>' : "";
-    return `<tr><td><a href="${fileHref(f.rel)}" download>${esc(label)}</a>${badge}</td><td>${esc(fmtBytes(f.size_bytes))}</td><td>${esc(fmtDate(f.modified))}</td></tr>`;
+    const rel = posixRel(f.rel);
+    const badge = fresh.has(f.rel) || fresh.has(rel) ? ' <span class="pill ok">new</span>' : "";
+    return `<tr><td>${fileLink(f, badge)}</td><td>${esc(fmtBytes(f.size_bytes))}</td><td>${esc(fmtDate(f.modified))}</td></tr>`;
   }).join("");
   el.innerHTML = `<div class="table-scroll"><table>
     <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Date</th></tr></thead>
     <tbody>${rows}</tbody></table></div>`;
+  bindFileLinks(el);
 }
 
 async function refreshOutputFiles(newRels) {

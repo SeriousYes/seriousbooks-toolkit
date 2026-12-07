@@ -269,9 +269,8 @@ def _exit_code(code) -> int:
 def _list_job_files(root: Path | None) -> list[str]:
     if not root:
         return []
-    p = Path(root)
-    return sorted(str(f.relative_to(p)) for d in ("output", "cover", "backups")
-                  if (p / d).is_dir() for f in (p / d).rglob("*") if f.is_file())[-60:]
+    from .status import list_output_files
+    return [f["rel"] for f in list_output_files(root)][:60]
 
 
 def run_cli(argv: list[str], log: JobLog | None = None) -> dict:
@@ -403,11 +402,19 @@ def job_snapshot(job_id: str) -> dict | None:
             root = job.get("files_root")
             if root:
                 try:
-                    from .status import list_output_files
+                    from .status import list_output_files, normalize_output_rel
                     now = list_output_files(root)
-                    before = job.get("files_before") or {}
+                    before = {}
+                    for k, v in (job.get("files_before") or {}).items():
+                        key = normalize_output_rel(k)
+                        if key:
+                            before[key] = v
                     out["output_files"] = now
-                    out["new_files"] = [f["rel"] for f in now if f["rel"] not in before or f["modified"] > before[f["rel"]]]
+                    out["new_files"] = [
+                        f["rel"] for f in now
+                        if (rel := normalize_output_rel(f["rel"]))
+                        and (rel not in before or f["modified"] > before[rel])
+                    ]
                 except Exception:
                     out["new_files"] = []
             if job.get("result") is not None:
@@ -1197,6 +1204,18 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 if act == "save" or (body or {}).get("text") is not None:
                     return S(200, che.save_chapter(book, rel, str((body or {}).get("text") or "")))
                 raise ConfigError("unknown chapter action")
+            if path == "/api/view":
+                from . import file_view as fv
+                book = load_config(p)
+                rel = q.get("rel") or (body or {}).get("rel") or (body or {}).get("file") or ""
+                act = (body or {}).get("action") or q.get("action") or (
+                    "save" if method == "POST" and (body or {}).get("text") is not None else "read"
+                )
+                if method != "POST" or act == "read":
+                    return S(200, fv.read_book_file(book, rel))
+                if act == "save" or (body or {}).get("text") is not None:
+                    return S(200, fv.save_book_file(book, rel, str((body or {}).get("text") or "")))
+                raise ConfigError("unknown file action")
             if path == "/api/serial":
                 from . import serial as sr
                 book = load_config(p)
@@ -1219,8 +1238,12 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 f = (p / q.get("rel", "")).resolve()
                 if p not in f.parents or not f.is_file() or any(x.startswith(".") for x in f.relative_to(p).parts):
                     return S(404, {"error": "not found"})
-                return S(200, f.read_bytes(), mimetypes.guess_type(f.name)[0] or "application/octet-stream",
-                         {"Content-Disposition": f'attachment; filename="{f.name}"'})
+                mime = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+                inline = (q.get("inline") in {"1", "true", "yes"}
+                          and (mime or "").startswith("image/"))
+                disp = "inline" if inline else "attachment"
+                return S(200, f.read_bytes(), mime,
+                         {"Content-Disposition": f'{disp}; filename="{f.name}"'})
             return S(404, {"error": "not found"})
 
         def do_GET(self):

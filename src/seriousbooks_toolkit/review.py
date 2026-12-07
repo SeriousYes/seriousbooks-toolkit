@@ -20,7 +20,7 @@ from .convert import Chapter, find_files, load_chapter, load_chapters
 from . import grok as _grok
 from .grok import (DEFAULT_MODEL, DEFAULT_TIMEOUT, GrokError, NO_KEY_MSG, POOL_SIZE,
                    SYNTHESIS_BATCH, api_timeout, continuity_timeout_message, is_timeout,
-                   parse_reply, safe_print)
+                   parse_reply, report_cache_use, report_summarizing, safe_print)
 
 LOCAL = ("repeats", "phrases", "aiisms")
 GROK = ("timeline", "plot")
@@ -280,12 +280,15 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=None,
     sys1 = "You are a careful continuity editor. Reply with ONLY a JSON object. Use only what the text says."
     n = len(chs)
     safe_print(f"Asking Grok to read {n} chapter{'s' if n != 1 else ''} (this can take a few minutes)...")
+    cached_n = sum(1 for c in chs if load_cached_digest(book, c, model) is not None)
+    report_cache_use(cached_n, n)
 
     def digest_one(i: int, c: Chapter) -> str:
         cached = load_cached_digest(book, c, model)
         if cached is not None:
             safe_print(f"Reading chapter {i} of {n}: {c.title} (saved summary)...")
             return _format_digest(i, c, cached)
+        report_summarizing(i, n)
         safe_print(f"Reading chapter {i} of {n}: {c.title}...")
         prompt = (f"Chapter {i}: {c.title}\n\nReturn JSON {{\"events\": [{{\"when\": str, \"what\": str}}], "
                   f"\"facts\": [{{\"subject\": str, \"fact\": str}}], \"open_threads\": [str]}}. "

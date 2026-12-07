@@ -57,6 +57,7 @@ def test_digest_cache_skips_unchanged_chapters(book, monkeypatch, capsys):
     assert "Digests of each chapter" in calls[0]
     out = capsys.readouterr().out
     assert "saved summary" in out
+    assert "Using saved summaries for 3 of 3 chapters" in out
 
 
 def test_fresh_clears_cache_and_redoes_digests(book, monkeypatch, capsys):
@@ -219,8 +220,7 @@ def test_call_api_streams_sse_and_prints_progress(monkeypatch, capsys):
     assert json.loads(text) == {"ok": True}
     assert seen["body"]["stream"] is True and seen["timeout"] == 600 and seen["retries"] == 0
     out = capsys.readouterr().out
-    assert "still working..." in out
-    assert "s)" in out  # "(Ns)" elapsed
+    assert "Still waiting on Grok..." in out
 
 
 def test_call_api_timeout_is_grok_timeout_not_internet(monkeypatch):

@@ -3,7 +3,7 @@ import pytest
 import json
 
 from seriousbooks_toolkit.config import load_config
-from seriousbooks_toolkit.status import parse_review_report, project_status
+from seriousbooks_toolkit.status import list_output_files, normalize_output_rel, parse_review_report, project_status
 from seriousbooks_toolkit.wordcount import book_words, chapter_words
 from seriousbooks_toolkit.convert import load_chapter
 
@@ -362,3 +362,54 @@ def test_current_job_new_files_and_busy_error(proj):
         assert after["done"] is True and after["job"] == job_id
     finally:
         httpd.shutdown()
+
+def test_list_output_files_skips_dot_segments_and_normalizes_windows_rels(tmp_path):
+    """Dot-folders, .gitkeep, and *.bak stay off the list; Windows slashes become POSIX."""
+    out = tmp_path / "output"
+    (out / ".grok-cache").mkdir(parents=True)
+    (out / ".grok-cache" / "a1b2c3.json").write_text("{}", encoding="utf-8")
+    (out / ".chapter-backups").mkdir()
+    (out / ".chapter-backups" / "01.md.20261207.bak").write_text("# old", encoding="utf-8")
+    (out / ".gitkeep").write_text("", encoding="utf-8")
+    (out / "notes.bak").write_text("bak", encoding="utf-8")
+    (out / "scratch.tmp").write_text("temp", encoding="utf-8")
+    (tmp_path / "cover").mkdir()
+    (tmp_path / "cover" / ".gitkeep").write_text("", encoding="utf-8")
+    (out / "review-report.md").write_text("# Review\n", encoding="utf-8")
+    (out / "serial").mkdir()
+    (out / "serial" / "schedule.md").write_text("# Schedule\n", encoding="utf-8")
+    older = out / "older.txt"
+    older.write_text("old", encoding="utf-8")
+    newer = out / "newer.txt"
+    newer.write_text("new", encoding="utf-8")
+    import os, time
+    now = time.time()
+    os.utime(older, (now - 60, now - 60))
+    os.utime(newer, (now, now))
+
+    files = list_output_files(tmp_path)
+    rels = [f["rel"] for f in files]
+    names = [f["name"] for f in files]
+    assert all("\\" not in r for r in rels)
+    assert all(r.startswith("output/") and "/" in r for r in rels)
+    assert "output/review-report.md" in rels
+    assert "output/serial/schedule.md" in rels
+    assert "output/newer.txt" in rels and "output/older.txt" in rels
+    assert rels == sorted(rels, key=lambda r: next(f["modified"] for f in files if f["rel"] == r), reverse=True)
+    for junk in (
+        "a1b2c3.json",
+        "01.md.20261207.bak",
+        ".gitkeep",
+        "notes.bak",
+        "scratch.tmp",
+    ):
+        assert junk not in names
+    assert not any(".grok-cache" in r or ".chapter-backups" in r or ".gitkeep" in r for r in rels)
+
+    assert normalize_output_rel("output\\review-report.md") == "output/review-report.md"
+    assert normalize_output_rel("output\\serial\\schedule.md") == "output/serial/schedule.md"
+    assert normalize_output_rel("output\\.grok-cache\\a1b2c3.json") is None
+    assert normalize_output_rel("output\\.chapter-backups\\01.md.20261207.bak") is None
+    assert normalize_output_rel("cover\\.gitkeep") is None
+    assert normalize_output_rel("output\\notes.bak") is None
+    assert normalize_output_rel("output\\.gitkeep") is None

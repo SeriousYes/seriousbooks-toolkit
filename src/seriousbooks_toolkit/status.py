@@ -42,6 +42,25 @@ _BAND_HIGH = 1.25
 _BAND_LOW = 0.75
 
 
+def normalize_output_rel(rel: str | Path) -> str | None:
+    """POSIX path under output/, or None if the file should stay off the Files list.
+
+    Skips any path with a dot-named segment (.grok-cache, .chapter-backups, .gitkeep)
+    and temp or backup suffixes (.bak, .tmp, ...). Accepts Windows backslashes.
+    """
+    parts = [part for part in str(rel or "").replace("\\", "/").split("/") if part and part != "."]
+    if not parts or ".." in parts:
+        return None
+    if any(part.startswith(".") for part in parts):
+        return None
+    name = parts[-1]
+    if name.endswith("~") or Path(name).suffix.lower() in TEMP_SUFFIXES:
+        return None
+    if parts[0] != "output":
+        return None
+    return "/".join(parts)
+
+
 def list_output_files(book: Book | Path, limit: int = 200) -> list[dict]:
     """Files in output/, newest first. Skips dot-folders (like .grok-cache) and temp files."""
     base = book.base if hasattr(book, "base") else Path(book)
@@ -52,18 +71,14 @@ def list_output_files(book: Book | Path, limit: int = 200) -> list[dict]:
     for p in root.rglob("*"):
         if not p.is_file():
             continue
-        rel_parts = p.relative_to(root).parts
-        if any(part.startswith(".") for part in rel_parts):
-            continue
-        name = p.name
-        if name.startswith(".") or name.endswith("~") or p.suffix.lower() in TEMP_SUFFIXES:
+        rel = normalize_output_rel("output/" + "/".join(p.relative_to(root).parts))
+        if rel is None:
             continue
         try:
             st = p.stat()
         except OSError:
             continue
-        rel = ("output/" + "/".join(rel_parts)).replace("\\", "/")
-        rows.append({"name": name, "rel": rel, "size_bytes": st.st_size, "modified": _iso(st.st_mtime)})
+        rows.append({"name": Path(rel).name, "rel": rel, "size_bytes": st.st_size, "modified": _iso(st.st_mtime)})
     rows.sort(key=lambda r: r["modified"], reverse=True)
     return rows[:limit]
 

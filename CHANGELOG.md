@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.10
+
+- Files list: skip any path with a dot-named segment (`.grok-cache`, `.chapter-backups`, `.gitkeep`) and `*.bak` files, and show paths with forward slashes so labels and download links stay intact on Windows. Newest first, as before.
+- Files list: clicking a text file (`.md`, `.txt`, `.html`, `.json`, `.yaml`, `.csv`) opens it in the toolkit instead of downloading it. Markdown is shown as formatted text (scripts are not run). **Edit** uses the same editor as chapters (a backup is kept; you are warned about unsaved changes), and a small **Download** link is still there. EPUB, PDF, Word and other files still download; images can be previewed.
+- Grok drafts (store listing copy, blurb, chapter summaries, series bible): the Output log now shows the same kind of progress as a draft review — whether chapter summaries came from the saved cache, which chapter is being summarized, named steps such as "Writing the series bible, step 2 of 3", and a "Still waiting on Grok..." line about every 30 seconds with the time elapsed and characters received so far. When the job finishes it lists the file it wrote. These drafts use a streamed call with the same idle wait as the continuity check (10 minutes, or `XAI_TIMEOUT` if you set it), not a 2-minute cap, and try once more if the API times out or sends back an empty reply. A large series bible is built from cached chapter summaries in batches, like the review.
+
 ## 0.13.9
 
 - Dashboard: a words-per-chapter bar chart (average marked; chapters well above or below it highlighted), a compact chapter list, a visual summary of the last KDP check, a list of files the toolkit made, and draft-review highlights with a small count chart and the first Grok notes. Word counts are the same as everywhere else (chapter body text only). If there is no review yet, the page says how to run one.
