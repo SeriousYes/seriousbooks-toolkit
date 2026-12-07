@@ -239,3 +239,50 @@ def test_urlerror_timeout_reason_is_not_blamed_on_internet():
     msg = grok.explain_error(urllib.error.URLError(TimeoutError("The read operation timed out")), timeout=600)
     assert "600" in msg and "didn't respond in time" in msg
     assert "internet" not in msg.lower()
+
+
+def test_one_empty_digest_is_retried_then_skipped_not_fatal(book, monkeypatch):
+    """v0.13.7: a blank Grok answer for one chapter must not stop the whole review."""
+    monkeypatch.setenv("XAI_API_KEY", "test-key-not-real")
+    calls = []
+
+    def fake(messages, model, key, **kw):
+        content = messages[1]["content"]
+        calls.append(content[:10])
+        if content.startswith("Chapter 2"):
+            raise grok.GrokEmpty("Grok sent back an empty answer (finish reason: stop).")
+        return _digest_reply(messages)
+
+    text, notes = review.run_review(book, {"timeline", "plot"}, call=fake)
+    assert notes == []
+    assert "A timing slip" in text
+    assert "Chapters Grok could not read" in text and "Chapter 2:" in text
+    assert sum(1 for c in calls if c.startswith("Chapter 2")) == 2  # one retry
+
+
+def test_empty_digest_then_success_on_retry(book, monkeypatch):
+    monkeypatch.setenv("XAI_API_KEY", "test-key-not-real")
+    seen = {"n": 0}
+
+    def fake(messages, model, key, **kw):
+        content = messages[1]["content"]
+        if content.startswith("Chapter 1") and seen["n"] == 0:
+            seen["n"] += 1
+            return ""
+        return _digest_reply(messages)
+
+    text, notes = review.run_review(book, {"timeline", "plot"}, call=fake)
+    assert notes == [] and "could not read" not in text and "A timing slip" in text
+
+
+def test_call_api_empty_content_is_grok_empty(monkeypatch):
+    class R:
+        status = 200
+        def __enter__(self): return self
+        def __exit__(self, *a): return False
+        def read(self, *a): return json.dumps({"choices": [{"message": {"content": ""}, "finish_reason": "stop"}]}).encode()
+
+    monkeypatch.setattr(grok, "_urlopen", lambda req, timeout=0, retries=0: R())
+    with pytest.raises(grok.GrokEmpty) as ei:
+        grok.call_api([{"role": "user", "content": "hi"}], "m", "k")
+    assert "finish reason: stop" in str(ei.value)

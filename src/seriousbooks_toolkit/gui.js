@@ -109,7 +109,19 @@ async function watchJob(start, onLog) {
   }
 }
 
+// On wide screens the status line sits in the sidebar (above Quit) so it never
+// covers the page; on narrow screens the sidebar is a hidden drawer, so it floats.
+function placeStatus() {
+  const el = $("#msg"), foot = document.querySelector(".sidebar-foot");
+  if (!el || !foot) return;
+  const wide = window.matchMedia("(min-width: 801px)").matches;
+  if (wide && el.parentNode !== foot) foot.insertBefore(el, foot.firstChild);
+  else if (!wide && el.parentNode !== document.body) document.body.appendChild(el);
+}
+window.addEventListener("resize", placeStatus);
+
 function say(m, kind) {
+  placeStatus();
   const el = $("#msg");
   el.textContent = m || "";
   el.classList.toggle("show", !!m);

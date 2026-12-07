@@ -150,10 +150,17 @@ def job_end(code: int | None, duration: float, err: str = "") -> None:
     (info if code == 0 else error)(msg)
 
 
-def grok_call(model: str = "", task: str = "", duration: float = 0.0, http_status: int | None = None) -> None:
-    """Record a Grok HTTP call: model, task, duration and status only. Never the key, prompt or text."""
+def grok_call(model: str = "", task: str = "", duration: float = 0.0, http_status: int | None = None,
+              finish: str | None = None, chars: int | None = None) -> None:
+    """Record a Grok HTTP call: model, task, duration, status, finish reason and reply length only.
+    Never the key, prompt or text."""
     status = "-" if http_status is None else str(http_status)
-    info("grok call model=%s task=%s duration=%.1fs http=%s", model or "-", task or "-", duration, status)
+    extra = ""
+    if finish:
+        extra += " finish=%s" % finish
+    if chars is not None:
+        extra += " chars=%d" % chars
+    info("grok call model=%s task=%s duration=%.1fs http=%s%s", model or "-", task or "-", duration, status, extra)
 
 
 def read_tail(n: int = 200) -> str:

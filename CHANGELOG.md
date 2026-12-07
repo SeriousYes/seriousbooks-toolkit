@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.13.7
+
+- Draft review with Grok: if Grok sends back a blank or unreadable answer for one chapter, the toolkit asks once more, and if it is still blank it skips just that chapter and finishes the review (the report lists skipped chapters). Before, one blank answer stopped the whole review with "could not parse the model reply as JSON". The final continuity step also retries once on a blank answer. The diagnostic log now records each Grok call's finish reason and reply length (never the text).
+- GUI: the status message ("Running ...", "Saved", errors) now sits in the sidebar above Quit on wide windows, so it no longer covers buttons in the bottom-right corner. On narrow windows, where the sidebar is a hidden drawer, it still floats at the bottom.
+
+
 ## 0.13.6
 
 - Windows: if the toolkit was opened by a program that started before your xAI key was saved, it now reads `XAI_API_KEY` (and `XAI_TIMEOUT`) from your Windows user settings instead of saying the key is not set.

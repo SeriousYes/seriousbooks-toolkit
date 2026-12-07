@@ -43,6 +43,10 @@ class GrokError(Exception):
     pass
 
 
+class GrokEmpty(GrokError):
+    """The API answered (HTTP 200) but the reply had no text."""
+
+
 class GrokTimeout(GrokError):
     """The API did not finish within the call's timeout. Not a connection failure."""
 
@@ -213,7 +217,7 @@ def _read_sse(resp) -> str:
             chunks.append(piece)
     text = "".join(chunks)
     if not text:
-        raise GrokError("the xAI API returned an empty streamed reply")
+        raise GrokEmpty("Grok sent back an empty answer.")
     return text
 
 
@@ -257,7 +261,7 @@ def _parse_sse_body(text: str) -> str:
             chunks.append(piece)
     out = "".join(chunks)
     if not out:
-        raise GrokError("the xAI API returned an empty streamed reply")
+        raise GrokEmpty("Grok sent back an empty answer.")
     return out
 
 
@@ -295,6 +299,7 @@ def call_api(messages: list[dict], model: str, api_key: str, base_url: str = BAS
         data=json.dumps(payload).encode(),
         headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"})
     status = None
+    meta: dict = {}
     t0 = time.monotonic()
     if progress_every is None:
         progress_every = PROGRESS_EVERY if stream else 0
@@ -309,8 +314,18 @@ def call_api(messages: list[dict], model: str, api_key: str, base_url: str = BAS
             with _urlopen(req, timeout=timeout, retries=retries) as r:
                 status = getattr(r, "status", None) or getattr(r, "code", None) or 200
                 if stream:
-                    return _read_sse(r)
-                return json.load(r)["choices"][0]["message"]["content"]
+                    out = _read_sse(r)
+                    meta["chars"] = len(out)
+                    return out
+                body = json.load(r)
+                ch0 = (body.get("choices") or [{}])[0] or {}
+                meta["finish"] = ch0.get("finish_reason")
+                content = (ch0.get("message") or {}).get("content") or ""
+                meta["chars"] = len(content)
+                if not content.strip():
+                    why = meta["finish"] or "unknown"
+                    raise GrokEmpty("Grok sent back an empty answer (finish reason: %s)." % why)
+                return content
         except urllib.error.HTTPError as e:
             status = e.code
             detail = e.read().decode(errors="replace")[:300]
@@ -325,13 +340,15 @@ def call_api(messages: list[dict], model: str, api_key: str, base_url: str = BAS
         stop.set()
         try:
             from . import diaglog
-            diaglog.grok_call(model=model, task=task, duration=time.monotonic() - t0, http_status=status)
+            diaglog.grok_call(model=model, task=task, duration=time.monotonic() - t0, http_status=status,
+                              finish=meta.get("finish"), chars=meta.get("chars"))
         except Exception:
             pass
 
 
 
 def parse_reply(text: str) -> dict:
+    text = text or ""
     m = re.search(r"\{.*\}", text, re.S)
     try:
         data = json.loads(m.group(0)) if m else {}

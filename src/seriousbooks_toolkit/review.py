@@ -222,12 +222,31 @@ def _continuity_prompt(digests: list[str], ref: str, ask: list[str], head: str) 
 
 def _continuity_or_timeout(call, key, model, sys1, user, task: str, timeout: int) -> dict:
     try:
-        return _ask(call, key, model, sys1, user, task=task, timeout=timeout, stream=True, retries=0)
+        try:
+            return _ask(call, key, model, sys1, user, task=task, timeout=timeout, stream=True, retries=0)
+        except GrokError as e:
+            if is_timeout(e) or not _skippable(e):
+                raise
+            safe_print("Grok sent back an empty or unreadable answer; asking once more...")
+            return _ask(call, key, model, sys1, user, task=task, timeout=timeout, stream=True, retries=0)
     except Exception as e:
         if is_timeout(e):
             waited = getattr(e, "waited", None) or timeout
             raise GrokError(continuity_timeout_message(waited)) from e
         raise
+
+
+def _skippable(e: Exception) -> bool:
+    msg = str(e)
+    return isinstance(e, _grok.GrokEmpty) or msg.startswith("could not parse the model reply")
+
+
+def _short_reason(e) -> str:
+    if e is None:
+        return "no answer"
+    if isinstance(e, _grok.GrokEmpty):
+        return str(e).rstrip(".")
+    return "the answer was not in the expected format"
 
 
 def _render_grok_sections(res: dict, checks: set[str], model: str, ref: str) -> str:
@@ -268,16 +287,29 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=None,
             safe_print(f"Reading chapter {i} of {n}: {c.title} (saved summary)...")
             return _format_digest(i, c, cached)
         safe_print(f"Reading chapter {i} of {n}: {c.title}...")
-        d = _ask(call, key, model, sys1,
-                 f"Chapter {i}: {c.title}\n\nReturn JSON {{\"events\": [{{\"when\": str, \"what\": str}}], "
-                 f"\"facts\": [{{\"subject\": str, \"fact\": str}}], \"open_threads\": [str]}}. "
-                 f"'when' is any time cue in the text (day, hour, season, 'two days later'). Keep it under 15 items each.\n\n"
-                 + _digest_payload(c),
-                 task="review-digest", timeout=DEFAULT_TIMEOUT)
-        if isinstance(d, dict):
-            save_cached_digest(book, c, model, d)
-        return _format_digest(i, c, d)
+        prompt = (f"Chapter {i}: {c.title}\n\nReturn JSON {{\"events\": [{{\"when\": str, \"what\": str}}], "
+                  f"\"facts\": [{{\"subject\": str, \"fact\": str}}], \"open_threads\": [str]}}. "
+                  f"'when' is any time cue in the text (day, hour, season, 'two days later'). Keep it under 15 items each.\n\n"
+                  + _digest_payload(c))
+        last = None
+        for attempt in (1, 2):
+            try:
+                d = _ask(call, key, model, sys1, prompt, task="review-digest", timeout=DEFAULT_TIMEOUT)
+            except GrokError as e:
+                # A key/permission problem or timeout affects every chapter: stop. An empty or
+                # unreadable answer for one chapter: try once more, then skip just that chapter.
+                if is_timeout(e) or not _skippable(e):
+                    raise
+                last = e
+                continue
+            if isinstance(d, dict):
+                save_cached_digest(book, c, model, d)
+            return _format_digest(i, c, d)
+        skipped.append((i, c.title, _short_reason(last)))
+        safe_print(f"Grok could not summarize chapter {i} ({c.title}); skipping it and going on.")
+        return f"Chapter {i} ({c.title}): (no summary; Grok could not read this chapter)"
 
+    skipped: list[tuple[int, str, str]] = []
     digests = [""] * n
     workers = max(1, min(POOL_SIZE, n))
     with ThreadPoolExecutor(max_workers=workers) as pool:
@@ -323,7 +355,14 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=None,
         res = _continuity_or_timeout(call, key, model, sys1,
                                      _continuity_prompt(batch_results, ref, ask, merge_head),
                                      "review-merge", syn_timeout)
-    return _render_grok_sections(res, checks, model, ref)
+    out = _render_grok_sections(res, checks, model, ref)
+    if skipped:
+        lines = ["## Chapters Grok could not read", "",
+                 "Grok gave an empty or unreadable answer for these chapters twice, so the continuity check "
+                 "went on without them. Running the review again usually works; only these chapters are re-read.", ""]
+        lines += [f"- Chapter {i}: {t} ({why})" for i, t, why in sorted(skipped)]
+        out += "\n" + "\n".join(lines) + "\n"
+    return out
 
 
 def run_review(book: Book, checks: set[str], call=None, model: str | None = None,

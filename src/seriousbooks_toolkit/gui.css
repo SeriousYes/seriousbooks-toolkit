@@ -365,6 +365,15 @@ tbody tr:hover { background: var(--row-hover); }
 }
 .toast.show { opacity: 1; pointer-events: auto; transform: none; }
 .toast.toast-error { border-color: var(--danger); background: var(--danger-soft); }
+/* Wide screens: status lives in the sidebar, above Quit, so it never covers the page. */
+@media (min-width: 801px) {
+  .sidebar-foot .toast {
+    position: static; min-width: 0; max-width: none; margin: 0 0 0.6rem;
+    box-shadow: none; transform: none; font-size: 0.9rem;
+    overflow-wrap: anywhere; display: none;
+  }
+  .sidebar-foot .toast.show { display: block; }
+}
 
 /* Lists, typography preview, projects */
 .project-list { list-style: none; margin: 0; padding: 0; }
