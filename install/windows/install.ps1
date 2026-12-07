@@ -308,6 +308,15 @@ function Init-MasterFolder {
     }
 }
 
+function Test-SamePath {
+    param([string]$A, [string]$B)
+    try {
+        $fa = [System.IO.Path]::GetFullPath($A).TrimEnd('\\','/')
+        $fb = [System.IO.Path]::GetFullPath($B).TrimEnd('\\','/')
+        return [string]::Equals($fa, $fb, [System.StringComparison]::OrdinalIgnoreCase)
+    } catch { return $false }
+}
+
 function Install-AppIcon {
     param([string]$HomeDir, [string]$VenvPython)
     $dest = Join-Path $HomeDir 'seriousbooks.ico'
@@ -317,7 +326,9 @@ function Install-AppIcon {
         if (Test-Path -LiteralPath $candidate) { $local = $candidate }
     }
     if ($local) {
-        Copy-Item -LiteralPath $local -Destination $dest -Force
+        if (-not (Test-SamePath $local $dest)) {
+            Copy-Item -LiteralPath $local -Destination $dest -Force
+        }
         return $dest
     }
     $prev = $ErrorActionPreference
@@ -394,7 +405,9 @@ function Install-Shortcuts {
     param([string]$HomeDir, [string]$IconPath)
     Write-Step 'Adding shortcuts to your Desktop and Start menu...'
     $copied = Join-Path $HomeDir 'install.ps1'
-    Copy-Item -LiteralPath $PSCommandPath -Destination $copied -Force
+    if ($PSCommandPath -and -not (Test-SamePath $PSCommandPath $copied)) {
+        Copy-Item -LiteralPath $PSCommandPath -Destination $copied -Force
+    }
     $vbs = Write-LaunchVbs $HomeDir
 
     $guiExe = Join-Path $HomeDir (Join-Path '.venv' (Join-Path 'Scripts' 'seriousbooks-gui.exe'))

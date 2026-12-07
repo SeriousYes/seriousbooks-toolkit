@@ -1,0 +1,78 @@
+# Changelog
+
+## 0.5.0
+
+- New book wizard in the GUI for first-time authors. It opens automatically when there are no projects yet, and a New book button on Projects and Library starts it any time. Five steps with a progress indicator and Back/Next: book basics (author prefilled from the master author.yaml); chapters (pick a folder or .docx/.md/.txt files, or start empty, then reorder with drag or Up/Down and see word counts); front and back matter (On/Off pills with a one-line explanation; dedication can be typed in; Copyright, About, Also By and Follow come from the master); cover (choose an image, or generate later on the Cover page); review and Create book, which writes `<home>/<slug>/book.yaml`, copies the chosen chapters (originals are never moved or deleted), runs the build and KDP check, and lands on the dashboard with links to the EPUB and the check results.
+- Book settings fields have a short (?) help tip, shown on hover or keyboard focus (not hover-only).
+
+- Preview page in the GUI (under Book): an in-app reader for the book's latest built EPUB, so you can flip through it before uploading to KDP. It runs entirely on your computer, with no CDNs and no scripts in the book pages. The toolkit unzips the EPUB in memory, follows the package spine, and serves each section into a sandboxed iframe with the book's own CSS. Prev/Next and the arrow keys move through the spine, a Contents dropdown comes from the nav, and a location line shows section x of y. You can switch a device frame (Kindle Paperwhite, phone, tablet) and a preview-only font size and theme (white, sepia, dark). If there is no EPUB yet, or chapters have changed since the last build, a Build now button rebuilds it. Paths are sanitised so zip entries cannot escape the book; the preview URLs are localhost-only and token-checked like the rest of the GUI.
+
+
+## 0.4.0
+
+- Cover page in the GUI (under Book): previews the ebook front cover and the paperback wrap, with toggleable trim, bleed and spine guides, plus thumbnails of other cover assets (audiobook square, launch graphics). Each asset shows its pixel size, DPI, ratio and a KDP check pill (ok, warn or error) in plain words.
+- Choose cover image (Browse copies the file into `cover/` and updates `book.yaml`), Open folder, Download, and Rebuild wrap when the page count changes. Previous cover files are kept.
+- Generate cover, two modes. Template (free): typographic covers from the title, subtitle, series and author, with Minimal, Bold, Classic and Sci-fi presets, palette and font pickers, and an optional background image. Renders a 1600×2560 ebook front, a matching print wrap (blurb on the back, author on the spine, barcode-safe area left blank) and a 3000×3000 audiobook square, using Pillow and the bundled fonts. Grok art (optional, needs `XAI_API_KEY` from the environment; the key is never stored): a prompt prefilled from the description and genre, 2–4 option cards, typographic lettering overlaid so the text stays crisp. If there is no key, a friendly message links to console.x.ai and nothing crashes. KDP's AI-generated cover disclosure is noted, and `ai_disclosure` is updated with `cover_art` when Grok art is used. Versions are saved in `cover/generated/`.
+- CLI: `seriousbooks cover generate [--template NAME | --grok --prompt ...] [--count N]`. The image API is `POST https://api.x.ai/v1/images/generations` with model `grok-imagine-image-2.0` (configurable via `XAI_IMAGE_MODEL` / `XAI_IMAGE_URL`; see https://docs.x.ai/docs/guides/image-generation).
+
+## 0.3.3
+
+- Sidebar section headings (Library, Book, Account) are full-width accent-tinted bands with a left accent bar, so they clearly read as section labels rather than buttons (no hover, pointer or pill shape). Dark mode uses a darker tint with AA contrast.
+
+## 0.3.2
+
+- Sidebar group headings (Library, Book, Account) are clearly section labels: small uppercase, letter-spaced, a muted colour with contrast in light and dark mode, no hover or pointer, more space and a thin divider. They are headings in a `role="group"` with `aria-labelledby`, and are not focusable.
+
+## 0.3.1
+
+- Book settings: front and back matter use a compact On / Off toggle. On means include the section when it has content (`auto`). Off turns it off. A section already set to `on` still shows as On and stays `on` if you save it unchanged. The "(no content yet)" hint stays next to On when there is nothing to include.
+
+## 0.3.0
+
+- GUI restyle: a left sidebar (Library / Projects; the open book's screens; Master settings and About) replaces the wrapping tab bar, with the current title at the top and a Menu drawer on narrow windows.
+- Light and dark mode (follows the system, plus a toggle that is remembered), compact label-left forms, stat cards and readable local dates on the Dashboard, status pills, styled tables, and a clear empty state when no book is open.
+- Browse buttons on folder and file fields. A native picker is used when a desktop is available; otherwise a folder list in the page. Windows drive letters and `C:\\` paths are handled.
+- Toolkit home is `~/seriousbooks` (override with `SERIOUSBOOKS_HOME` or `home:` in the setup profile). `seriousbooks master init` with no path, and the first GUI run, create `<home>/_master` and register it as the default master without overwriting existing files. New GUI projects default to `<home>/<title-slug>/`.
+- Master settings is one page for Author, Copyright, Also By, AI usage, typography defaults and reusable pages (the separate Author profile screen is gone). Empty `author.yaml` is filled from an older setup profile without overwriting real values.
+- Book settings use an Auto / On table for front and back matter, with a "(no content yet)" hint.
+
+
+## 0.2.3
+
+- Bare ` ``` ` fences with no language tag no longer crash (`IndexError` in the fence parser). An empty info string is treated as no language, so the block is a normal code fence.
+- The library text, JSON and GUI report the real error message for a broken book, not only the status "config problem".
+- Also By and the library match on the full title first. A colon-split part is used only when that part is unique among the titles, so a shared subtitle (for example five books ending `: A Tide Romance`) no longer drops every sibling or binds every Also By row to the first project.
+- `library --exclude PATTERN` (repeatable glob) skips matching folders, such as test copies in `toolkit-test/`. A `.seriousbooks-ignore` marker file in a folder also skips it.
+- When a book inherits a `_master` folder from a parent (or from the environment or setup profile) and `book.yaml` does not set `master:` itself, `build` and `status` print a non-fatal note naming the path and how to opt out with `master: false`.
+- The Follow page (and `author_links()`) dedupes links by URL, keeping the first occurrence, so `social` and `custom_links` in author.yaml no longer print every link twice.
+
+
+## 0.2.2
+
+- Print PDF: if the AI Usage page does not fit in the space left on the copyright page, the whole block moves to the next page instead of leaving a leftover sentence behind.
+- Word count: documented that chapter titles and scene-break markers are not counted (the 0.2.1 hyphen rule is unchanged; ASCII hyphenated words were already one word).
+
+## 0.2.1
+- Print PDF: the book title is back on page 1. Front-matter h1s (title, copyright, AI usage, dedication) no longer trigger chapter page breaks or forced right-hand blanks, so the copyright heading and the AI usage page stay together when they fit. Chapter starts still open on a recto page. EPUB CSS scopes `page-break-before` to chapter headings the same way.
+- Word counts treat hyphenated compounds as one word, matching Microsoft Word (`well-known`, `state-of-the-art`, Unicode and non-breaking hyphens; soft hyphens are ignored). Documented in the README.
+
+## 0.2.0
+Fixes from a real 33-chapter test build, plus multi-book library and a shared master folder.
+
+### Fixed
+- `init`'s placeholder chapter is skipped with a warning once real chapters exist; a build or check of a book with only the placeholder fails.
+- Also By: the current book is left out when its title matches an entry's title or the part after `Series:`, ignoring case and punctuation. Entries can be grouped by series with headings (`series`/`books`, or a `series` field per entry); flat lists still work.
+- Copyright: custom wording that already starts with `Copyright © YEAR Name` is not printed twice; `all-rights-reserved` prints a full standard paragraph; `license_text` overrides the standard text for any license; the page gets an `h1`, a title line and an author line.
+- Every command that takes a config accepts the project folder (`build my-book`). `check --epubcheck` exits 1 when epubcheck is missing (new `--strict` also fails on warnings); install notes and an `epubcheck` extra were added; a system `epubcheck` command is found. `cover -o name` adds `.png` / `.jpg`.
+- One shared word counter for `status`, `review`, the build changelog, revision history and the library; documented in the README.
+- `dc:title` is the title only, with the subtitle as a refined second title; the title page has an `h1`; the wrap cover reuses the front cover art by default (`--no-art` to opt out); the cover-ratio warning says how to fix it.
+
+### Added
+- `seriousbooks library ROOT [--json] [--also-by FILE]`: all projects under a folder with status, series, words, last build, checks and serial schedule. New optional `status:` and `number:` fields.
+- GUI: Library view (search, series and status filters, open a book) and Master settings screen.
+- Master folder (`master init|link|show`, `master:` key, `SERIOUSBOOKS_MASTER`, `_master/` auto-discovery): author details, copyright wording, Also By list, AI usage and typography defaults and reusable pages shared by every book, deep-merged under each book's own settings.
+- `examples/library-demo/`: three invented books sharing one master folder.
+
+## 0.1.0
+
+First public release: EPUB3 builder, KDP checks, print PDF, covers, serial exports, revisions, backups, review, social kit, GUI.

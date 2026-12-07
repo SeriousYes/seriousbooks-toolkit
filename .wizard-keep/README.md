@@ -1,0 +1,447 @@
+# SeriousBooks Toolkit
+
+[![CI](https://github.com/SeriousYes/seriousbooks-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/SeriousYes/seriousbooks-toolkit/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/SeriousYes/seriousbooks-toolkit/blob/master/LICENSE)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+
+A universal open-source author toolkit: draft checks to KDP-ready EPUB and print.
+
+Source: [github.com/SeriousYes/seriousbooks-toolkit](https://github.com/SeriousYes/seriousbooks-toolkit).
+
+Give it a folder of chapters (Markdown, `.docx`, plain `.txt`) and one `book.yaml`; it builds a valid **EPUB3** (passes epubcheck) with a visible Contents page, front and back matter, and a KDP compliance report. It also does the paperback interior PDF, covers, launch graphics, web-serial exports, revision history, backups, a draft reviewer and a local GUI.
+
+Everything is optional and runs on your machine. Nothing is ever posted, published or uploaded unless you run an `export` command yourself. AI features (Grok) are optional and degrade to a clear message without an API key.
+
+v0.5.0. The usual command is `seriousbooks` (`python -m seriousbooks_toolkit` and `seriousbooks-toolkit` are aliases).
+
+## Install (Windows)
+
+You do not need to type any commands, install Git, or know what a virtual environment is.
+
+1. Download **[Install-SeriousBooks.bat](https://raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/master/install/windows/Install-SeriousBooks.bat)** (if your browser shows the text of the file, use **Save As** and keep the `.bat` ending).
+2. Double-click the downloaded file.
+3. If Windows warns that the file came from the internet, click **More info** and then **Run anyway**. The installer is a short open-source script; you can open it in Notepad first if you want to read it.
+4. When it says **All set**, close the window. Double-click the new **SeriousBooks Toolkit** shortcut on your Desktop (or in the Start menu). The toolkit opens in your browser.
+
+The installer puts the program in `C:\Users\YourName\seriousbooks` and creates a `_master` folder there for your shared author info, copyright, and Also By list. Your book projects can live in that same folder.
+
+To update later, open the Start menu and choose **Update SeriousBooks Toolkit**. To remove the program, choose **Uninstall SeriousBooks Toolkit**. Uninstall never deletes your books or the `_master` folder.
+
+A future [GitHub Release](https://github.com/SeriousYes/seriousbooks-toolkit/releases) will also attach this installer as a file on the Releases page, so you can download it from there too. (No release has been published yet.)
+
+### Mac and Linux
+
+In a terminal:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/SeriousYes/seriousbooks-toolkit/master/install/mac-linux/install.sh -o install-seriousbooks.sh
+chmod +x install-seriousbooks.sh
+./install-seriousbooks.sh
+```
+
+You can read the script before running it. It installs the toolkit into `~/seriousbooks`, creates your `_master` folder, and adds a launcher (a desktop app on Linux, an app and a Desktop shortcut on a Mac).
+
+You need Python 3.10 or newer already installed (`python3 --version`). If it is missing, the script will tell you how to get it. To update later, run the installer again.
+
+## Advanced (manual install)
+
+```bash
+git clone https://github.com/SeriousYes/seriousbooks-toolkit.git
+cd seriousbooks-toolkit
+python -m venv .venv && source .venv/bin/activate
+pip install -e ".[dev]"      # dev adds pytest and epubcheck
+# just want epubcheck for `check --epubcheck`?   pip install -e ".[epubcheck]"   (and install Java 11+)
+seriousbooks --help           # or: python -m seriousbooks_toolkit --help
+```
+
+If you are on Windows, already have Python 3.10+, and would rather not use the installer, you do not need Git. In Command Prompt (you can skip activating a virtual environment):
+
+```
+mkdir %USERPROFILE%\seriousbooks
+cd /d %USERPROFILE%\seriousbooks
+python -m venv .venv
+.venv\Scripts\python -m pip install https://github.com/SeriousYes/seriousbooks-toolkit/archive/refs/heads/master.zip
+.venv\Scripts\seriousbooks gui
+```
+
+If PowerShell will not run `.venv\Scripts\activate` and talks about an execution policy, you do not need to change that policy. Call `.venv\Scripts\python` and `.venv\Scripts\seriousbooks` by their full path, as above.
+
+Python 3.10+. Dependencies: PyYAML, Markdown, python-docx, Pillow, ReportLab, pypdf.
+
+**epubcheck** (the official EPUB validator) is optional but recommended. It needs **Java 11+** on your PATH plus the `epubcheck` Python package (`pip install "seriousbooks-toolkit[epubcheck]"`, or `pip install epubcheck`); a system `epubcheck` command also works. `check --epubcheck` **exits 1 if epubcheck is not installed**, so a CI job can never pass by silently skipping it. `check --strict` also fails on warnings.
+
+## Quick start
+
+```bash
+seriousbooks init my-book --title "My Book" --author "Pen Name"   # scaffold + optional author-profile questions
+cd my-book    # put chapters in chapters/ (01-intro.md, 02-next.txt, 03-more.docx), edit book.yaml
+seriousbooks build .                  # EPUB in output/, KDP report printed (a folder, or book.yaml)
+seriousbooks check . --epubcheck
+```
+
+Every command that takes a book accepts **the project folder or the config file**: `seriousbooks build my-book` finds `book.yaml` (also `book.yml`, `book.toml`, `seriousbooks.yaml/.yml/.toml`) inside it.
+
+`init` leaves one placeholder chapter (`chapters/01-chapter-one.md`, "Start writing here..."). It is **skipped with a warning once real chapters exist, and a build or check of a book that has only the placeholder fails**, so a stub can never ship as a real chapter.
+
+Try the bundled example: `seriousbooks build examples/sample-book/book.yaml` (a pre-built copy is `examples/sample-book.epub`, all invented content).
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `init DIR` | Scaffold `chapters/ front/ back/ reference/ images/ cover/ output/ backups/ book.yaml`; runs the setup questions unless `--yes`/`--no-setup`. |
+| `setup` | Author profile wizard: legal name, pen name, license, website, newsletter, socials, AI usage defaults. Saved to `~/.config/seriousbooks-toolkit/author.yaml` (override with `SERIOUSBOOKS_CONFIG_DIR`). New books inherit it; `book.yaml` always wins; `profile: false` or `--no-profile` ignores it. Non-interactive: `setup --yes --legal-name ... --social x=@handle`. |
+| `build DIR\|book.yaml` | EPUB3 (`--edition author` adds reference sections, `--print` adds the paperback PDF, `--no-check`, `--no-version`, `--no-snapshot`, `--git-tag`). |
+| `check DIR\|book.yaml\|file.epub` | KDP compliance report (`--epubcheck` also runs epubcheck and exits 1 if it is missing; `--strict` fails on warnings too). Exit 1 on errors. For a config it also prints KDP AI-disclosure guidance. |
+| `print book.yaml` | Paperback interior PDF only. |
+| `cover book.yaml` | Typographic eBook cover (`--kind ebook\|wrap\|both`, `--theme midnight\|ember\|forest\|paper\|noir`, `--art file`, `--no-art`, `--grok-art`, `-o path`). `cover generate book.yaml --template classic\|minimal\|bold\|sci-fi` (or `--grok --prompt ... --count N`) writes versioned files in `cover/generated/` (`--use` sets the first as the book cover and keeps the old file). |
+| `review book.yaml` | Draft report: repeated words and phrases, AI-isms; `--grok` adds timeline and plot checks. |
+| `grok book.yaml` | Grok drafts description, 7 keywords, tagline, short blurb, character list into `grok-suggestions.md`. |
+| `social book.yaml` | Launch post copy per platform, quote and announcement graphics, TikTok/Reel script ideas in `output/social/`. |
+| `serial export\|schedule\|platforms book.yaml` | Web-serial paste-ready exports, release schedule, `.ics`, checklist. |
+| `history`, `snapshot -m`, `diff A B`, `restore REV` | Revision history, word-count trend, readable diffs, safe restore. |
+| `bump major\|minor\|patch book.yaml` | Bump `version:` in the config. |
+| `backup book.yaml`, `export --to dropbox\|gdrive\|rclone` | Timestamped zip with retention; optional cloud upload. |
+| `status book.yaml --json` | Machine-readable project summary for dashboards. |
+| `library ROOT [--json] [--also-by FILE] [--exclude PATTERN]` | Every toolkit project under a folder in one sorted list (see [Library](#library-many-books)). |
+| `master init\|link\|show` | A shared folder of author material every book inherits. `master init` with no path uses `<home>/_master` (see [Master folder](#master-folder-write-it-once)). |
+| `gui [book-folder]` | Local browser GUI on 127.0.0.1. |
+
+## Project layout
+
+```
+my-book/
+  book.yaml          settings (see reference below)
+  chapters/          .md .txt .docx, natural sort order (2 before 10). Files with "interlude" in the name are interludes.
+  front/ back/       optional loose files named like the section: foreword.md, acknowledgments.docx, glossary.md ...
+  reference/         author-side notes: world-bible.md, outline.md, questions.md, author-dramatis.md, build-outs/ (folder or file)
+  images/ cover/     art, maps, cover.jpg
+  notes/             optional serial author notes: <chapter-file-stem>.pre.md / .post.md
+  output/ backups/ snapshots/   generated (git-ignored)
+```
+
+Chapter titles: Markdown first `# Heading`; `.txt` first line when followed by a blank line; `.docx` first Title/Heading 1; otherwise the file name. `***`, `---` or `* * *` on its own line becomes a scene break (set `scene_break:` to change the mark). Inline images in Markdown (`![alt](../images/x.png)`) are copied into the EPUB.
+
+## Sections: toggle and order
+
+Every section is on/off individually. Default is "on when there is content for it"; Contents, title page and copyright are always built unless you switch them off (the build then warns).
+
+```yaml
+sections:
+  dedication: false        # force off
+  glossary: true           # force on
+  interludes: true         # include chapter files named *interlude*
+  part_dividers: true
+order: [cover, title_page, copyright, contents, chapters, about_author, also_by]   # optional, must include chapters
+```
+
+| Zone | Section ids |
+|---|---|
+| Front | `cover`, `praise` (off unless enabled), `title_page`, `copyright`, `ai_disclosure` (off unless enabled), `dedication`, `epigraph`, `contents`, `foreword`, `preface`, `maps` |
+| Middle | `chapters` with `parts:` dividers, interludes, scene breaks |
+| Back | `afterword`, `authors_note`, `acknowledgments`, `dramatis_personae`, `glossary`, `about_author`, `also_by`, `sneak_peek`, `author_links` |
+| Author-side (reference/, off in reader builds) | `world_bible`, `outline`, `questions`, `author_dramatis`, `build_outs` |
+
+Author-side sections only appear with `build --edition author` (a separate EPUB with its own identifier, "Author Edition" on the title page and a not-for-distribution line), or when you set one to `true` explicitly. Default order is the table order above.
+
+## Config reference (`book.yaml`)
+
+```yaml
+title: "My Book"            # required
+subtitle: ""
+author: "Pen Name"          # required (or inherited from your profile)
+language: en                # BCP 47 code, validated
+identifier: "urn:isbn:..."  # optional; default is a stable id from title+author
+publisher: ""
+description: ""             # dc:description (KDP limit 4000 chars is checked)
+subjects: [Fiction]
+series: ""                  # used on generated covers
+version: 1.0.0              # enables versioned filenames, build numbers, CHANGELOG.md, revision per build
+cover: cover/cover.jpg      # jpg/png; PNG, CMYK or gray covers are converted to RGB JPEG
+chapters_dir: chapters
+scene_break: "* * *"
+extra_css: extra.css        # appended to the default stylesheet (checked by the KDP report)
+profile: true               # false = do not inherit ~/.config/seriousbooks-toolkit/author.yaml
+
+copyright:
+  year: 2026
+  holder: Legal Name         # default: legal/pen name from profile, else author
+  license: all-rights-reserved   # cc-by | cc-by-sa | cc-by-nc | cc-by-nc-nd | cc0 | custom
+  license_text: ""           # your exact wording; replaces the standard text for ANY license. If it starts with
+                             # "Copyright © YEAR Name" that line is not printed twice.
+  lines: ["This is a work of fiction."]
+dedication: "For ..."        # or front/dedication.md
+epigraph: { quote: "...", attribution: "..." }   # or a plain string
+foreword: {file: front/foreword.md, title: "Foreword"}   # any text section: text:, file:, or a loose file
+dramatis_personae: [{name: A, description: "..."}]
+glossary: [{term: X, definition: "..."}]
+parts: [{title: "Part One", before: 1, subtitle: ""}]     # before = chapter number or file stem
+maps: [{image: images/map.jpg, caption: "...", alt: "..."}]
+about_author: "..."
+also_by: [{title: Other Book, description: "...", url: "https://..."}]   # this book is omitted automatically
+sneak_peek: {title: "Sneak Peek: Next Book", file: back/sneak.md}
+author_links: [{label: Website, url: "https://..."}]     # or {Label: url}; newsletter_url: adds a link; duplicate URLs (for example social + custom_links) are kept once
+quotes: [{text: "...", attribution: "...", source: "..."}]   # back cover + optional "Praise for" page
+tagline: ""
+blurb: ""                   # back cover
+image_alts: {map.jpg: "Alt text for this file"}
+images: {optimize: true, max_width: 1600, max_height: 2560, quality: 85}
+
+ai_disclosure:              # optional AI usage page, shown only with sections: {ai_disclosure: true}
+  level: assisted           # human | assisted | cowritten | mostly_ai | fully_ai
+  uses: [spellcheck, brainstorming]        # none cover_art illustrations spellcheck line_editing feedback continuity
+                                           # formatting blurb marketing translation research brainstorming names audiobook other
+  contributions: [concept, plot, drafting, approval]   # concept plot characters worldbuilding drafting revision editing approval cover other
+  tools: [Tool name]
+  note: "Free text"
+
+kdp: { print: false }       # true = `build` also writes the paperback interior PDF
+print: { trim: 6x9, paper: white, font_size: 11, chapters_start_recto: true, pages: 0, fonts: {regular: ..., bold: ..., italic: ..., bolditalic: ...} }
+typography:
+  theme: classic             # classic | modern | fantasy | thriller | minimal, or themes/<name>.yaml
+  # body_font / heading_font / chapter_font: eb-garamond | libre-baskerville | crimson-pro | merriweather | source-sans-3
+  #   or a path / {name, regular, italic, bold, bolditalic} to your own .ttf/.otf (keep the license with the book)
+  size: 1em                  # EPUB only; relative units (em, rem, %). Ignored when respect_reader is true
+  print_size: 11             # points, used in the paperback interior PDF
+  line_height: 1.5
+  paragraph: indent          # indent | block
+  indent: 1.2em
+  first_no_indent: true
+  align: justify             # justify | left
+  hyphenate: true
+  respect_reader: true       # do not set body font-size or line-height in the EPUB
+  chapter: { number: none, show_title: true, ornament: "", sink: 2em }  # number: none | numeral | word | roman
+  drop_cap: false
+  first_line_small_caps: false
+  scene_break: "* * *"       # or "blank"
+grok: { model: grok-4.7 }
+review: { checks: {repeats: true, phrases: true, aiisms: true, timeline: false, plot: false}, ai_phrases_file: my-phrases.txt }
+backup: { keep: 20 }
+revisions: { auto: false }  # true = record a revision on every build even without `version`
+serial: {...}               # see Web serial
+```
+
+## Typography
+
+Add a `typography:` block to `book.yaml` (or pick a theme in the GUI Typography tab) to embed a font and apply typographic settings. If you leave it out, the EPUB keeps the default stylesheet and does not embed fonts, which is the most reader-friendly option.
+
+Built-in themes: **classic** (EB Garamond), **modern** (Source Sans 3, left-aligned, block paragraphs), **fantasy** (Crimson Pro body, EB Garamond headings, drop cap and small-caps first line, chapter words and an ornament), **thriller** (Merriweather, left-aligned, numeral chapter heads), **minimal** (Libre Baskerville, blank scene breaks). You can override any key, or drop a YAML file in the book's `themes/` folder or in `~/.config/seriousbooks-toolkit/themes/`.
+
+Bundled families are SIL Open Font License 1.1 (see `src/seriousbooks_toolkit/fonts/README.md` and each family's `OFL.txt`). They are embedded in the EPUB without obfuscation. Libre Baskerville ships Regular, Italic and Bold only (there is no official Bold Italic; italic or bold is used in its place). You may also point at your own `.ttf` or `.otf` files; the toolkit reminds you to confirm you have the right to embed them and to keep the license with the book.
+
+EPUB CSS uses only relative units (`em`, `rem`, `%`, unitless line-height). With `respect_reader: true` (the default), body font size and line height are left to the Kindle reader, as [KDP's reflowable text guidelines](https://kdp.amazon.com/en_US/help/topic/GH4DRT75GWWAGBTU) ask. Headings, scene breaks, block quotes, in-world letters (` ```letter ` or ` ```text ` fences) and LitRPG stat boxes (` ```stats `, ` ```sys `, ` ```sheet `) can still be styled. The print PDF uses the same theme with full typographic control (size in points, trim-based margins, hyphenation, widows and orphans disabled).
+
+The GUI Typography tab shows a live preview (the preview canvas uses a visible base size so you can judge the theme; that size is not written into the EPUB).
+
+## Versioning and revision history
+
+With `version:` set, each `build` bumps a build number (`.seriousbooks-state.json`), names the file `Title_v1.2.0_b7.epub`, appends a `CHANGELOG.md` entry and records a **revision**. `snapshot -m "note"` records one by hand. A revision stores every project file's hash (content in `snapshots/objects`) and word counts per chapter, so `history`, `diff` and `restore` work without git. If git is installed, the book folder is also auto-initialised as a git repo (unless it sits inside another repo, which is never touched) and each revision is committed; `--git-tag` tags builds locally. Nothing is pushed.
+
+```bash
+seriousbooks history book.yaml                     # revisions with word-count change
+seriousbooks diff book.yaml r3 r5 -o diff.html     # file, word and line level (Markdown or HTML); b may be 'working'
+seriousbooks restore book.yaml r3 --file 04_      # one chapter; without --file restores the whole project
+```
+
+Restore always takes a safety snapshot first, so you can undo a restore with another restore.
+
+## KDP notes and checks
+
+`check` (and `build`) report problems against KDP's published rules:
+
+- **Cover** ([cover specs](https://kdp.amazon.com/en_US/help/topic/G200645690)): JPEG/TIFF, ideal 2,560 x 1,600 px (height x width, 1.6:1; the warning tells you to re-export at 1600 wide x 2560 high or run `seriousbooks cover`), minimum 1,000 x 625, maximum 10,000 px, RGB, under 50 MB.
+- **Links** ([hyperlink guidelines](https://kdp.amazon.com/en_US/help/topic/GQ6JQ7FM6C72HE4X)): no links to other eBook stores or to web forms that collect customer info (newsletter sign-up links are flagged for this reason); descriptive link text; broken internal links.
+- **No JavaScript**, forms, iframes or external resources ([Kindle Publishing Guidelines](https://kdp.amazon.com/en_US/help/topic/GU72M65VRFPH43L6)).
+- **Text** ([reflowable text guidelines](https://kdp.amazon.com/en_US/help/topic/GH4DRT75GWWAGBTU)): the default CSS leaves body text at reader defaults; colour or background on `body`/`p`, fixed-unit (`px`, `pt`, …) font sizes, and font families that are not embedded via `@font-face` are warned about.
+- **Images** ([images](https://kdp.amazon.com/en_US/help/topic/G202169030), [file size](https://kdp.amazon.com/en_US/help/topic/G200735140)): JPEG preferred, auto-converted to RGB and resized by default; 650 MB limit; low-resolution warning.
+- **Navigation:** EPUB3 `nav.xhtml` plus NCX plus a visible HTML Contents page in the reading order; copyright page; valid language code; title/author present.
+- **AI content** ([Content Guidelines](https://kdp.amazon.com/en_US/help/topic/G200672390)): KDP asks you to disclose *AI-generated* text, images (cover and interior art) or translations when publishing; *AI-assisted* work (you created it; AI edited, checked or helped brainstorm) need not be disclosed. `check book.yaml` maps your `ai_disclosure` answers to those questions. The mapping is guidance, not legal advice; the final answers are yours. The reader-facing AI Usage page is separate from that KDP form.
+
+epubcheck (EPUBCheck 5.x; see Install) is run by `check --epubcheck` and by the test-suite. These checks do not guarantee KDP acceptance; always preview in Kindle Previewer.
+
+## Copyright, title page and metadata
+
+The copyright page opens with a small `Copyright` heading (an `h1`, styled subtly), then the title and "by Author" lines, then the copyright line, the license wording and your `lines`. `license: all-rights-reserved` prints a full standard paragraph (no reproduction, storage or transmission without written permission, except for brief review quotations); any other license prints its standard text; `license_text` replaces that wording for every license type. The title page has an `h1` title. In the OPF, `dc:title` is the title only; the subtitle is a second `dc:title` refined with `title-type: subtitle`.
+
+## Also By
+
+`also_by` accepts a flat list, series groups, or both:
+
+```yaml
+also_by:
+  - title: A Loose Book
+  - series: The Example Cycle          # grouped, with a heading; numbered books are ordered
+    books:
+      - {title: First Book, number: 1, url: https://example.com/1}
+      - Second Book
+  - {title: Third Book, series: The Example Cycle, number: 3}   # or a series field per entry
+```
+
+Without any `series` it is the plain flat list. The current book leaves itself out: the full titles are compared first (ignoring case and punctuation, including "title subtitle" and "title: subtitle"). A colon-split part (`Series: Title`, or the name before a shared subtitle) is used only when that part is unique among the titles, so a shared subtitle is never the matching key.
+
+## How words are counted
+
+One function counts words for `status`, `review`, the build changelog, `history`/snapshots and `library`, so the numbers always agree. It counts **chapter body text only**: markup is stripped (Markdown, HTML, `.docx` formatting), chapter titles, front and back matter and `reference/` sections are not counted, scene-break marks (`* * *`) are not words, interlude files are skipped when `sections.interludes: false`, and the `init` placeholder chapter is skipped. A word is a run of letters or digits, with apostrophes and hyphens kept inside it, the same way Microsoft Word counts: `don't`, `well-known` and `state-of-the-art` are one word each (ASCII hyphen, Unicode hyphen, or non-breaking hyphen; soft hyphens are ignored). An em dash, en dash or a double hyphen (`yes--no`) still splits into two. Chapter titles (the first `# Heading` of a file) and scene-break markers (`* * *`, `---`) are not words, so the total is lower than `wc -w` on the markdown files, which counts those markers and the `#` heading sigil too. Your word processor may also count titles.
+
+## Library: many books
+
+```bash
+seriousbooks library ~/books                       # one line per book, grouped by series
+seriousbooks library ~/books --json > library.json
+seriousbooks library ~/books --also-by planned.yaml
+seriousbooks library ~/books --exclude toolkit-test   # skip test copies (repeatable)
+```
+
+A project is any folder holding `book.yaml` (or the other config names); `output/`, `backups/`, `snapshots/`, `.git` and dot-folders are skipped, and the walk does not go inside a project. `--exclude PATTERN` is a repeatable glob (for example `--exclude toolkit-test` to skip test copies). A `.seriousbooks-ignore` marker file in a folder also skips that folder. Sorted by series, then `number:`, then title; books without a series come last. Add `status: drafting | review | published` (or your own word) and `number: 2` to a book's `book.yaml`. `--also-by` takes a YAML or JSON list (same shapes as `also_by`, including series groups) so books that are not projects yet still appear, with status `not a toolkit project`; **if you have a master folder its `also-by.yaml` is used by default**. Sixty-five books scan in a couple of seconds; `--epubcheck` also validates each last build (slow, one Java start per book).
+
+`--json` schema (`"schema": "seriousbooks-library/1"`):
+
+```text
+{ schema, root, generated (ISO time), master (path|null),
+  totals: {books, projects, not_projects, words, chapters, by_status: {status: n}, series: n},
+  series: [names, A-Z],
+  books: [ {
+    is_project (bool), title, subtitle, series ("" if none), number (int|float|null), author,
+    path (folder|null), config (file|null),
+    status ("drafting"|"review"|"published"|your word|"unset"|"config problem"|"not a toolkit project"),
+    listed_status (only for not-a-project rows: the status written in the also-by list),
+    chapters (int|null), words (int|null), version, build,
+    last_build: {file, built (ISO), edition ("reader"|"author"), size_bytes, stale} | null,
+    check: {status ("pass"|"warn"|"fail"|"none"), errors, warnings, epubcheck ("passed"|"failed"|"unavailable"|"not run"), messages[]} | null,
+    serial: {drafted, released, buffer_chapters, releases_left, scheduled_on_site, next_release, warnings} | null,
+    master (path|null), problem (error text for a broken config | null) } ] }
+```
+
+## Master folder: write it once
+
+Put your established author material in one **master folder** and every book inherits it, so nothing is recreated per book.
+
+Your **toolkit home** is `~/seriousbooks` (on Windows, `C:\Users\<you>\seriousbooks`). Override it with `SERIOUSBOOKS_HOME` or `home:` in the setup profile. `seriousbooks master init` with no path creates `<home>/_master` (seeded from your `setup` profile if you have one) and registers it as the default master, so every book uses it unless the book sets `master:` or `master: false`. Existing files are never overwritten. You can still pass a path, e.g. `seriousbooks master init ~/books/_master`. All files are optional:
+
+```text
+_master/
+  author.yaml      legal_name, pen_name, copyright_name, bio, photo, website, newsletter, social, custom_links
+  copyright.yaml   license, license_text (your exact wording), holder, year, lines     (or copyright.md = the exact wording)
+  also-by.yaml     your master list of books, flat or grouped by series; each book leaves itself out
+  ai-usage.yaml    AI usage page defaults (level, uses, contributions, tools)
+  typography.yaml  theme, fonts and sizes shared by every book
+  defaults.yaml    any other book.yaml keys (language, publisher, cover_theme, kdp, print ...)
+  pages/*.md       reusable pages: about-the-author.md, newsletter.md, afterword.md ...
+```
+
+**Pointing a book at a master folder** (any one of these; first hit wins):
+
+1. In that book's `book.yaml`: `master: ../_master` (or run `seriousbooks master link my-book ~/books/_master`, which adds the line). `master: false` opts out.
+2. Environment variable `SERIOUSBOOKS_MASTER=~/books/_master`.
+3. The setup profile: `seriousbooks setup --master ~/books/_master` (or the GUI's Change location on Master settings). `master init` with no path writes this for you.
+4. Nothing to do: a folder named `_master` in the book's folder or any parent folder (for example `~/books/_master` beside `~/books/my-book`) is found automatically. When a book inherits a master this way (or from the environment or setup profile) and `book.yaml` does not set `master:` itself, `build` and `status` print a non-fatal note naming the path. Set `master: false` in `book.yaml` to opt out.
+
+**Precedence:** `book.yaml` > master folder > setup profile > built-in defaults. It is a deep merge: dictionaries merge key by key, so a book states only what differs (for example just `copyright: {holder: Someone Else}`); a list or text value in `book.yaml` replaces the master's. The author's `name`/pen name fills `author:` when a book omits it, `bio` becomes the About the Author text unless the book has its own file or a `pages/about-the-author.md` exists, and the master Also By list is used unless the book sets `also_by:`.
+
+**Reusable pages** are referenced by name from any text section: `about_author: {page: about-the-author}`, `afterword: {page: newsletter}`. A section with no content of its own falls back to a master page with its name (`about-the-author.md` for About the Author). A page can start with `# Title` to set its heading. A missing page name is an error that says where it looked.
+
+`seriousbooks master show my-book` prints every effective value and where it came from (`[book]`, `[master]` or `[setup profile]`); `--json` for tools. `examples/library-demo/` is a runnable invented set: three books sharing `examples/library-demo/_master`.
+
+## Paperback: interior PDF and wrap cover
+
+```yaml
+kdp: { print: true }
+print: { trim: 6x9, paper: white }
+```
+
+`build --print` (or `print`) writes `output/<title>_print.pdf` with ReportLab: embedded TrueType fonts, page numbers and running heads (author on left pages, title on right), chapters starting on right-hand pages, a Contents page with page numbers, the same toggleable sections as the EPUB, no bleed. Inside margins follow [KDP's margin table](https://kdp.amazon.com/en_US/help/topic/GVBQ3CMEQW3W2VL6) by page count (0.375 in up to 150 pages, 0.5 to 300, 0.625 to 500, 0.75 to 700, 0.875 to 828) and the book is padded to the 24-page minimum. Fonts: Liberation Serif or Crimson Text if found on the system, else the Vera family bundled with ReportLab; set `print.fonts` to use your own. Unused non-embedded font references that ReportLab adds are stripped so the PDF has only embedded fonts. The page count is saved and feeds the cover spine.
+
+`cover --kind wrap` builds back + spine + front at 300 DPI as PNG and PDF using [KDP's formulas](https://kdp.amazon.com/en_US/help/topic/G201953020): width = bleed + back + spine + front + bleed, height = bleed + trim height + bleed, bleed 0.125 in; spine = pages x 0.002252 in (white), 0.0025 (cream), 0.002347 (premium color), 0.002252 (standard color). Spine text only at 79+ pages. The back cover holds the blurb, quotes, tagline and a short bio; a 2 x 1.2 in white box at the lower right is left blank for the barcode (or let KDP add its own). The wrap is RGB; KDP prefers CMYK-friendly artwork, so check the preview in KDP's cover tool. Trim sizes: `5x8, 5.25x8, 5.5x8.5, 6x9, 6.14x9.21, 7x10, 8x10, 8.5x11`.
+
+## Covers and Grok art
+
+`cover` makes a typographic KDP-size cover (1600 x 2560 JPEG) from title, subtitle, author and `series`, in five palettes (`midnight`, `ember`, `forest`, `paper`, `noir`) or with `cover generate --template minimal|bold|classic|sci-fi` (palette and bundled-font flags too). `--art file.png` uses your own artwork behind the text. For the paperback wrap, if the book's `cover:` file is real artwork (not a cover this tool generated; those are marked and ignored) it is used as the front art by default, and the command says so; pass `--no-art` for a typographic wrap, or `--art` to pick other art. If your cover already has the title painted on it, use `--no-art`. `-o path` without an extension gets `.png` (wrap) or `.jpg` (eBook). `cover generate --grok` and `--grok-art` ask the xAI images API (`POST https://api.x.ai/v1/images/generations`, model `grok-imagine-image-2.0`, configurable with `XAI_IMAGE_MODEL` / `XAI_IMAGE_URL`; [image generation guide](https://docs.x.ai/docs/guides/image-generation)) for artwork from your description and genre. The typographic engine then letters the title and author on top so the spelling stays sharp. That call is billed by xAI, needs `XAI_API_KEY` (never stored; without a key you get a clear message and the templates still work), and the prompt asks for no text. Generated files go in `cover/generated/`. `--use` (or **Use this cover** in the GUI) points `book.yaml` at the new cover and keeps the old file. When Grok art is used, `ai_disclosure` gains `cover_art`. You are responsible for rights and for answering KDP's AI disclosure questions when you publish.
+
+## Grok features (optional)
+
+Set `XAI_API_KEY` in your environment (never in the repo). Endpoint `https://api.x.ai/v1` (OpenAI-compatible chat completions); model via `grok.model`, `--model` or `XAI_MODEL` (default `grok-4.7`). Without a key every Grok command prints a clear message and exits; `social` falls back to template copy, `review` skips the Grok checks. Results go to a file for you to read; nothing is applied to your book. Manuscript text is chunked per chapter.
+
+## Draft review
+
+`review` writes `output/review-report.md`. Local: most repeated words (per chapter and overall, with locations), repeated 2-5 word phrases, and an AI-ism detector using `src/seriousbooks_toolkit/aiisms.txt` (edit it, or add `review.ai_phrases_file`). Grok (opt-in): timeline continuity and plot holes from per-chapter digests, cross-checked against your `reference/` notes. Toggle each check with `--only`, `--skip` or `review.checks`.
+
+## Social launch kit
+
+`social` writes `output/social/posts.md` (copy and hashtags per platform, X 280, Bluesky 300, Threads 500) plus PNG graphics: announcement and quote images at Instagram 1080x1080 and 1080x1350, story/TikTok 1080x1920 and X 1600x900, and TikTok/Reel script ideas. It never posts anything.
+
+## Web serial
+
+`serial export book.yaml --platform royalroad --chapters 1-5` writes paste-ready files per platform (clean HTML, or plain text where the editor has no HTML mode; author notes go into a separate file where the site has a notes box). `serial schedule` plans releases from config, tracks your buffer, writes `schedule.md` with a per-release checklist and `schedule.ics`.
+
+```yaml
+serial:
+  platforms: { royalroad: {url: "...", tags: [litrpg]}, wattpad: {url: "..."} }
+  schedule: { days: [mon, wed, fri], time: "09:00", timezone: America/Phoenix, start: 2026-12-07, per_release: 1 }
+  released: 12            # chapters already live
+  scheduled_on_site: 3    # chapters you already scheduled inside the site
+  buffer_warn: 3
+  default_pre_note: ""    default_post_note: ""   notes: {5: {post: "..."}}
+```
+
+**No auto-posting, no scraping.** Most of these sites have no public posting API and automation can break their rules. You paste, and use each site's own scheduler. Facts below were checked against each platform's help pages in Dec 2026 and can change; verify before relying on them.
+
+| Platform | Scheduler (per its help pages) | Export |
+|---|---|---|
+| Royal Road | Scheduled release in the chapter editor (not before story approval); "clean paste" option; HTML editor | HTML + separate author-note files |
+| Scribble Hub | Chapter scheduler with timezone; editor has no HTML source mode | plain text |
+| Wattpad | Web-only scheduler, up to 1 year ahead, 15 minutes minimum, device timezone | plain text |
+| Inkitt | Schedule Manager (interval, days, time); chapters must be added to a schedule | plain text |
+| AO3 | No chapter scheduler found in its docs; non-commercial site (no links to Patreon/Ko-fi/stores) | HTML + separate notes |
+| Webnovel | Not verified; check the creator portal | plain text |
+| Tapas | Reported to be closing March 31, 2027 (secondary source); confirm | plain text |
+| Substack | Web-only scheduling, up to 3 months ahead | HTML |
+| Patreon | Set publish date on a post | HTML |
+
+Kindle Vella is not included: Amazon closed it on 26 Feb 2025 ([KDP notice](https://kdp.amazon.com/en_US/help/topic/GR2L4AHPMQ44HNQ7)).
+
+## Backups and cloud export
+
+`backup` zips the project (not `output/`, `backups/`, `.git`, `.env`) into `backups/<title>_<timestamp>.zip` and keeps the newest 20 (`backup.keep` / `--keep`). `export --to dropbox|gdrive|rclone [--what backup|epub|both] [--remote ...]` uploads. Credentials come from the environment or your rclone config only:
+
+| Target | Environment |
+|---|---|
+| Dropbox | `DROPBOX_ACCESS_TOKEN`, or `DROPBOX_REFRESH_TOKEN` + `DROPBOX_APP_KEY` + `DROPBOX_APP_SECRET`; folder via `--remote` or `DROPBOX_FOLDER` (files up to 140 MB) |
+| Google Drive | `GDRIVE_ACCESS_TOKEN`, or `GDRIVE_REFRESH_TOKEN` + `GDRIVE_CLIENT_ID` + `GDRIVE_CLIENT_SECRET`; folder via `--remote` or `GDRIVE_FOLDER_ID` |
+| rclone | an installed, configured rclone; `--remote name:path` or `RCLONE_REMOTE` |
+
+**Scheduled backups.** Linux/macOS cron (`crontab -e`): `0 21 * * * cd /path/to/my-book && /path/to/.venv/bin/seriousbooks backup book.yaml && /path/to/.venv/bin/seriousbooks export book.yaml --to rclone --remote mydrive:books`. Windows Task Scheduler: create a daily task running `C:\path\.venv\Scripts\seriousbooks.exe backup C:\path\my-book\book.yaml` ("Start in" the book folder), add a second action for `export`. Put credential variables in the task/cron environment, not in the repo.
+
+## GUI and status
+
+`seriousbooks gui` serves a local page at `http://127.0.0.1:<port>/` (random free port unless `--port`) and opens your browser (`--no-browser` to skip). It binds to localhost only, requires a per-run token on every request and checks the Host header. A left sidebar groups the screens: **Library** and **Projects**; for the open book, **Dashboard**, **Book settings**, **Cover**, **Preview**, **Chapters**, **Typography**, **Build & tools**, **History** and **Serial**; then **Master settings** and **About**. The current book's title sits at the top of the sidebar. On a narrow window the sidebar collapses behind a Menu button.
+
+**New book** is a five-step wizard for a first project (it also opens automatically when there are no projects yet): title and author (prefilled from the master), chapters from a folder or files (originals are copied, never moved), front and back matter, an optional cover, then Create book, which writes the folder, runs a build and check, and opens the dashboard with the EPUB and KDP results. **Library** lists every book under a folder (search by title, filter by series or status, click a title to open its dashboard). **Projects** adds an existing folder or creates a new one, defaulting to `<home>/<title-slug>/`. Folder and file fields have a **Browse** button (a native folder picker when the desktop allows it, otherwise a folder list in the page). **Dashboard** shows word, chapter, version, last-build and check-status cards, with dates in a readable local form. **Book settings** covers metadata, license, On/Off toggles for front and back matter (On includes a section when it has content; an existing explicit on stays on if you save it unchanged), and AI usage. Each field has a short (?) help tip, shown on hover or keyboard focus. **Cover** previews the ebook front and the paperback wrap (with trim, bleed and spine guides you can toggle), shows size / DPI / ratio and a plain-language KDP check, and lets you choose an image, open the cover folder, download, rebuild the wrap, or generate a typographic template or optional Grok-art cover. **Preview** opens the latest built EPUB in an in-app reader (offline, no CDNs): page through the spine with Prev/Next or the arrow keys, a Contents list from the book's nav, a device frame (Kindle Paperwhite, phone or tablet), and preview-only font size and theme (white, sepia, dark). If there is no EPUB yet, or chapters have changed since the last build, a **Build now** button rebuilds it. The reader stays on localhost with the same token checks as the rest of the GUI; documents load in a sandboxed iframe with no scripts. **Master settings** is the one place for established author material: Author, Copyright, Also By, AI usage, typography defaults and reusable pages. The default `<home>/_master` is created and registered on first run (existing files are never overwritten). If an older setup-profile still has author details and `author.yaml` is empty, those details are copied in without overwriting anything. The path is shown read-only, with **Change location** to pick another folder.
+
+Light and dark mode follow the system preference; a Light mode / Dark mode button saves your choice. The GUI calls the same code as the CLI. Keyboard-operable (sidebar tab roles with arrow keys, skip link), every control labeled, visible focus rings, all status shown as text in a live region, no audio, no network fonts. Saving book settings rewrites `book.yaml` (comments are lost; `book.yaml.bak` keeps the previous copy).
+
+`status book.yaml --json` prints version, build, last build with KDP status, word counts per chapter, serial buffer, last backup and revision info (add `--epubcheck` to include epubcheck).
+
+## Tests
+
+```bash
+pytest          # includes an epubcheck run when Java and the epubcheck jar are available
+```
+
+The Grok API, cloud APIs and image generation are mocked; no live calls, no money spent. Last verified: see the release notes in the repository history.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome. Please use invented sample content only — never unpublished manuscripts, personal data, or secrets. See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup and how to run the tests.
+
+## Support this project (optional)
+
+SeriousBooks Toolkit is optional donationware: free and MIT licensed, with no locked features and no nags. If it helps you, you can chip in here:
+
+- [X Money](https://x.com/i/money/pay/Seriousyes)
+- [Ko-fi](https://ko-fi.com/SeriousYes)
+
+The Sponsor button on the GitHub repo points at the same X Money and Ko-fi links.
+
+## License
+
+MIT, copyright Yes Serious. See [`LICENSE`](https://github.com/SeriousYes/seriousbooks-toolkit/blob/master/LICENSE).
