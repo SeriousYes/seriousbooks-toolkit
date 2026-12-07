@@ -639,8 +639,9 @@ The same app is available on a Mac and on Linux. The features in this guide are 
 
 - **Mac:** download [Install-SeriousBooks.zip](https://github.com/SeriousYes/seriousbooks-toolkit/raw/master/install/mac/Install-SeriousBooks.zip), unzip it, and double-click **Install-SeriousBooks.command**. The first time, macOS may ask you to right-click the file, choose **Open**, then **Open** again.
 - **Linux (or a Mac terminal):** see the [README](../README.md#linux-or-mac-from-a-terminal) for the install script.
+- **With Python (pip):** if you already have Python 3.10 or newer, you can install from [PyPI](https://pypi.org/project/seriousbooks-toolkit/) with `pip install seriousbooks-toolkit`, then open the app with `seriousbooks gui`. To update, run `pip install --upgrade seriousbooks-toolkit`.
 
-To update, run the installer again. If the toolkit is open, the updater closes it, updates, and opens it again.
+To update the Mac or Linux installer, run the installer again. If the toolkit is open, the updater closes it, updates, and opens it again.
 
 ---
 

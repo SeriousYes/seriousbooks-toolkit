@@ -1,6 +1,7 @@
 # SeriousBooks Toolkit
 
 [![CI](https://github.com/SeriousYes/seriousbooks-toolkit/actions/workflows/ci.yml/badge.svg)](https://github.com/SeriousYes/seriousbooks-toolkit/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/seriousbooks-toolkit.svg)](https://pypi.org/project/seriousbooks-toolkit/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/SeriousYes/seriousbooks-toolkit/blob/master/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 
@@ -53,7 +54,16 @@ chmod +x install-seriousbooks.sh
 
 You can read the script before running it. It installs the toolkit into `~/seriousbooks`, creates your `_master` folder, and adds a launcher (a desktop app on Linux; the same app and Update launcher as above on a Mac). You need Python 3.10 or newer already installed (`python3 --version`). To update later, run the installer again. If the toolkit is open, the updater closes it, updates, and opens it again.
 
-<!-- TODO: once seriousbooks-toolkit is published on PyPI, change the pip install instructions below to `pip install seriousbooks-toolkit`. -->
+## Install with pip (PyPI)
+
+If you already use Python 3.10 or newer, install the toolkit from [PyPI](https://pypi.org/project/seriousbooks-toolkit/):
+
+```bash
+pip install seriousbooks-toolkit
+seriousbooks gui
+```
+
+To update later, run `pip install --upgrade seriousbooks-toolkit`.
 
 ## Advanced (manual install)
 
@@ -72,7 +82,7 @@ If you are on Windows, already have Python 3.10+, and would rather not use the i
 mkdir %USERPROFILE%\seriousbooks
 cd /d %USERPROFILE%\seriousbooks
 python -m venv .venv
-.venv\Scripts\python -m pip install https://github.com/SeriousYes/seriousbooks-toolkit/archive/refs/heads/master.zip
+.venv\Scripts\python -m pip install seriousbooks-toolkit
 .venv\Scripts\seriousbooks gui
 ```
 
