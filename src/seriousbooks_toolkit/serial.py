@@ -78,8 +78,35 @@ def render_chapter(book: Book, ch: Chapter, idx: int, platform: str, fmt: str | 
             body = wrap(pre) + sep + body
         if post:
             body = body + sep + wrap(post)
-    return {"body": body, "pre": pre if spec["notes_field"] else "", "post": post if spec["notes_field"] else "",
+    return {"body": body, "plain": body if fmt != "html" else html_to_plain(body),
+            "pre": pre if spec["notes_field"] else "", "post": post if spec["notes_field"] else "",
             "ext": {"html": ".html", "txt": ".txt", "md": ".md"}[fmt]}
+
+
+def html_to_plain(body: str) -> str:
+    """Plain-text fallback of a paste-ready HTML chapter."""
+    text = re.sub(r"</p>\s*", "\n\n", re.sub(r"<br\s*/?>", "\n", body))
+    return html.unescape(re.sub(r"<[^>]+>", "", text)).strip() + "\n"
+
+
+def paste_pack(book: Book, platform: str) -> dict:
+    """GUI payload: paste-ready title, body and author notes for every chapter. Never posts."""
+    if platform not in PLATFORMS:
+        raise ConfigError(f"unknown platform {platform!r}; choose from {', '.join(PLATFORMS)}")
+    spec = PLATFORMS[platform]
+    chs = load_chapters(book.chapters_dir, book.scene_break)
+    chapters = []
+    for i, ch in enumerate(chs, 1):
+        r = render_chapter(book, ch, i, platform)
+        chapters.append({
+            "index": i, "title": ch.title, "body": r["body"], "plain": r["plain"],
+            "pre": r["pre"], "post": r["post"], "fmt": spec["fmt"],
+        })
+    platforms = [{"id": k, "name": v["name"], "fmt": v["fmt"], "notes_field": v["notes_field"],
+                  "tip": v["tip"], "scheduler": v["scheduler"]} for k, v in PLATFORMS.items()]
+    return {"platform": platform, "name": spec["name"], "fmt": spec["fmt"],
+            "notes_field": spec["notes_field"], "tip": spec["tip"], "scheduler": spec["scheduler"],
+            "platforms": platforms, "chapters": chapters}
 
 
 def parse_range(spec: str | None, n: int) -> list[int]:

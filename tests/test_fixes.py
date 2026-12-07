@@ -246,8 +246,14 @@ def test_cover_ratio_warning_says_how_to_fix():
     import io
     buf = io.BytesIO()
     Image.new("RGB", (1000, 1200)).save(buf, "JPEG")
-    msg = next(f.msg for f in kdp.check_cover(buf.getvalue(), buf.tell()) if "ratio" in f.msg)
-    assert "1600 px wide x 2560 px high" in msg and "1.6:1" in msg and "seriousbooks cover" in msg
+    findings = list(kdp.check_cover(buf.getvalue(), buf.tell()))
+    hit = next(f for f in findings if f.fix == "cover-ratio" or "shorter than KDP" in f.msg)
+    msg = hit.msg
+    assert hit.level == "warn" and hit.fix == "cover-ratio"
+    assert "1000 x 1200 px" in msg and "width x height" in msg
+    assert "1600 px wide by 2560 px tall" in msg and "1.6 times the width" in msg
+    assert "1600 x 2560" in msg and "Cover page" in msg
+    assert "2560x1600" not in msg and "seriousbooks cover" not in msg
 
 
 # ---- library -------------------------------------------------------------------------------

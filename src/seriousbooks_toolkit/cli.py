@@ -230,6 +230,16 @@ def cmd_cover(a) -> int:
         return cmd_cover_generate(a)
     if getattr(a, "target", None) and not getattr(a, "config", None):
         a.config = a.target
+    if getattr(a, "fit_kdp", False):
+        from . import cover as cv
+        book = _book(a)
+        r = cv.fit_kdp_cover(book, use=getattr(a, "use_cover", False))
+        print(f"wrote {r['rel']} ({r['width']} x {r['height']} px)")
+        if r.get("used"):
+            print(f"now using {r['rel']} as the book cover (previous cover file kept)")
+        else:
+            print("The original cover was not changed. Pass --use to set this as the book cover, or pick it on the Cover page.")
+        return 0
     from . import cover as cv, versioning as v
     from PIL import Image
     book = _book(a)
@@ -528,7 +538,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--count", type=int, help="generate: how many options (Grok default 3, template default 1)")
     p.add_argument("--palette", help="generate: colour palette (midnight, ember, forest, paper, noir, scifi, ivory, slate)")
     p.add_argument("--font", help="generate: bundled font id (eb-garamond, libre-baskerville, merriweather, source-sans-3, crimson-pro)")
-    p.add_argument("--use", action="store_true", dest="use_cover", help="generate: set the first option as the book cover (keeps the old file)")
+    p.add_argument("--use", action="store_true", dest="use_cover", help="generate or --fit-kdp: set the new file as the book cover (keeps the old file)")
+    p.add_argument("--fit-kdp", action="store_true", help="make a taller 1.6-ratio JPEG from the current cover (original file is kept)")
     p = add("backup", cmd_backup, "timestamped zip of the project in backups/"); p.add_argument("--keep", type=int)
     p = add("export", cmd_export, "upload a backup/EPUB to dropbox, gdrive or rclone")
     p.add_argument("--to", required=True, choices=["dropbox", "gdrive", "rclone"]); p.add_argument("--what", default="backup", choices=["backup", "epub", "both"])

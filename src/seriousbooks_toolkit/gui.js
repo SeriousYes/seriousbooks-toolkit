@@ -259,8 +259,14 @@ function emptyState(m) {
   $("#go-proj").onclick = () => show("projects");
 }
 
+let chapterDirty = false;
+
 async function show(id, focus) {
   if (id === "profile") id = "master";
+  if (chapterDirty) {
+    if (!confirm("You have unsaved chapter changes. Leave without saving?")) return;
+    chapterDirty = false;
+  }
   tab = id;
   nav();
   if (focus) { const t = $("nav [aria-selected=true]"); if (t) t.focus(); }
@@ -269,6 +275,8 @@ async function show(id, focus) {
   if (!FREE.has(id) && !proj) { emptyState(m); return; }
   try { await VIEWS[id](m); bindHelp(m); }
   catch (e) { m.innerHTML = `<p class="status fail">Error: ${esc(e.message)}</p>`; }
+  syncJobBusy(window.__jobBusy);
+  await attachRunningJob({ quiet: tab !== "actions" && tab !== "serial" && tab !== "history" });
 }
 
 /* Plain one-liners next to Book settings fields (shown on hover or focus, not hover-only). */
@@ -777,6 +785,162 @@ async function createWizardBook(m) {
   }
 }
 
+function fmtBytes(n) {
+  n = Number(n) || 0;
+  if (n < 1024) return n + " B";
+  if (n < 1024 * 1024) {
+    const kb = n / 1024;
+    return (kb < 10 ? kb.toFixed(1) : Math.round(kb)) + " KB";
+  }
+  const mb = n / (1024 * 1024);
+  return (mb < 10 ? mb.toFixed(1) : Math.round(mb)) + " MB";
+}
+
+function fileHref(rel) {
+  return "/file?path=" + encodeURIComponent(proj) + "&rel=" + encodeURIComponent(rel) + "&t=" + T;
+}
+
+function wordChartSvg(chapters, average) {
+  if (!chapters.length) return `<p class="dash-note">No chapters yet.</p>`;
+  const avg = Number(average) || (chapters.reduce((s, c) => s + (c.words || 0), 0) / chapters.length) || 0;
+  const max = Math.max(avg, ...chapters.map(c => c.words || 0), 1);
+  const n = chapters.length;
+  const slot = n <= 16 ? 40 : 26;
+  const padL = 8, padR = 8, padT = 12, padB = 28;
+  const w = Math.max(n * slot + padL + padR, 240);
+  const h = 200;
+  const innerH = h - padT - padB;
+  const barW = Math.min(28, slot - 6);
+  const avgY = padT + innerH * (1 - avg / max);
+  const bars = chapters.map((c, i) => {
+    const words = c.words || 0;
+    const x = padL + i * slot + (slot - barW) / 2;
+    const bh = Math.max((words / max) * innerH, words ? 2 : 1);
+    const y = padT + innerH - bh;
+    const band = c.band || "avg";
+    const title = (c.title || ("Chapter " + (i + 1))) + " — " + words.toLocaleString() + " words";
+    return `<g class="bar-${esc(band)}">
+      <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW}" height="${bh.toFixed(1)}" rx="2"><title>${esc(title)}</title></rect>
+      <text x="${(x + barW / 2).toFixed(1)}" y="${h - 10}" text-anchor="middle">${i + 1}</text>
+    </g>`;
+  }).join("");
+  return `<div class="chart-scroll"><svg class="word-chart" viewBox="0 0 ${w} ${h}" style="min-width:${w}px" width="100%" height="200" role="img" aria-label="Words per chapter, average ${Math.round(avg).toLocaleString()}">
+    <line class="avg-line" x1="${padL}" x2="${w - padR}" y1="${avgY.toFixed(1)}" y2="${avgY.toFixed(1)}" />
+    ${bars}
+  </svg></div>`;
+}
+
+function reviewCountChart(counts) {
+  const rows = [
+    ["timeline", "Timeline items"],
+    ["plot", "Plot items"],
+    ["repeated_words", "Repeated words"],
+    ["repeated_phrases", "Repeated phrases"],
+    ["aiisms", "AI-isms"],
+    ["unread", "Unread by Grok"],
+  ];
+  const c = counts || {};
+  const max = Math.max(1, ...rows.map(([k]) => c[k] || 0));
+  return `<div class="rev-bars" role="img" aria-label="Draft review counts">` +
+    rows.map(([k, label]) => {
+      const n = c[k] || 0;
+      const pct = n ? Math.max(8, (n / max) * 100) : 0;
+      return `<div class="rev-row"><span class="rev-label">${esc(label)}</span>
+        <span class="rev-track"><span class="rev-fill${n ? "" : " is-zero"}" style="width:${pct}%"></span></span>
+        <span class="rev-n">${n}</span></div>`;
+    }).join("") + `</div>`;
+}
+
+function dashWordsCard(s) {
+  const ch = s.chapters || [];
+  const avg = s.words_average || 0;
+  const table = `<table class="word-table"><caption>Chapter list</caption>
+    <thead><tr><th scope="col">#</th><th scope="col">Title</th><th scope="col">Words</th></tr></thead>
+    <tbody>${ch.map((c, i) => {
+      const tag = c.band === "high" ? ' <span class="band-tag">above average</span>' : c.band === "low" ? ' <span class="band-tag">below average</span>' : "";
+      return `<tr class="band-${esc(c.band || "avg")}"><td>${i + 1}</td><td>${esc(c.title)}${tag}</td><td>${(c.words || 0).toLocaleString()}</td></tr>`;
+    }).join("")}</tbody></table>`;
+  return `<div class="card dash-card">
+    <h3>Words per chapter</h3>
+    ${wordChartSvg(ch, avg)}
+    <p class="dash-note">Average: ${Math.round(avg).toLocaleString()} words (dashed line). Teal bars near the average; darker teal is well above; gold is well below (more than 25%). Word counts are chapter body text only — they don't include chapter titles or scene-break marks.</p>
+    <details class="word-details"${ch.length <= 12 ? " open" : ""}><summary>Show each chapter's word count</summary>
+      <div class="table-scroll">${table}</div>
+    </details>
+  </div>`;
+}
+
+function dashChecksCard(lb, pill) {
+  if (!lb || !lb.kdp) {
+    return `<div class="card dash-card"><h3>Build checks</h3><p class="dash-note">No build yet. Run Build EPUB from Build &amp; tools to see a KDP check here.</p></div>`;
+  }
+  const k = lb.kdp;
+  const err = k.errors || 0, warn = k.warnings || 0;
+  const total = Math.max(err + warn, 1);
+  const bar = (err || warn) ? `<div class="check-bar" title="${err} errors, ${warn} warnings" role="img" aria-label="${err} errors, ${warn} warnings">
+      ${err ? `<span class="check-seg err" style="flex:${err}"></span>` : ""}
+      ${warn ? `<span class="check-seg warn" style="flex:${warn}"></span>` : ""}
+    </div>` : `<div class="check-bar is-ok" title="No errors or warnings" role="img" aria-label="No errors or warnings"><span class="check-seg ok"></span></div>`;
+  const ec = lb.epubcheck && lb.epubcheck.status && lb.epubcheck.status !== "not run"
+    ? ` Epubcheck: ${esc(lb.epubcheck.status)}.` : "";
+  const issues = (k.issues && k.issues.length) ? k.issues
+    : (k.messages || []).map(x => ({ level: "", msg: String(x), fix: null }));
+  const msgs = issues.length ? `<ul class="dash-msgs">${issues.map(it => {
+      const text = (it.level ? it.level.toUpperCase() + " " : "") + (it.msg || it);
+      const btn = it.fix ? ` <button type="button" class="btn secondary fix-btn" data-fix="${esc(it.fix)}">Fix this</button>` : "";
+      return "<li><span>" + esc(text) + "</span>" + btn + "</li>";
+    }).join("")}</ul>` : "";
+  return `<div class="card dash-card">
+    <h3>Build checks</h3>
+    <p>${pill(k.status, k.status)} ${err} errors, ${warn} warnings.${ec}${lb.stale ? " Chapters have changed since this build." : ""}</p>
+    ${bar}
+    ${msgs}
+  </div>`;
+}
+
+function dashFilesCard(s) {
+  const files = s.output_files || [];
+  if (!files.length) {
+    return `<div class="card dash-card"><h3>Files the toolkit made</h3><p class="dash-note">Nothing in the output folder yet. Build the book or run a tool from Build &amp; tools.</p></div>`;
+  }
+  const rows = files.map(f => {
+    const label = f.rel && f.rel !== ("output/" + f.name) ? esc(f.rel.replace(/^output\//, "")) : esc(f.name);
+    return `<tr><td><a href="${fileHref(f.rel)}" download>${label}</a></td><td>${esc(fmtBytes(f.size_bytes))}</td><td>${esc(fmtDate(f.modified))}</td></tr>`;
+  }).join("");
+  return `<div class="card dash-card">
+    <h3>Files the toolkit made</h3>
+    <div class="table-scroll"><table>
+      <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Date</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table></div>
+  </div>`;
+}
+
+function dashReviewCard(s) {
+  const r = s.review;
+  if (!r) {
+    return `<div class="card dash-card"><h3>Draft review highlights</h3><p class="dash-note">No draft review yet. Run Draft review, or Draft review with Grok, from Build &amp; tools.</p></div>`;
+  }
+  const link = `<a href="${fileHref(r.rel || "output/review-report.md")}" download>Open the full report</a>`;
+  if (r.error) {
+    return `<div class="card dash-card"><h3>Draft review highlights</h3>
+      <p>Last review: ${esc(fmtDate(r.modified))}. ${link}</p>
+      <p class="dash-note">Couldn't summarize this report. Open the full file to read it.</p>
+    </div>`;
+  }
+  const items = (r.highlights || []).map(h => {
+    const where = h.where ? `<strong>${esc(h.where)}:</strong> ` : "";
+    return `<li>${where}${esc(h.text)}</li>`;
+  }).join("");
+  const list = items ? `<p class="dash-subhead">From Grok</p><ul class="dash-highlights">${items}</ul>` : "";
+  return `<div class="card dash-card">
+    <h3>Draft review highlights</h3>
+    <p>Last review: ${esc(fmtDate(r.modified))}. ${link}</p>
+    ${reviewCountChart(r.counts)}
+    ${list}
+  </div>`;
+}
+
 const VIEWS = {
   async wizard(m) {
     if (!wizard.defaults) {
@@ -1063,6 +1227,8 @@ const VIEWS = {
     };
   },
 
+
+
   async dashboard(m) {
     const s = await api("/api/status?path=" + encodeURIComponent(proj));
     const lb = s.last_build;
@@ -1089,13 +1255,15 @@ const VIEWS = {
         <article class="stat card"><p class="stat-label">Check</p><p class="stat-value">${lb && lb.kdp ? pill(lb.kdp.status, lb.kdp.status) : pill("warn", "No build")}</p>
           <p class="stat-sub">${lb && lb.kdp ? `${lb.kdp.errors} errors, ${lb.kdp.warnings} warnings` : ""}</p></article>
       </div>` +
-      (lb ? `<div class="status ${lb.kdp.status}"><strong>Last build: ${esc(lb.file)}</strong> (${esc(fmtDate(lb.built))}). KDP check: ${lb.kdp.status.toUpperCase()}, ${lb.kdp.errors} errors, ${lb.kdp.warnings} warnings.${lb.stale ? " Chapters changed since this build." : ""}<ul>${(lb.kdp.messages || []).map(x => "<li>" + esc(x) + "</li>").join("")}</ul></div>` : `<div class="status warn">No build yet.</div>`) +
+      (lb ? `<div class="status ${lb.kdp.status}"><strong>Last build: ${esc(lb.file)}</strong> (${esc(fmtDate(lb.built))}). KDP check: ${lb.kdp.status.toUpperCase()}, ${lb.kdp.errors} errors, ${lb.kdp.warnings} warnings.${lb.stale ? " Chapters changed since this build." : ""}</div>` : `<div class="status warn">No build yet.</div>`) +
       `<p>Last backup: ${s.last_backup ? esc(fmtDate(s.last_backup.time) + " (" + s.last_backup.file + ")") : "none"}. Revisions: ${s.revisions.count}${s.revisions.last ? " (latest: " + esc(s.revisions.last.message) + ")" : ""}.</p>` +
       (s.serial && !s.serial.error ? `<div class="card"><h3>Serial</h3>
         <p>Buffer: ${s.serial.buffer_chapters} chapters not live, ${s.serial.releases_left} releases planned, next ${esc(s.serial.next_release ? fmtDate(s.serial.next_release) : "none")}.</p>
-        ${serialWarn.length ? `<p>${serialWarn.map(w => "<strong>" + esc(w) + "</strong>").join(" ")}</p>` : ""}</div>` : "");
+        ${serialWarn.length ? `<p>${serialWarn.map(w => "<strong>" + esc(w) + "</strong>").join(" ")}</p>` : ""}</div>` : "") +
+      dashWordsCard(s) + dashChecksCard(lb, pill) + dashFilesCard(s) + dashReviewCard(s);
     const toCover = $("#to-cover");
     if (toCover) toCover.onclick = () => show("cover");
+    m.querySelectorAll("[data-fix]").forEach(b => { b.onclick = () => openFix(b.dataset.fix); });
   },
 
   async settings(m) {
@@ -1330,7 +1498,7 @@ const VIEWS = {
             ${field("cv-count", "Options", "3", { number: 1, short: 1 })}
             <p class="hint">${esc(st.ai_disclosure_note || "")}</p>
           </div>
-          <div class="btn-row"><button type="button" class="btn primary" id="cv-go">Generate</button></div>
+          <p class="job-wait dash-note" hidden></p><div class="btn-row"><button type="button" class="btn primary starts-job" id="cv-go">Generate</button></div>
           <p id="cv-msg" class="hint" hidden></p>
           <div id="cv-options" class="cover-options"></div>
         </section>`;
@@ -1412,7 +1580,7 @@ const VIEWS = {
         const msg = $("#cv-msg");
         msg.hidden = false;
         msg.textContent = mode === "grok" ? "Asking Grok for cover art (this is billed by xAI)..." : "Rendering cover...";
-        $("#cv-go").disabled = true;
+        syncJobBusy("cover generate");
         try {
           const start = await api("/api/cover", {
             path: proj, action: "generate", mode,
@@ -1446,7 +1614,7 @@ const VIEWS = {
           msg.textContent = e.message;
           say(e.message, "error");
         } finally {
-          $("#cv-go").disabled = false;
+          syncJobBusy(null);
           syncMode();
         }
       };
@@ -1461,7 +1629,7 @@ const VIEWS = {
       m.innerHTML = `<h2>Preview</h2>
         <p class="lede">Flip through the latest EPUB the way a reader would, before you upload it to KDP. Nothing leaves this computer.</p>
         <div class="status warn">No EPUB yet. Build the book first, then come back to preview it.</div>
-        <div class="btn-row"><button type="button" class="btn primary" id="pv-build">Build now</button></div>`;
+        <p class="job-wait dash-note" hidden></p><div class="btn-row"><button type="button" class="btn primary starts-job" id="pv-build">Build now</button></div>`;
       $("#pv-build").onclick = async () => { await runAct("build"); show("preview"); };
       return;
     }
@@ -1493,7 +1661,7 @@ const VIEWS = {
     const sizeSel = () => ($("#pv-size") && $("#pv-size").value) || size;
     const stale = st.stale
       ? `<div class="status warn">Chapters have changed since this EPUB was built (${esc(st.epub)}). The preview shows the last build.
-          <button type="button" class="btn secondary" id="pv-rebuild">Build now</button></div>`
+          <button type="button" class="btn secondary starts-job" id="pv-rebuild">Build now</button></div>`
       : `<p class="lede">Preview of <strong>${esc(st.epub)}</strong>${st.built ? " · built " + esc(fmtDate(st.built)) : ""}. This stays on your computer.</p>`;
     m.innerHTML = `<h2>Preview</h2>
       ${stale}
@@ -1514,7 +1682,7 @@ const VIEWS = {
         <label>Text size <select id="pv-size" aria-label="Preview text size">${
           Object.entries(sizes).map(([k, l]) => `<option value="${k}"${String(k) === String(size) ? " selected" : ""}>${l}</option>`).join("")
         }</select></label>
-        ${!st.stale ? `<button type="button" class="btn secondary" id="pv-rebuild">Build now</button>` : ""}
+        ${!st.stale ? `<button type="button" class="btn secondary starts-job" id="pv-rebuild">Build now</button>` : ""}
       </div>
       <div class="reader-stage">
         <div class="device-frame ${esc(device)}" id="pv-frame">
@@ -1574,13 +1742,23 @@ const VIEWS = {
 
   async chapters(m) {
     const s = await api("/api/status?path=" + encodeURIComponent(proj));
+    const rows = (s.chapters || []).map((c, i) => {
+      const isDoc = c.kind === "docx" || /\.docx$/i.test(c.file || "");
+      const label = isDoc ? "Open in Word" : "Edit";
+      const act = isDoc ? "open" : "edit";
+      return `<tr><td>${i + 1}</td><td>${esc(c.file)}</td><td>${esc(c.title)}</td><td>${(c.words || 0).toLocaleString()}</td>
+        <td><button type="button" class="btn secondary" data-ch="${esc(c.rel || ("chapters/" + c.file))}" data-act="${act}">${label}</button></td></tr>`;
+    }).join("");
     m.innerHTML = `<h2>Chapters</h2>
       <div class="card" style="overflow:auto">
         <table><caption>${s.word_count.toLocaleString()} words total</caption>
-        <thead><tr><th scope="col">#</th><th scope="col">File</th><th scope="col">Title</th><th scope="col">Words</th></tr></thead>
-        <tbody>${s.chapters.map((c, i) => `<tr><td>${i + 1}</td><td>${esc(c.file)}</td><td>${esc(c.title)}</td><td>${c.words.toLocaleString()}</td></tr>`).join("")}</tbody>
+        <thead><tr><th scope="col">#</th><th scope="col">File</th><th scope="col">Title</th><th scope="col">Words</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+        <tbody>${rows}</tbody>
         </table>
       </div>`;
+    m.querySelectorAll("[data-ch]").forEach(b => {
+      b.onclick = () => (b.dataset.act === "open" ? openChapterApp(b.dataset.ch) : editChapter(b.dataset.ch));
+    });
   },
 
   async actions(m) {
@@ -1591,7 +1769,8 @@ const VIEWS = {
     const G = [["listing", "Store listing copy"], ["blurb", "Blurb and back cover"], ["synopsis", "Chapter summaries and synopsis"], ["bible", "Series bible and characters"]];
     m.innerHTML = `<h2>Build and tools</h2>
       <p class="lede">These run the same commands as the command line.</p>
-      <div class="card"><div class="btn-row">` + A.map(([id, l]) => `<button type="button" class="btn secondary" data-a="${id}">${l}</button>`).join("") + `</div>
+      <p class="job-wait dash-note" hidden></p>
+      <div class="card"><div class="btn-row">` + A.map(([id, l]) => `<button type="button" class="btn secondary starts-job" data-a="${id}">${l}</button>`).join("") + `</div>
         <label class="inline-check"><input type="checkbox" id="review-fresh"> Start Grok review from scratch (ignore saved chapter summaries)</label>
       </div>
       <h3>Advance Reader Copy</h3>
@@ -1599,11 +1778,11 @@ const VIEWS = {
         <p class="lede">A copy for early reviewers, with an "Advance Reader Copy, not for sale" page at the front. It doesn't change your version number.</p>
         ${field("arc-rev", "Reviewer name", "", { placeholder: "optional, goes on the notice and in the file name", help: "Leave blank for a general copy. Separate names with commas to make one copy each." })}
         <label class="inline-check"><input type="checkbox" id="arc-wm"> Add a "not for sale" line to every chapter</label>
-        <div class="btn-row"><button type="button" class="btn secondary" id="arc-go">Build ARC</button></div>
+        <div class="btn-row"><button type="button" class="btn secondary starts-job" id="arc-go">Build ARC</button></div>
       </div>
       <h3>Grok drafts <span class="hint">(optional, needs XAI_API_KEY; writes a file for you to read, never changes your book)</span></h3>
-      <div class="card"><div class="btn-row">` + G.map(([t, l]) => `<button type="button" class="btn secondary" data-g="${t}">${l}</button>`).join("") + `</div></div>
-      <h3>Files</h3><ul id="files"></ul>`;
+      <div class="card"><div class="btn-row">` + G.map(([t, l]) => `<button type="button" class="btn secondary starts-job" data-g="${t}">${l}</button>`).join("") + `</div></div>
+      <h3>Files the toolkit made</h3><div id="files"></div>`;
     m.querySelectorAll("[data-a]").forEach(b => b.onclick = () => {
       if (b.dataset.a === "review-grok") runAct("review-grok", { fresh: $("#review-fresh") && $("#review-fresh").checked ? 1 : 0 });
       else runAct(b.dataset.a);
@@ -1611,20 +1790,22 @@ const VIEWS = {
     $("#arc-go").onclick = () => runAct("build", { arc: 1, reviewer: $("#arc-rev").value.trim(), watermark: $("#arc-wm").checked ? 1 : 0 });
     m.querySelectorAll("[data-g]").forEach(b => b.onclick = () => runAct("grok", { task: b.dataset.g }));
     setLogOpen(true);
+    await refreshOutputFiles();
+    await resumeJobIfRunning();
   },
 
   async history(m) {
     m.innerHTML = `<h2>History</h2>
-      <div class="btn-row"><button type="button" class="btn secondary" id="h">Show history</button></div>
+      <p class="job-wait dash-note" hidden></p><div class="btn-row"><button type="button" class="btn secondary starts-job" id="h">Show history</button></div>
       <fieldset><legend>Compare</legend>
         ${field("da", "From revision", "prev", { placeholder: "e.g. r1, prev" })}
         ${field("db", "To", "working", { placeholder: "e.g. r2, working" })}
-        <div class="btn-row"><button type="button" class="btn secondary" id="d">Show diff</button></div>
+        <div class="btn-row"><button type="button" class="btn secondary starts-job" id="d">Show diff</button></div>
       </fieldset>
       <fieldset><legend>Restore</legend>
         ${field("rr", "Revision", "")}
         ${field("rf", "Only this file", "", { placeholder: "optional" })}
-        <div class="btn-row"><button type="button" class="btn danger" id="r">Restore (a safety snapshot is made first)</button></div>
+        <div class="btn-row"><button type="button" class="btn danger starts-job" id="r">Restore (a safety snapshot is made first)</button></div>
       </fieldset>`;
     $("#h").onclick = () => runAct("history");
     $("#d").onclick = () => runAct("diff", { a: $("#da").value, b: $("#db").value });
@@ -1636,19 +1817,91 @@ const VIEWS = {
   },
 
   async serial(m) {
-    m.innerHTML = `<h2>Serial schedule</h2>
-      <div class="btn-row"><button type="button" class="btn primary" id="s">Generate schedule and calendar</button></div>
-      <pre id="sp" class="log-panel">Press the button.</pre>
-      <p class="lede">The .ics calendar and schedule.md appear in the file list below the log. Nothing is posted anywhere.</p>
-      <ul id="files"></ul>`;
+    let platform = localStorage.getItem("serial-platform") || "royalroad";
+    let pack;
+    try { pack = await api("/api/serial?path=" + encodeURIComponent(proj) + "&platform=" + encodeURIComponent(platform)); }
+    catch (e) {
+      m.innerHTML = `<h2>Serial</h2><p class="status fail">Error: ${esc(e.message)}</p>`;
+      return;
+    }
+    platform = pack.platform || platform;
+    const opts = (pack.platforms || []).map(p =>
+      `<option value="${esc(p.id)}"${p.id === platform ? " selected" : ""}>${esc(p.name)}</option>`).join("");
+    const rows = (pack.chapters || []).map(c => {
+      const notes = [];
+      if (c.pre) notes.push(`<button type="button" class="btn secondary" data-copy="pre" data-i="${c.index}">Copy author note (before)</button>`);
+      if (c.post) notes.push(`<button type="button" class="btn secondary" data-copy="post" data-i="${c.index}">Copy author note</button>`);
+      return `<li class="serial-ch">
+        <div class="serial-ch-head"><span class="serial-ch-num">${c.index}.</span> <strong>${esc(c.title)}</strong></div>
+        <div class="btn-row">
+          <button type="button" class="btn secondary" data-copy="body" data-i="${c.index}">Copy chapter</button>
+          <button type="button" class="btn secondary" data-copy="title" data-i="${c.index}">Copy title</button>
+          ${notes.join(" ")}
+        </div>
+      </li>`;
+    }).join("");
+    m.innerHTML = `<h2>Serial</h2>
+      <p class="lede">Prep chapters to paste into a web-serial site. Nothing is posted from this toolkit.</p>
+      <p class="job-wait dash-note" hidden></p>
+      <div class="card">
+        <div class="serial-toolbar">
+          <label class="field short" style="margin:0">
+            <span>Platform</span>
+            <select id="serial-platform">${opts}</select>
+          </label>
+          <div class="btn-row" style="margin:0">
+            <button type="button" class="btn primary starts-job" id="s">Generate schedule and calendar</button>
+            <button type="button" class="btn secondary starts-job" id="serial-export">Export</button>
+          </div>
+        </div>
+        <p class="dash-note" id="serial-help">Open your story's chapter editor on the site, paste the title, then paste the chapter.</p>
+        <p class="dash-note">${esc(pack.name || "")}${pack.scheduler ? " · " + esc(pack.scheduler) : ""}${pack.tip ? " · " + esc(pack.tip) : ""}</p>
+      </div>
+      <ol class="serial-list">${rows || "<li class=\"dash-note\">No chapters yet.</li>"}</ol>
+      <pre id="sp" class="log-panel" hidden></pre>
+      <h3>Files the toolkit made</h3><div id="files"></div>`;
+    const byIdx = Object.fromEntries((pack.chapters || []).map(c => [c.index, c]));
+    const markCopied = btn => {
+      const prev = btn.dataset.orig || btn.textContent;
+      btn.dataset.orig = prev;
+      btn.textContent = "Copied";
+      clearTimeout(btn._copied);
+      btn._copied = setTimeout(() => { btn.textContent = prev; }, 1600);
+    };
+    m.querySelectorAll("[data-copy]").forEach(b => {
+      b.onclick = async () => {
+        const ch = byIdx[b.dataset.i];
+        if (!ch) return;
+        const kind = b.dataset.copy;
+        try {
+          if (kind === "body") await copyChapterBody(ch);
+          else if (kind === "title") await copyText(ch.title);
+          else if (kind === "pre") await copyText(ch.pre);
+          else if (kind === "post") await copyText(ch.post);
+          markCopied(b);
+          say("Copied.");
+        } catch (e) { say("Couldn't copy: " + e.message, "error"); }
+      };
+    });
+    $("#serial-platform").onchange = async ev => {
+      localStorage.setItem("serial-platform", ev.target.value);
+      await show("serial");
+    };
     $("#s").onclick = async () => {
       await runAct("serial-schedule");
       try {
         const r = await fetch("/file?path=" + encodeURIComponent(proj) + "&rel=output/serial/schedule.md&t=" + T);
-        $("#sp").textContent = await r.text();
+        const pre = $("#sp");
+        if (pre && r.ok) { pre.hidden = false; pre.textContent = await r.text(); }
       } catch (e) {}
+      await refreshOutputFiles();
+    };
+    $("#serial-export").onclick = async () => {
+      await runAct("serial-export", { platform: $("#serial-platform").value });
+      await refreshOutputFiles();
     };
     setLogOpen(true);
+    await refreshOutputFiles();
   },
 
   async about(m) {
@@ -1713,6 +1966,231 @@ const VIEWS = {
   },
 };
 
+
+function liveWords(text) {
+  let t = String(text || "").replace(/^\uFEFF/, "");
+  t = t.replace(/^#[^\n]*\n/, "");
+  t = t.replace(/^[ \t]*(?:\*[ \t]+\*[ \t]+\*|(?:\*|-){3,}|_{3,})[ \t]*$/gm, " ");
+  t = t.replace(/!\[[^\]]*\]\([^)]*\)/g, " ");
+  t = t.replace(/\[([^\]]+)\]\([^)]*\)/g, "$1");
+  t = t.replace(/<\/?[^>]+>/g, " ");
+  const words = t.match(/[^\W_]+(?:['\u2019\u2010\u2011-][^\W_]+)*/g);
+  return words ? words.length : 0;
+}
+
+async function openChapterApp(rel) {
+  try {
+    const r = await api("/api/chapter", { path: proj, rel, action: "open" });
+    say(r.ok ? "Opened in Word (or your default app)." : "Couldn't open the file automatically. It is at " + (r.path || rel) + ".");
+  } catch (e) { say("Error: " + e.message, "error"); }
+}
+
+async function editChapter(rel) {
+  const m = $("#main");
+  let data;
+  try { data = await api("/api/chapter?path=" + encodeURIComponent(proj) + "&rel=" + encodeURIComponent(rel)); }
+  catch (e) { say("Error: " + e.message, "error"); return; }
+  if (data.kind === "docx") { openChapterApp(rel); return; }
+  chapterDirty = false;
+  const initial = data.text || "";
+  m.innerHTML = `<h2>Edit chapter</h2>
+    <p class="lede">${esc(data.name)}</p>
+    <p class="dash-note">Word count is chapter body text only (no title or scene-break marks), the same as the rest of the toolkit.</p>
+    <textarea id="ch-text" class="mono ch-editor" rows="22" aria-label="Chapter text">${esc(initial)}</textarea>
+    <p class="ch-count" id="ch-count">Words: ${(data.words || 0).toLocaleString()}</p>
+    <div class="btn-row save-bar">
+      <button type="button" class="btn primary" id="ch-save">Save</button>
+      <button type="button" class="btn secondary" id="ch-cancel">Cancel</button>
+    </div>`;
+  const ta = $("#ch-text");
+  const count = () => { $("#ch-count").textContent = "Words: " + liveWords(ta.value).toLocaleString(); };
+  ta.addEventListener("input", () => { chapterDirty = ta.value !== initial; count(); });
+  count();
+  $("#ch-cancel").onclick = async () => {
+    if (chapterDirty && !confirm("You have unsaved chapter changes. Leave without saving?")) return;
+    chapterDirty = false;
+    await show("chapters");
+  };
+  $("#ch-save").onclick = async () => {
+    try {
+      const r = await api("/api/chapter", { path: proj, rel: data.rel || rel, action: "save", text: ta.value });
+      chapterDirty = false;
+      say("Chapter saved. " + (r.words || 0).toLocaleString() + " words. A backup was kept.");
+      $("#ch-count").textContent = "Words: " + (r.words || 0).toLocaleString() + " (saved)";
+      await show("chapters");
+    } catch (e) { say("Not saved: " + e.message, "error"); }
+  };
+  ta.focus();
+}
+
+function renderOutputFiles(files, newRels) {
+  const el = $("#files");
+  if (!el) return;
+  const fresh = new Set(newRels || []);
+  if (!files || !files.length) {
+    el.innerHTML = `<p class="dash-note">Nothing in the output folder yet. Build the book or run a tool from this page.</p>`;
+    return;
+  }
+  const rows = files.map(f => {
+    const label = f.rel && f.rel !== ("output/" + f.name) ? f.rel.replace(/^output\//, "") : f.name;
+    const badge = fresh.has(f.rel) ? ' <span class="pill ok">new</span>' : "";
+    return `<tr><td><a href="${fileHref(f.rel)}" download>${esc(label)}</a>${badge}</td><td>${esc(fmtBytes(f.size_bytes))}</td><td>${esc(fmtDate(f.modified))}</td></tr>`;
+  }).join("");
+  el.innerHTML = `<div class="table-scroll"><table>
+    <thead><tr><th scope="col">File</th><th scope="col">Size</th><th scope="col">Date</th></tr></thead>
+    <tbody>${rows}</tbody></table></div>`;
+}
+
+async function refreshOutputFiles(newRels) {
+  try {
+    const s = await api("/api/status?path=" + encodeURIComponent(proj));
+    let neu = newRels;
+    if (!neu) {
+      try {
+        const job = await api("/api/job");
+        if (job && job.done && job.new_files) neu = job.new_files;
+      } catch (_) {}
+    }
+    renderOutputFiles(s.output_files || [], neu || []);
+  } catch (e) {
+    const el = $("#files");
+    if (el) el.innerHTML = `<p class="dash-note">Couldn't list files: ${esc(e.message)}</p>`;
+  }
+}
+
+function jobLabel(name) {
+  return String(name || "a task").replace(/-/g, " ");
+}
+
+function syncJobBusy(name) {
+  window.__jobBusy = name || null;
+  const sel = ".starts-job, [data-a], [data-g], #arc-go, #cv-go, #pv-build, #pv-rebuild, #s, #serial-export, #h, #d, #r, #fix-rebuild";
+  $$(sel).forEach(b => { b.disabled = !!window.__jobBusy; });
+  const main = $("#main");
+  if (main && window.__jobBusy && !main.querySelector(".job-wait")) {
+    const p = document.createElement("p");
+    p.className = "job-wait dash-note";
+    main.insertBefore(p, main.firstChild);
+  }
+  $$(".job-wait").forEach(el => {
+    if (window.__jobBusy) {
+      el.hidden = false;
+      el.textContent = "Waiting for the current task (" + jobLabel(window.__jobBusy) + ") to finish.";
+    } else {
+      el.hidden = true;
+    }
+  });
+}
+
+async function attachRunningJob(opts) {
+  const quiet = opts && opts.quiet;
+  try {
+    const r = await api("/api/job");
+    if (!r || !r.job || r.done) {
+      if (!window.__jobWatch) syncJobBusy(null);
+      return;
+    }
+    syncJobBusy(r.name || "task");
+    if (window.__jobWatch) return;
+    if (!quiet) {
+      say("Still running" + (r.name ? ": " + r.name : "..."));
+      setLogOpen(true);
+      if ($("#logtext")) $("#logtext").textContent = r.log || "Running...";
+    }
+    window.__jobWatch = watchJob(r, log => { const el = $("#logtext"); if (el) el.textContent = log || "Running..."; })
+      .then(async done => {
+        window.__jobWatch = null;
+        if ($("#logtext") && done && (done.log || done.error)) {
+          $("#logtext").textContent = done.log || (done.error ? ("Error: " + done.error) : "(no output)");
+        }
+        if (!quiet) {
+          if (done && done.code == 0) say("Finished: " + (done.name || "task"));
+          else if (done) say("Finished with problems: " + (done.name || "task") + (done.error ? " — " + done.error : ""), "error");
+        }
+        syncJobBusy(null);
+        await refreshOutputFiles((done && done.new_files) || []);
+      })
+      .catch(() => { window.__jobWatch = null; syncJobBusy(null); });
+  } catch (_) {}
+}
+
+async function resumeJobIfRunning() {
+  await attachRunningJob({ quiet: false });
+}
+
+function openFix(id) {
+  if (id === "cover-ratio") return openCoverRatioFix();
+  say("This check doesn't have an automatic fix yet.");
+}
+
+function setupFixModal() {
+  const dlg = $("#fix-modal");
+  if (!dlg || dlg.dataset.ready) return;
+  dlg.dataset.ready = "1";
+  $("#fix-cancel").onclick = () => dlg.close();
+}
+
+async function openCoverRatioFix() {
+  setupFixModal();
+  const dlg = $("#fix-modal");
+  const body = $("#fix-body");
+  const useBtn = $("#fix-use"), rebuildBtn = $("#fix-rebuild");
+  useBtn.hidden = true; rebuildBtn.hidden = true;
+  body.innerHTML = "<p>Making a taller cover that matches what KDP wants. The original file is kept.</p>";
+  dlg.showModal();
+  try {
+    const r = await api("/api/cover", { path: proj, action: "fit-kdp" });
+    if (!r.ok) throw new Error(r.error || "Could not adjust the cover.");
+    body.innerHTML = `<p>Here's a taller version at ${r.width} × ${r.height} px. The original file is unchanged; this new file is <code>${esc(r.rel)}</code>.</p>
+      <div class="fix-compare">
+        <figure><img src="${fileHref(r.src)}&amp;v=${Date.now()}" alt="Current cover"><figcaption>Current</figcaption></figure>
+        <figure><img src="${fileHref(r.rel)}&amp;v=${Date.now()}" alt="Adjusted cover"><figcaption>Adjusted for KDP</figcaption></figure>
+      </div>`;
+    useBtn.hidden = false;
+    useBtn.onclick = async () => {
+      try {
+        const d = await api("/api/settings?path=" + encodeURIComponent(proj));
+        d.cover = r.rel;
+        await api("/api/settings", { path: proj, data: d });
+        body.innerHTML = `<p>This book now uses <code>${esc(r.rel)}</code>. The previous cover file is still in the folder. Rebuild the EPUB so the new cover is in the file you upload.</p>`;
+        useBtn.hidden = true;
+        rebuildBtn.hidden = false;
+        say("Cover updated. Rebuild the EPUB to include it.");
+      } catch (e) { say("Could not update the cover setting: " + e.message, "error"); }
+    };
+    rebuildBtn.onclick = async () => {
+      dlg.close();
+      await runAct("build");
+      await show("dashboard");
+    };
+  } catch (e) {
+    body.innerHTML = `<p class="status fail">${esc(e.message)}</p>`;
+    useBtn.hidden = true;
+  }
+}
+
+
+async function copyText(text) {
+  const s = String(text || "");
+  if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(s);
+  else throw new Error("clipboard is not available");
+}
+
+async function copyChapterBody(ch) {
+  const html = String(ch.body || "");
+  const plain = String(ch.plain || html);
+  if (ch.fmt === "html" && navigator.clipboard && window.ClipboardItem && navigator.clipboard.write) {
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([plain], { type: "text/plain" }),
+      })]);
+      return;
+    } catch (_) { /* fall back to plain text */ }
+  }
+  await copyText(ch.fmt === "html" ? html : plain);
+}
+
 function setLogOpen(open) {
   const dock = $("#logdock");
   dock.classList.toggle("collapsed", !open);
@@ -1720,6 +2198,7 @@ function setLogOpen(open) {
 }
 
 async function runAct(a, opt) {
+  syncJobBusy(a);
   say("Running " + a + "...");
   setLogOpen(true);
   $("#logtext").textContent = "Running...";
@@ -1727,15 +2206,18 @@ async function runAct(a, opt) {
   const [act, o] = map[a] || [a, {}];
   try {
     const start = await api("/api/run", { path: proj, action: act, options: { ...o, ...(opt || {}) } });
-    const r = await watchJob(start, log => { $("#logtext").textContent = log || "Running..."; });
-    $("#logtext").textContent = r.log || (r.error ? ("Error: " + r.error) : "(no output)");
+    const r = await watchJob(start, log => { const el = $("#logtext"); if (el) el.textContent = log || "Running..."; });
+    const logEl = $("#logtext");
+    if (logEl) logEl.textContent = r.log || (r.error ? ("Error: " + r.error) : "(no output)");
     if (r.code == 0) say("Finished: " + a);
     else say("Finished with problems: " + a + (r.error ? " — " + r.error : ""), "error");
-    const ul = $("#files");
-    if (ul) ul.innerHTML = (r.files || []).map(f => `<li><a href="/file?path=${encodeURIComponent(proj)}&rel=${encodeURIComponent(f)}&t=${T}" download>${esc(f)}</a></li>`).join("");
+    await refreshOutputFiles(r.new_files || []);
   } catch (e) {
-    $("#logtext").textContent = "Error: " + e.message;
+    const logEl = $("#logtext");
+    if (logEl) logEl.textContent = "Error: " + e.message;
     say("Error: " + e.message, "error");
+  } finally {
+    syncJobBusy(null);
   }
 }
 
@@ -1751,6 +2233,11 @@ $("#nav-backdrop").onclick = closeDrawer;
 $("#log-toggle").onclick = () => setLogOpen($("#logdock").classList.contains("collapsed"));
 setupBrowseModal();
 $("#quit-app").onclick = quitApp;
+window.addEventListener("beforeunload", e => {
+  if (!chapterDirty) return;
+  e.preventDefault();
+  e.returnValue = "";
+});
 document.addEventListener("pagehide", () => sendHeartbeat(true));
 document.addEventListener("pageshow", startHeartbeat);
 startHeartbeat();

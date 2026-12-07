@@ -49,7 +49,7 @@ ACTIONS = {  # action -> (argv builder, writes?)
     "grok": lambda p, o: ["grok", p, "--task", o.get("task", "listing"),
                           "-o", str(Path(p) / "output" / f"grok-{o.get('task', 'listing')}.md")],
     "serial-schedule": lambda p, o: ["serial", "schedule", p],
-    "serial-export": lambda p, o: ["serial", "export", p],
+    "serial-export": lambda p, o: ["serial", "export", p] + (["--platform", str(o["platform"])] if o.get("platform") else []),
     "backup": lambda p, o: ["backup", p],
     "snapshot": lambda p, o: ["snapshot", p, "-m", o.get("message") or "Manual snapshot (GUI)"],
     "history": lambda p, o: ["history", p],
@@ -318,10 +318,18 @@ def start_job(fn, *, name: str, argv: list[str] | None = None, book: str = "",
     with _JOBS_LOCK:
         busy = next((j for j in _JOBS.values() if not j["done"]), None)
         if busy:
-            raise ConfigError("Please wait, another task is still running.")
+            label = (busy.get("name") or "a task").replace("-", " ")
+            raise ConfigError(f"Another task is still running ({label}). Try again when it finishes.")
         job_id = secrets.token_urlsafe(12)
         job = {"id": job_id, "log": log, "code": None, "done": False, "result": None,
-               "files_root": Path(files_root) if files_root else None, "error": None, "name": name}
+               "files_root": Path(files_root) if files_root else None, "error": None, "name": name,
+               "files_before": {}}
+        if job["files_root"]:
+            try:
+                from .status import list_output_files
+                job["files_before"] = {f["rel"]: f["modified"] for f in list_output_files(job["files_root"])}
+            except Exception:
+                job["files_before"] = {}
         _JOBS[job_id] = job
         done_ids = [k for k, v in _JOBS.items() if v["done"]]
         for k in done_ids[:-_MAX_JOBS]:
@@ -388,15 +396,39 @@ def job_snapshot(job_id: str) -> dict | None:
             return None
         log = job["log"].getvalue()
         out = {"job": job_id, "running": not job["done"], "done": job["done"],
-               "code": job["code"], "log": log, "error": job.get("error")}
+               "code": job["code"], "log": log, "error": job.get("error"),
+               "name": job.get("name") or ""}
         if job["done"]:
             out["files"] = _list_job_files(job.get("files_root"))
+            root = job.get("files_root")
+            if root:
+                try:
+                    from .status import list_output_files
+                    now = list_output_files(root)
+                    before = job.get("files_before") or {}
+                    out["output_files"] = now
+                    out["new_files"] = [f["rel"] for f in now if f["rel"] not in before or f["modified"] > before[f["rel"]]]
+                except Exception:
+                    out["new_files"] = []
             if job.get("result") is not None:
                 out["result"] = job["result"]
                 if isinstance(job["result"], dict):
                     for k, v in job["result"].items():
                         out.setdefault(k, v)
         return out
+
+
+def current_job_snapshot() -> dict | None:
+    """The running job, or the most recent finished one."""
+    with _JOBS_LOCK:
+        running = [j for j in _JOBS.values() if not j["done"]]
+        if running:
+            jid = running[-1]["id"]
+        elif _JOBS:
+            jid = list(_JOBS.values())[-1]["id"]
+        else:
+            return None
+    return job_snapshot(jid)
 
 
 def wait_job(job_id: str, timeout: float = 60.0) -> dict:
@@ -920,10 +952,13 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 return S(200, {"ok": True, "waiting": waiting})
             if path == "/api/job":
                 jid = q.get("id") or (body or {}).get("id") or (body or {}).get("job") or ""
-                snap = job_snapshot(jid)
-                if not snap:
-                    return S(404, {"error": "no job with that id"})
-                return S(200, snap)
+                if jid:
+                    snap = job_snapshot(jid)
+                    if not snap:
+                        return S(404, {"error": "no job with that id"})
+                    return S(200, snap)
+                snap = current_job_snapshot()
+                return S(200, snap or {"job": None, "running": False, "done": True, "log": "", "new_files": []})
             if path == "/api/log":
                 from . import diaglog
                 if method == "POST" and (body or {}).get("action") == "open":
@@ -1128,6 +1163,9 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
 
                     job_id = start_job(fn, name="cover generate", book=str(pth), files_root=pth)
                     return S(200, {"job": job_id, "running": True})
+                if act == "fit-kdp":
+                    r = cv.fit_kdp_cover(book, use=False)
+                    return S(200, {**r, "state": cv.cover_state(load_config(pth))})
                 raise ConfigError(f"unknown cover action {act}")
             if path == "/api/preview":
                 from . import preview as pv
@@ -1147,6 +1185,23 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 typo = resolve(book, raw if raw is not None else {"theme": "classic"})
                 return S(200, {"html": preview_document(typo), "warnings": typo.warnings, "theme": typo.theme})
             p = project_dir(q.get("path") or body.get("path", ""))
+            if path == "/api/chapter":
+                from . import chapter_edit as che
+                book = load_config(p)
+                rel = q.get("rel") or (body or {}).get("rel") or (body or {}).get("file") or ""
+                act = (body or {}).get("action") or q.get("action") or ("save" if method == "POST" and (body or {}).get("text") is not None else "read")
+                if method != "POST" or act == "read":
+                    return S(200, che.read_chapter(book, rel))
+                if act == "open":
+                    return S(200, che.open_chapter(book, rel))
+                if act == "save" or (body or {}).get("text") is not None:
+                    return S(200, che.save_chapter(book, rel, str((body or {}).get("text") or "")))
+                raise ConfigError("unknown chapter action")
+            if path == "/api/serial":
+                from . import serial as sr
+                book = load_config(p)
+                plat = (q.get("platform") or (body or {}).get("platform") or "royalroad").strip() or "royalroad"
+                return S(200, sr.paste_pack(book, plat))
             if path == "/api/status":
                 return S(200, project_status(load_config(p)))
             if path == "/api/settings":

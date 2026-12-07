@@ -16,7 +16,7 @@ import urllib.request
 from datetime import datetime
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont, PngImagePlugin
+from PIL import Image, ImageDraw, ImageEnhance, ImageFilter, ImageFont, PngImagePlugin
 
 from .config import Book, ConfigError
 
@@ -171,6 +171,76 @@ def fit_cover(im: Image.Image, size) -> Image.Image:
     im = im.resize((int(im.width * s) + 1, int(im.height * s) + 1), Image.LANCZOS)
     x, y = (im.width - w) // 2, (im.height - h) // 2
     return im.crop((x, y, x + w, y + h))
+
+
+KDP_RATIO = EBOOK_RATIO  # 1.6
+KDP_MAX_EDGE = 10000
+KDP_MAX_WIDTH = 4000  # keep height = 1.6 * width under KDP's 10,000 px cap
+
+
+def kdp_fit_size(width: int, height: int) -> tuple[int, int]:
+    """Canvas size for a cover that is shorter than KDP's 1.6 ratio."""
+    if width >= EBOOK_SIZE[0]:
+        tw = min(int(width), KDP_MAX_WIDTH)
+        th = int(round(tw * KDP_RATIO))
+        if th > KDP_MAX_EDGE:
+            tw = int(KDP_MAX_EDGE / KDP_RATIO)
+            th = KDP_MAX_EDGE
+        return tw, th
+    return EBOOK_SIZE
+
+
+def fit_cover_to_kdp(im: Image.Image, size: tuple[int, int] | None = None) -> Image.Image:
+    """Place the art (fit to width, centered) on a taller KDP canvas with a blurred backdrop."""
+    im = im.convert("RGB")
+    tw, th = size or kdp_fit_size(im.width, im.height)
+    bg = fit_cover(im, (tw, th))
+    radius = max(16, min(tw, th) // 50)
+    bg = bg.filter(ImageFilter.GaussianBlur(radius=radius))
+    bg = ImageEnhance.Brightness(bg).enhance(0.75)
+    fg_w, fg_h = tw, int(round(im.height * (tw / im.width)))
+    fg = im.resize((fg_w, max(fg_h, 1)), Image.Resampling.LANCZOS if hasattr(Image, "Resampling") else Image.LANCZOS)
+    if fg_h > th:
+        top = (fg_h - th) // 2
+        fg = fg.crop((0, top, tw, top + th))
+        y = 0
+    else:
+        y = (th - fg_h) // 2
+    bg.paste(fg, (0, y))
+    return bg
+
+
+def _unique_beside(path: Path) -> Path:
+    if not path.exists():
+        return path
+    for i in range(2, 1000):
+        alt = path.with_name(f"{path.stem}-{i}{path.suffix}")
+        if not alt.exists():
+            return alt
+    raise ConfigError(f"could not find a free file name near {path.name}")
+
+
+def fit_kdp_cover(book: Book, use: bool = False) -> dict:
+    """Write a KDP-ratio JPEG beside the current cover. Never overwrites or deletes the original."""
+    src = book.cover
+    if not src or not Path(src).is_file():
+        raise ConfigError("This book has no cover file to adjust. Add a cover on the Cover page first.")
+    src = Path(src)
+    with Image.open(src) as raw:
+        src_im = raw.convert("RGB")
+        tw, th = kdp_fit_size(src_im.width, src_im.height)
+        out_im = fit_cover_to_kdp(src_im, (tw, th))
+    dest = _unique_beside(src.parent / f"cover-kdp-{tw}x{th}.jpg")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    out_im.save(dest, "JPEG", quality=95, dpi=(72, 72))
+    base = book.base.resolve()
+    rel = dest.resolve().relative_to(base).as_posix()
+    src_rel = src.resolve().relative_to(base).as_posix()
+    used = False
+    if use:
+        set_cover_key(book, rel)
+        used = True
+    return {"ok": True, "rel": rel, "src": src_rel, "width": tw, "height": th, "used": used}
 
 
 def _colors(theme: str, palette: tuple | None = None):

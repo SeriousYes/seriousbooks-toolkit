@@ -58,6 +58,17 @@
     </div>
   </form>
 </dialog>
+<dialog id="fix-modal" class="modal modal-wide" aria-labelledby="fix-title">
+  <div class="modal-card">
+    <h2 id="fix-title">Adjust cover for KDP</h2>
+    <div id="fix-body"><p>Working…</p></div>
+    <div class="modal-actions">
+      <button type="button" class="btn secondary" id="fix-cancel">Cancel</button>
+      <button type="button" class="btn primary" id="fix-use" hidden>Use this cover</button>
+      <button type="button" class="btn primary" id="fix-rebuild" hidden>Rebuild EPUB</button>
+    </div>
+  </div>
+</dialog>
 <script>
 const T="__TOKEN__";
 /*__JS__*/

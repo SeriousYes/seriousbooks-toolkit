@@ -25,6 +25,7 @@ FORMISH = re.compile(r"(subscribe|signup|sign-up|newsletter|mailchi\.mp|forms\.|
 class Finding:
     level: str  # error | warn | info
     msg: str
+    fix: str | None = None  # id of an automatic fix the GUI/CLI can offer, if any
 
     def __str__(self):
         return f"{self.level.upper():5} {self.msg}"
@@ -95,9 +96,13 @@ def check_cover(data: bytes, size: int) -> list[Finding]:
         if h > 10000 or w > 10000:
             out.append(Finding("error", f"cover is {w}x{h}px; KDP maximum is 10,000 px on either side"))
         if h / w < 1.6:
-            out.append(Finding("warn", f"cover is {w}x{h}px, a {h / w:.2f}:1 height-to-width ratio; KDP wants at least 1.6:1. "
-                               "Fix: re-export the cover 1600 px wide x 2560 px high (KDP's ideal 2560x1600, 1.6:1), "
-                               "or run `seriousbooks cover <project>` to generate one at that size"))
+            out.append(Finding(
+                "warn",
+                f"the cover is {w} x {h} px (width x height), shorter than KDP wants. "
+                "KDP's ideal is 1600 px wide by 2560 px tall (height 1.6 times the width). "
+                "Re-export the cover at 1600 x 2560, or use the Cover page to make one.",
+                fix="cover-ratio",
+            ))
         if (w, h) != (1600, 2560) and not any(f.level == "error" for f in out):
             out.append(Finding("info", f"cover is {w}x{h}px; ideal is 1600x2560 (2500 px high also fine)"))
     if info["mode"] == "cmyk":

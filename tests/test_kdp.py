@@ -25,7 +25,7 @@ def test_cover_ideal_has_no_findings():
 def test_cover_too_small_and_bad_ratio():
     f = kdp.check_cover(jpeg((500, 700)), 1000)
     assert any(x.level == "error" and "minimum" in x.msg for x in f)
-    assert any(x.level == "warn" and "ratio" in x.msg for x in f)
+    assert any(x.level == "warn" and x.fix == "cover-ratio" and "shorter than KDP" in x.msg for x in f)
 
 
 def test_cover_cmyk_gray_png():
