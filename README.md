@@ -6,6 +6,8 @@
 
 A universal open-source author toolkit: draft checks to KDP-ready EPUB and print.
 
+**Help wiki:** [github.com/SeriousYes/seriousbooks-toolkit/wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki) — short help pages for every part of the app, with screenshots.
+
 **User guide:** [docs/USER-GUIDE.md](docs/USER-GUIDE.md) — a walkthrough of the app for authors, with screenshots (Windows install, books, covers, Grok, Serial, and more).
 
 Source: [github.com/SeriousYes/seriousbooks-toolkit](https://github.com/SeriousYes/seriousbooks-toolkit).
@@ -652,6 +654,7 @@ Questions, feedback, bug reports and ideas for new features are welcome:
 - GitHub: [github.com/SeriousYes](https://github.com/SeriousYes)
 - Bugs and feature requests: [github.com/SeriousYes/seriousbooks-toolkit/issues](https://github.com/SeriousYes/seriousbooks-toolkit/issues)
 - Email: [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com)
+- Help wiki: [github.com/SeriousYes/seriousbooks-toolkit/wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki)
 
 ## License
 

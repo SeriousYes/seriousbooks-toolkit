@@ -6,6 +6,8 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 
 **Version described here:** 0.15.0
 
+**Help wiki:** shorter help pages for every part of the app are on the [wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki).
+
 ## Contents
 
 - [What the toolkit does](#what-the-toolkit-does)
@@ -646,4 +648,4 @@ SeriousBooks Toolkit is free and MIT licensed, copyright Yes Serious. Optional d
 
 ## Contact
 
-To reach the author, Yes Serious: X [@Seriousyes](https://x.com/Seriousyes), Instagram [@yes.serious](https://www.instagram.com/yes.serious/), GitHub [github.com/SeriousYes](https://github.com/SeriousYes), email [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com). For bugs and feature requests use [the issue tracker](https://github.com/SeriousYes/seriousbooks-toolkit/issues). The same links are on the GUI **About** page under **Contact the author**. Links open in your normal web browser.
+To reach the author, Yes Serious: X [@Seriousyes](https://x.com/Seriousyes), Instagram [@yes.serious](https://www.instagram.com/yes.serious/), GitHub [github.com/SeriousYes](https://github.com/SeriousYes), email [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com). For bugs and feature requests use [the issue tracker](https://github.com/SeriousYes/seriousbooks-toolkit/issues). Help pages are on the [wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki). The same links are on the GUI **About** page under **Contact the author**. Links open in your normal web browser.

@@ -895,3 +895,5 @@ details.diff-file > summary { cursor: pointer; }
 .md-view table { border-collapse: collapse; margin: .5em 0; }
 .md-view th, .md-view td { border: 1px solid var(--border, #ddd); padding: .3em .6em; text-align: left; }
 .md-view pre { white-space: pre-wrap; }
+
+.sidebar-foot .help-link { display: block; text-align: center; margin-bottom: .4rem; text-decoration: none; }
