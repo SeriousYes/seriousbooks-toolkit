@@ -463,6 +463,9 @@ events:                        # story moments for the timeline
 
 The GUI has a **Codex** page with search, a per-entry chapter list with an **Edit chapter** button, a timeline and exports (`output/codex.md`, `output/codex.csv`). `--import-bible` adds characters and places from `output/grok-bible.md` or `dramatis_personae` without overwriting your entries. See the [User Guide](docs/USER-GUIDE.md#codex-names-places-and-a-timeline).
 
+
+On a name in the Codex page you can edit the **Name**, **Type**, **Also called** and **Notes** (saved in `codex.yaml`; mentions, list and timeline refresh straight away). **Rename in all chapters...** previews every whole-word, case-aware replacement in the chapter files, lets you untick chapters, and only changes them after you confirm, with backups in `output/.chapter-backups`; the old name stays as an alias unless you untick that. **Create dramatis personae from codex** writes `back/dramatis-personae.md` from the entries you tick (or adds only the missing names to an existing file). Name finding also ignores pronouns and contractions such as "I'm" and possessive "'s", so "I'm Mira Solenne" and "Mira Solenne's" are counted as Mira Solenne.
+
 ## Front and back matter and master defaults
 
 In the GUI's **Book settings**, each front/back matter page shows where its words come from (a file in your book, a master page, or generated from a `book.yaml` field). **Edit** opens the file; **Create from default** writes the current generated words into `front/<page>.md` or `back/<page>.md` and sets `sections.<page>.file` so the build uses it; **Use for all books** saves it in the master folder. The build honours `sections.<page>.file` for copyright, dedication, epigraph, dramatis personae, glossary, about the author and the other file-capable pages.

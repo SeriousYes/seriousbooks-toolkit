@@ -1343,6 +1343,9 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                 data = wr.check_book(book, include_fine=(q.get("fine") or "") == "1")
                 data["master"] = sm.state(book, ["writing_checks." + k for k in wr.DEFAULTS])
                 return S(200, data)
+            if path == "/api/codex/dramatis":
+                from . import codex as cx
+                return S(200, cx.dramatis_candidates(load_config(p), q.get("sort") or "first"))
             if path == "/api/codex/entry":
                 from . import codex as cx
                 return S(200, cx.mentions(load_config(p), q.get("name") or ""))
@@ -1358,6 +1361,19 @@ def new_handler(token: str, port_getter, life: GuiLife, httpd: ThreadingHTTPServ
                             al = [x.strip() for x in re.split(r"[,\n]", al) if x.strip()]
                         cx.update_entry(book, str(b.get("name") or ""), type=b.get("type"), aliases=al, notes=b.get("notes"),
                                         new_name=b.get("new_name"))
+                    elif act == "dramatis_candidates":
+                        return S(200, cx.dramatis_candidates(book, str(b.get("sort") or q.get("sort") or "first")))
+                    elif act == "dramatis_build":
+                        r = cx.dramatis_build(book, [str(x) for x in (b.get("names") or [])], str(b.get("sort") or "first"))
+                        return S(200, r)
+                    elif act in ("rename_preview", "rename_apply"):
+                        cs = bool(b.get("case_sensitive", True))
+                        if act == "rename_preview":
+                            return S(200, cx.rename_preview(book, str(b.get("name") or ""), str(b.get("new_name") or ""), case_sensitive=cs))
+                        rels = b.get("rels")
+                        return S(200, cx.rename_apply(book, str(b.get("name") or ""), str(b.get("new_name") or ""),
+                                                      rels=[str(x) for x in rels] if isinstance(rels, list) else None, case_sensitive=cs,
+                                                      keep_old_alias=bool(b.get("keep_old_alias", True)), confirm=bool(b.get("confirm"))))
                     elif act in ("ignore", "unignore"):
                         cx.ignore_name(book, str(b.get("name") or ""), undo=act == "unignore")
                     elif act == "merge":

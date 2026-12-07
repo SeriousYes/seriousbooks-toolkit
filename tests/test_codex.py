@@ -186,3 +186,25 @@ def test_the_prefix_is_merged_with_the_bare_name(bk):
     cx.update_entry(bk, "The Lamp", type="thing")
     e = by_name(cx.scan(bk))
     assert "Lamp" not in e and "Lamp" in e["The Lamp"]["aliases"]
+
+
+def test_contractions_and_possessives_do_not_make_extra_entries(tmp_path):
+    (tmp_path / "chapters").mkdir()
+    (tmp_path / "chapters" / "01.md").write_text("""# One
+
+I'm Mira Solenne, said the woman at the gate. I'd seen Mira Solenne before. I'll tell you about Mira Solenne.
+It's Mira Solenne again, and Mira Solenne's lantern was lit. Mira Solenne's coat was wet. He's Tomas Reed, and Tomas Reed's dog barked.
+We've heard of Tomas Reed. They're with Tomas Reed. The Mira Solenne affair. But Tomas Reed said nothing. Let's ask Tomas Reed.
+""", encoding="utf-8")
+    (tmp_path / "book.yaml").write_text(yaml.safe_dump({"title": "Contractions", "author": "Ann Invented", "profile": False}), encoding="utf-8")
+    names = {e["name"] for e in cx.scan(load_config(tmp_path / "book.yaml", use_profile=False))["entries"]}
+    assert "Mira Solenne" in names and "Tomas Reed" in names
+    assert not [n for n in names if "'" in n or "\u2019" in n or n.split()[0] in ("I'm", "It's", "He's", "We've", "They're", "Let's", "The", "But")]
+
+
+def test_clean_tokens_edges():
+    assert cx._clean_tokens("I\u2019m Mira Solenne") == ["Mira", "Solenne"]
+    assert cx._clean_tokens("Mira Solenne's") == ["Mira", "Solenne"]
+    assert cx._clean_tokens("Mr. Hobb") == ["Hobb"]
+    assert cx._clean_tokens("Jones") == ["Jones"]                 # ends in s but has no apostrophe
+    assert cx._clean_tokens("The") == []

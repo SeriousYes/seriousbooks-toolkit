@@ -870,3 +870,7 @@ html[data-theme="dark"] .tr-warn { background: #5a4310; }
 .goal-col { fill: #8fb8b3; }
 .goal-col.met { fill: var(--accent, #1f6f68); }
 .goal-target { stroke: #b8860b; stroke-dasharray: 4 3; stroke-width: 1.5; }
+.cx-rn-list { margin: .3rem 0 .6rem 1.2rem; padding: 0; }
+.cx-rn-list li { margin: .15rem 0; }
+.cx-rn-list mark { background: #ffe58a; color: inherit; }
+.codex-rename { margin: .8rem 0; }

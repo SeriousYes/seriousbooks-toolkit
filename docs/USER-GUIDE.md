@@ -242,6 +242,16 @@ Long books and serials need a list of who and what is where. **Codex** (in the l
 
 **Fixing the list.** On a name you can set its type, add other names it goes by (for example *Hobb* for *Old Hobb*), and add a note. **This isn't a name** hides a word that is not a name. **Count together with...** merges two spellings into one entry. **Add a name by hand** covers something the toolkit missed. All of this is saved in a plain file called `codex.yaml` in your book folder (the toolkit keeps a `.bak` copy when it changes). The toolkit never overwrites your corrections when it scans again.
 
+**Editing an entry.** When you click a name, the detail below the list has an **Edit this entry** form for the **Name**, **Type**, **Also called** (aliases) and **Notes**. **Save changes** writes it to `codex.yaml`; your chapters are not touched. The mentions below and the list and timeline are searched again straight away with the new name and aliases. If you rename an entry to a name that already exists, the two become one.
+
+**Rename in all chapters.** Open **Rename in all chapters...** in the entry, type the new name and press **Preview replacements**. You see every place the name appears, chapter by chapter, with what it would become. Only whole words are replaced ("Wren" does not change "Wrench"), and capital letters are matched exactly unless you untick **Match capital letters exactly** (then "MIRA" becomes the new name in capitals). Untick a chapter to leave it alone. Nothing changes until you press **Rename in the ticked chapters** and confirm; each changed chapter is backed up to `output/.chapter-backups` first. The codex entry is renamed too, and the old name stays as an alias unless you untick **Keep ... as an alias**. Word (.docx) chapters cannot be changed here; rename those in Word.
+
+![Editing a codex entry and previewing a rename in all chapters](images/codex-edit-rename.png)
+
+**Create dramatis personae from codex.** The button at the top of the Codex page opens a list of codex entries with tick boxes (characters are ticked by default; entries already in the dramatis personae are marked "already listed"). Choose the order: **First appearance** or **Alphabetical**. **Create dramatis personae** writes `back/dramatis-personae.md` with one line per name, `**Name**: note`, using the entry's note as a short description, points `sections.dramatis_personae.file` at it, turns the page on, and opens it in the editor. If a dramatis personae already exists as a file, the button is **Add missing names**: it adds only the ticked names that are not listed yet, at the end, and never changes text that is already there (a backup is kept). If the dramatis personae is generated from `book.yaml`, the new file starts with that text.
+
+![Choosing codex entries for the dramatis personae](images/codex-dramatis.png)
+
 **Timeline.** Switch to **Timeline** to see the book chapter by chapter: which names appear for the first time, the busiest names, and any story moments you tag yourself ("The lamp goes out"). Pick a chapter, type a short title and press **Add event**.
 
 ![The Codex timeline, with new names, tagged events and busiest names for each chapter](images/codex-timeline.png)

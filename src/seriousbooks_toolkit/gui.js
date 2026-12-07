@@ -2541,7 +2541,9 @@ grok:
           </span>
           ${data.bible_available ? `<button type="button" class="btn secondary" id="cx-import" title="Adds characters and places from your Grok series bible draft and dramatis_personae. Nothing is replaced.">Import from series bible (${data.bible_available})</button>` : ""}
           <button type="button" class="btn secondary" id="cx-export">Export codex.md and .csv</button>
+          <button type="button" class="btn secondary" id="cx-dram">Create dramatis personae from codex</button>
         </div>
+        <div id="cx-dram-box"></div>
         ${body}`;
       bind();
     };
@@ -2594,26 +2596,101 @@ grok:
       box.innerHTML = `<div class="card codex-detail"><h3>${esc(e.name)}</h3>
         <p class="dash-note">${e.count.toLocaleString()} mentions in ${e.spread} chapter${e.spread === 1 ? "" : "s"}${e.first ? ", first in chapter " + e.first + ", last in chapter " + e.last : ""}.</p>
         <div class="codex-edit">
+          <h4 style="margin:.2rem 0">Edit this entry</h4>
+          ${field("cx-name", "Name", e.name)}
           ${fieldSelect("cx-type", "Type", `<select id="cx-type">${Object.entries(TYPES).map(([k, l]) => `<option value="${k}"${k === e.type ? " selected" : ""}>${l}</option>`).join("")}</select>`)}
           ${field("cx-aliases", "Also called", e.aliases.join(", "), { placeholder: "other spellings, separated by commas" })}
           ${field("cx-notes", "Notes", e.notes, { placeholder: "anything you want to remember" })}
+          <p class="dash-note">Saving changes the codex list only (<code>codex.yaml</code>). Your chapters are not touched. After saving, the mentions below are searched again with the new name and aliases.</p>
           <div class="btn-row">
             <button type="button" class="btn primary" id="cx-save">Save changes</button>
             <button type="button" class="btn secondary" id="cx-ignore">This isn't a name</button>
             <select id="cx-merge-into" aria-label="Count together with"><option value="">Count together with\u2026</option>${others}</select>
             <button type="button" class="btn secondary" id="cx-merge">Merge</button>
           </div></div>
+        <details class="codex-rename" id="cx-rn"><summary><strong>Rename in all chapters\u2026</strong></summary>
+          <p class="dash-note">Replaces this name in the text of your chapter files. You see every replacement first and choose which chapters; nothing changes until you confirm. Each changed chapter is backed up to <code>output/.chapter-backups</code>. Only whole words are replaced (so "Wren" does not change "Wrench").</p>
+          <div class="codex-add">${field("cx-rn-new", "New name", "", { placeholder: "the new spelling" })}
+            <label class="check-line"><input type="checkbox" id="cx-rn-case" checked> Match capital letters exactly</label>
+            <label class="check-line"><input type="checkbox" id="cx-rn-alias" checked> Keep "${esc(e.name)}" as an alias in the codex</label>
+            <div class="btn-row"><button type="button" class="btn secondary" id="cx-rn-preview">Preview replacements</button></div></div>
+          <div id="cx-rn-out"></div></details>
         <h4>Where it appears</h4>
         <ul class="codex-mentions">${r.mentions.map(c => `<li><div><strong>Chapter ${c.index}: ${esc(c.title)}</strong> <span class="dash-note">${c.count} mention${c.count === 1 ? "" : "s"}</span>
           <button type="button" class="btn secondary" data-edit="${esc(c.rel)}">Edit chapter</button></div>
           ${c.snippets.map(sn => `<blockquote class="codex-snip">${esc(sn)}</blockquote>`).join("")}</li>`).join("") || `<li class="dash-note">Not mentioned in any chapter.</li>`}</ul></div>`;
-      box.querySelector("#cx-save").onclick = () => save({ action: "update", name: e.name, type: $("#cx-type").value, aliases: $("#cx-aliases").value, notes: $("#cx-notes").value }, "Saved to codex.yaml.").then(() => showDetail(e.name));
+      box.querySelector("#cx-save").onclick = async () => {
+        const nn = $("#cx-name").value.trim();
+        if (!nn) { say("The name cannot be empty.", "error"); return; }
+        await save({ action: "update", name: e.name, new_name: nn, type: $("#cx-type").value, aliases: $("#cx-aliases").value, notes: $("#cx-notes").value }, "Saved to codex.yaml.");
+        await showDetail(nn);
+      };
       box.querySelector("#cx-ignore").onclick = () => { if (confirm(`Stop listing "${e.name}"?`)) save({ action: "ignore", name: e.name }, `${e.name} is now ignored.`); };
       box.querySelector("#cx-merge").onclick = () => { const t = $("#cx-merge-into").value; if (t) save({ action: "merge", name: e.name, into: t }, `${e.name} is now counted with ${t}.`); };
       box.querySelectorAll("[data-edit]").forEach(b => { b.onclick = () => goChapter(b.dataset.edit); });
+      const rnOut = box.querySelector("#cx-rn-out");
+      box.querySelector("#cx-rn-preview").onclick = async () => {
+        const nn = $("#cx-rn-new").value.trim();
+        if (!nn) { say("Type the new name first.", "error"); return; }
+        let pv;
+        try { pv = await api("/api/codex", { path: proj, action: "rename_preview", name: e.name, new_name: nn, case_sensitive: $("#cx-rn-case").checked }); }
+        catch (er) { say("Error: " + er.message, "error"); return; }
+        const chs = pv.chapters.map(c => c.editable
+          ? `<details class="cx-rn-ch" open><summary><label class="check-line"><input type="checkbox" class="cx-rn-pick" data-rel="${esc(c.rel)}" checked> <strong>Chapter ${c.index}</strong> \u2014 ${esc(c.file)} (${c.count})</label></summary>
+              <ul class="cx-rn-list">${c.matches.map(mm => `<li>${esc(mm.before).replace(esc(mm.found), "<mark>" + esc(mm.found) + "</mark>")} <span class="dash-note">\u2192 ${esc(mm.becomes)}</span></li>`).join("")}${c.count > c.matches.length ? `<li class="dash-note">\u2026 and ${c.count - c.matches.length} more</li>` : ""}</ul></details>`
+          : `<p class="dash-note">Chapter ${c.index} \u2014 ${esc(c.file)} is a Word file, so it cannot be changed here. Rename it in Word.</p>`).join("");
+        rnOut.innerHTML = pv.total
+          ? `<p><strong>${pv.total} replacement${pv.total === 1 ? "" : "s"}</strong> of "${esc(pv.old)}" with "${esc(pv.new)}".</p>${chs}
+             <div class="btn-row"><button type="button" class="btn primary" id="cx-rn-go">Rename in the ticked chapters</button></div>`
+          : `<p class="dash-note">"${esc(pv.old)}" does not appear in any chapter file.</p>`;
+        const go = rnOut.querySelector("#cx-rn-go");
+        if (go) go.onclick = async () => {
+          const rels = [...rnOut.querySelectorAll(".cx-rn-pick:checked")].map(x => x.dataset.rel);
+          if (!rels.length) { say("Tick at least one chapter.", "error"); return; }
+          if (!confirm(`Replace "${pv.old}" with "${pv.new}" in ${rels.length} chapter${rels.length === 1 ? "" : "s"}? Backups are kept in output/.chapter-backups.`)) return;
+          try {
+            const res = await api("/api/codex", { path: proj, action: "rename_apply", name: e.name, new_name: pv.new, rels, case_sensitive: $("#cx-rn-case").checked,
+              keep_old_alias: $("#cx-rn-alias").checked, confirm: true });
+            say(`Renamed ${res.total} place${res.total === 1 ? "" : "s"} in ${res.changed.length} chapter${res.changed.length === 1 ? "" : "s"}. Backups are in output/.chapter-backups.`);
+            await load(); render(); await showDetail(pv.new);
+          } catch (er) { say("Error: " + er.message, "error"); }
+        };
+      };
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+    };
+    const dramatisPanel = async () => {
+      const box = $("#cx-dram-box");
+      let sort = localStorage.getItem("cx-dram-sort") === "alpha" ? "alpha" : "first";
+      let cd;
+      const draw = async () => {
+        try { cd = await api("/api/codex/dramatis?path=" + encodeURIComponent(proj) + "&sort=" + sort); }
+        catch (e) { box.innerHTML = `<p class="status fail">${esc(e.message)}</p>`; return; }
+        const ex = cd.existing;
+        const exists = ex.kind === "file";
+        box.innerHTML = `<div class="card"><h3>${exists ? "Add missing names to the dramatis personae" : "Create dramatis personae from codex"}</h3>
+          <p class="dash-note">${exists ? `The dramatis personae is in <code>${esc(ex.rel)}</code>. Names already listed there are marked; the others can be added at the end. Nothing already written is changed (a backup is kept).` : ex.kind === "config" ? "The dramatis personae is generated from <code>book.yaml</code>. A file <code>back/dramatis-personae.md</code> will be written with that text first, then the names you tick, and the build will use the file." : "A new file <code>back/dramatis-personae.md</code> will be written with the names you tick, and the page is turned on."} Each line is <code>**Name**: note</code>, using the entry's note as a short description.</p>
+          <label class="field short"><span>Order</span><select id="cx-dram-sort"><option value="first"${sort === "first" ? " selected" : ""}>First appearance</option><option value="alpha"${sort === "alpha" ? " selected" : ""}>Alphabetical</option></select></label>
+          <table class="section-table"><thead><tr><th scope="col">Include</th><th scope="col">Name</th><th scope="col">Type</th><th scope="col">First chapter</th><th scope="col">Note (used as description)</th></tr></thead>
+          <tbody>${cd.entries.map(e => `<tr><td><input type="checkbox" class="cx-dram-pick" data-name="${esc(e.name)}"${e.default ? " checked" : ""}${e.already ? " disabled" : ""} aria-label="Include ${esc(e.name)}"></td>
+            <td>${esc(e.name)}${e.already ? ' <span class="dash-note">(already listed)</span>' : ""}</td><td>${esc(TYPES[e.type] || e.type)}</td><td>${e.first || "\u2014"}</td><td>${esc(e.notes)}</td></tr>`).join("") || `<tr><td colspan="5" class="dash-note">The codex has no entries yet.</td></tr>`}</tbody></table>
+          <div class="btn-row"><button type="button" class="btn primary" id="cx-dram-go">${exists ? "Add ticked names" : "Create dramatis personae"}</button> <button type="button" class="btn secondary" id="cx-dram-cancel">Close</button></div></div>`;
+        $("#cx-dram-sort").onchange = e => { sort = e.target.value; localStorage.setItem("cx-dram-sort", sort); draw(); };
+        $("#cx-dram-cancel").onclick = () => { box.innerHTML = ""; };
+        $("#cx-dram-go").onclick = async () => {
+          const names = [...box.querySelectorAll(".cx-dram-pick:checked")].map(x => x.dataset.name);
+          if (!names.length) { say("Tick at least one name.", "error"); return; }
+          try {
+            const r = await api("/api/codex", { path: proj, action: "dramatis_build", names, sort });
+            say(r.created ? `Created ${r.rel} with ${r.added} name${r.added === 1 ? "" : "s"}.` : r.added ? `Added ${r.added} name${r.added === 1 ? "" : "s"} to ${r.rel}.` : "All the ticked names were already listed.");
+            await editChapter(r.rel, "codex");
+          } catch (e) { say("Error: " + e.message, "error"); }
+        };
+      };
+      await draw();
       box.scrollIntoView({ behavior: "smooth", block: "nearest" });
     };
     const bind = () => {
+      const db = $("#cx-dram"); if (db) db.onclick = dramatisPanel;
       $("#cx-q").oninput = ev => { q = ev.target.value; const pos = ev.target.selectionStart; render(); const el = $("#cx-q"); el.focus(); el.setSelectionRange(pos, pos); };
       $("#cx-kind").onchange = ev => { kind = ev.target.value; render(); };
       $("#cx-names").onclick = () => { view = "names"; localStorage.setItem("codex-view", view); render(); };

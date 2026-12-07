@@ -92,14 +92,35 @@ def _at_sentence_start(text: str, pos: int) -> bool:
     return i < 0 or text[i] in ".!?\u2026:\n"
 
 
+# pronouns and their contractions ("I'm", "It's", "We've") and sentence-start function words never belong in a name
+_APOS = "['\u2019]"
+_CONTRACTION = re.compile(rf"^(?:i|you|he|she|it|we|they|that|there|here|who|what|let){_APOS}(?:m|d|ll|ve|re|s)$", re.I)
+_POSSESSIVE = re.compile(rf"{_APOS}s$", re.I)
+
+
+def _is_edge_word(tok: str) -> bool:
+    """A word that may not start or end a name: a stop word, a title, or a contraction like I'm."""
+    t = tok.lower().replace("\u2019", "'")
+    return t in STOP or t in TITLES or bool(_CONTRACTION.match(t)) or t in ("i'm", "i'd", "i'll", "i've")
+
+
+def _strip_possessive(tok: str) -> str:
+    """"Mira's" -> "Mira". A name that merely ends in s (no apostrophe) is left alone."""
+    core = _POSSESSIVE.sub("", tok)
+    return core if len(core) >= 2 else tok
+
+
 def _clean_tokens(m: str) -> list[str]:
     toks = re.sub(r"\.", "", m).split()
-    while toks and toks[0].lower() in TITLES:
+    while toks and _is_edge_word(toks[0]):
         toks = toks[1:]
     while toks and toks[0].lower() in STOP:
         toks = toks[1:]
-    while toks and toks[-1].lower() in STOP:
+    while toks and _is_edge_word(toks[-1]):
         toks = toks[:-1]
+    if toks:
+        toks[-1] = _strip_possessive(toks[-1])
+        toks[0] = _strip_possessive(toks[0]) if len(toks) == 1 else toks[0]
     return toks
 
 
@@ -344,8 +365,15 @@ def update_entry(book: Book, name: str, *, type: str | None = None, aliases: lis
         ent["aliases"] = [_slug(a) for a in aliases if a.strip()]
     if notes is not None:
         ent["notes"] = notes.strip()
-    if new_name and _slug(new_name):
-        ent["name"] = _slug(new_name)
+    if new_name and _slug(new_name) and _slug(new_name) != ent["name"]:
+        target = next((x for x in data["entries"] if x is not ent and x["name"].lower() == _slug(new_name).lower()), None)
+        if target is not None:                  # renaming onto an entry that already exists: the two become one
+            data["entries"].remove(ent)
+            target["aliases"] = sorted(set(target["aliases"]) | set(ent["aliases"]) | {ent["name"]} - {target["name"]})
+            target["notes"] = target["notes"] or ent["notes"]
+            target["type"] = target["type"] or ent["type"]
+        else:
+            ent["name"] = _slug(new_name)
     save_codex(book, data)
 
 
@@ -481,3 +509,186 @@ def write_exports(book: Book, out_dir: Path | None = None, data: dict | None = N
     md.write_text(to_markdown(book, data), encoding="utf-8")
     cs.write_text(to_csv(data), encoding="utf-8", newline="")
     return [md, cs]
+
+
+# ---- renaming a name in the chapters -------------------------------------------------------------------------------
+def _rename_pattern(old: str, case_sensitive: bool) -> re.Pattern:
+    return re.compile(r"(?<![A-Za-z\u00c0-\u024f])" + re.escape(old) + r"(?![A-Za-z\u00c0-\u024f])", 0 if case_sensitive else re.I)
+
+
+def _match_case(found: str, new: str, old: str) -> str:
+    """Keep the capitalisation the author used: ALL CAPS stays all caps, lower case stays lower case."""
+    if found == old:
+        return new
+    if found.isupper() and len(found) > 1:
+        return new.upper()
+    if found.islower():
+        return new.lower()
+    if found[:1].islower() and new[:1].isupper():
+        return new[:1].lower() + new[1:]
+    return new
+
+
+def _context(text: str, a: int, b: int, width: int = 45) -> str:
+    s, e = max(0, a - width), min(len(text), b + width)
+    while 0 < s < a and not text[s - 1].isspace():
+        s += 1
+    while b < e < len(text) and not text[e].isspace():
+        e -= 1
+    seg = re.sub(r"\s+", " ", text[s:e]).strip()
+    return ("\u2026" if s > 0 else "") + seg + ("\u2026" if e < len(text) else "")
+
+
+def rename_preview(book: Book, old: str, new: str, *, case_sensitive: bool = True) -> dict:
+    """Every place `old` appears in the chapter files, with what it would become. Nothing is changed."""
+    from .wordcount import book_files
+    old, new = _slug(old), _slug(new)
+    if not old or not new:
+        raise ConfigError("Give the current name and the new name.")
+    if old == new:
+        raise ConfigError("The new name is the same as the current one.")
+    pat = _rename_pattern(old, case_sensitive)
+    chapters = []
+    for i, f in enumerate(book_files(book), 1):
+        rel = f.resolve().relative_to(book.base.resolve()).as_posix()
+        editable = f.suffix.lower() in (".md", ".txt", ".markdown")
+        if not editable:
+            chapters.append({"index": i, "rel": rel, "file": f.name, "editable": False, "count": 0, "matches": []})
+            continue
+        text = f.read_text(encoding="utf-8")
+        ms = [{"before": _context(text, m.start(), m.end()), "found": m.group(0), "becomes": _match_case(m.group(0), new, old)} for m in pat.finditer(text)]
+        if ms:
+            chapters.append({"index": i, "rel": rel, "file": f.name, "editable": True, "count": len(ms), "matches": ms[:60]})
+    return {"old": old, "new": new, "chapters": chapters, "total": sum(c["count"] for c in chapters)}
+
+
+def rename_apply(book: Book, old: str, new: str, *, rels: list[str] | None = None, case_sensitive: bool = True,
+                 keep_old_alias: bool = True, confirm: bool = False) -> dict:
+    """Replace `old` with `new` in the chosen chapter files (all when `rels` is None) and update the codex entry.
+    Nothing happens unless `confirm` is True. Each changed chapter is backed up to output/.chapter-backups first."""
+    from .chapter_edit import backup_chapter, resolve_chapter
+    if not confirm:
+        raise ConfigError("Renaming changes your chapter files. Look at the preview first and confirm.")
+    prev = rename_preview(book, old, new, case_sensitive=case_sensitive)
+    old, new = prev["old"], prev["new"]
+    pat = _rename_pattern(old, case_sensitive)
+    want = None if rels is None else {r.replace("\\", "/") for r in rels}
+    changed = []
+    for c in prev["chapters"]:
+        if not c["editable"] or (want is not None and c["rel"] not in want) or not c["count"]:
+            continue
+        path = resolve_chapter(book, c["rel"])
+        text = path.read_text(encoding="utf-8")
+        new_text, n = pat.subn(lambda m: _match_case(m.group(0), new, old), text)
+        if n:
+            backup_chapter(book, path)
+            path.write_text(new_text, encoding="utf-8")
+            changed.append({"rel": c["rel"], "count": n})
+    # the codex entry: the new name, with the old one kept as an alias unless the author unticked that
+    data = load_codex(book)
+    ent = next((e for e in data["entries"] if e["name"].lower() == old.lower()), None)
+    if ent is None:
+        ent = {"name": old, "type": "", "aliases": [], "notes": ""}
+        data["entries"].append(ent)
+    other = next((e for e in data["entries"] if e is not ent and e["name"].lower() == new.lower()), None)
+    if other is not None:                     # the new name already has its own entry: merge into it
+        data["entries"].remove(ent)
+        ent = other
+    ent["name"] = new
+    aliases = [a for a in ent["aliases"] if a.lower() != new.lower()]
+    if keep_old_alias and old.lower() != new.lower() and old.lower() not in {a.lower() for a in aliases}:
+        aliases.append(old)
+    ent["aliases"] = aliases
+    save_codex(book, data)
+    return {"changed": changed, "total": sum(c["count"] for c in changed), "name": new, "old": old}
+
+
+# ---- dramatis personae from the codex ------------------------------------------------------------------------------
+def _dramatis_state(book: Book) -> dict:
+    """Where the dramatis personae lives: {kind: file|config|none, path, rel}."""
+    from . import matter
+    info = matter.describe(book).get("dramatis_personae") or {}
+    rel = info.get("path") or ""
+    kind = info.get("kind")
+    if kind == "file" and rel and (book.base / rel).is_file():
+        return {"kind": "file", "rel": rel, "editable": bool(info.get("editable"))}
+    if kind == "config":
+        return {"kind": "config", "rel": ""}
+    return {"kind": "none", "rel": ""}
+
+
+def dramatis_candidates(book: Book, sort: str = "first") -> dict:
+    data = scan(book)
+    rows = [e for e in data["entries"]]
+    if sort == "alpha":
+        rows.sort(key=lambda e: e["name"].lower().removeprefix("the "))
+    else:
+        rows.sort(key=lambda e: (e["first"] or 10 ** 6, e["name"].lower()))
+    st = _dramatis_state(book)
+    listed = ""
+    if st["kind"] == "file":
+        listed = (book.base / st["rel"]).read_text(encoding="utf-8")
+    elif st["kind"] == "config":
+        items = (book.spec("dramatis_personae") or {}).get("items") or []
+        listed = "\n".join(x if isinstance(x, str) else f"{x.get('name', '')}: {x.get('description', '')}" for x in items)
+    out = []
+    for e in rows:
+        names = [e["name"]] + list(e["aliases"])
+        already = any(re.search(r"(?<![A-Za-z\u00c0-\u024f])" + re.escape(n) + r"(?![A-Za-z\u00c0-\u024f])", listed, re.I) for n in names if n)
+        out.append({"name": e["name"], "type": e["type"], "notes": e["notes"], "first": e["first"], "count": e["count"],
+                    "default": e["type"] == "character" and not already, "already": already})
+    return {"entries": out, "existing": st, "sort": sort}
+
+
+def _entry_line(e: dict) -> str:
+    return f"**{e['name']}**" + (f": {e['notes']}" if e.get("notes") else "")
+
+
+def dramatis_build(book: Book, names: list[str], sort: str = "first") -> dict:
+    """Create the dramatis personae file from the chosen codex entries, or add the missing ones to the existing file.
+    Existing text is never overwritten (a backup is kept before anything is appended)."""
+    from . import matter
+    from .chapter_edit import backup_chapter
+    cand = dramatis_candidates(book, sort)
+    want = {n.lower() for n in names}
+    chosen = [e for e in cand["entries"] if e["name"].lower() in want and not e["already"]]
+    if not chosen:
+        raise ConfigError("Tick at least one name to include.")
+    st = cand["existing"]
+    if st["kind"] == "file":
+        if not st["editable"]:
+            raise ConfigError(f"{st['rel']} is not a text file, so names cannot be added to it here.")
+        path = book.base / st["rel"]
+        missing = chosen
+        if not missing:
+            return {"rel": st["rel"], "added": 0, "created": False}
+        backup_chapter(book, path)
+        text = path.read_text(encoding="utf-8")
+        add = "\n\n".join(_entry_line(e) for e in missing)
+        path.write_text(text.rstrip("\n") + "\n\n" + add + "\n", encoding="utf-8")
+        return {"rel": st["rel"], "added": len(missing), "created": False}
+    # no file yet: write one holding what the page shows today (if the page is generated from book.yaml) plus the chosen names
+    folder = book.base / "back"
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / "dramatis-personae.md"
+    if target.exists():
+        raise ConfigError("back/dramatis-personae.md already exists; use Edit on it, or name it in book.yaml (sections.dramatis_personae.file).")
+    parts = []
+    if st["kind"] == "config":
+        cur = matter.default_text(book, "dramatis_personae").strip()
+        if cur:
+            parts.append(cur)
+    parts.append("\n\n".join(_entry_line(e) for e in chosen))
+    target.write_text("\n\n".join(parts) + "\n", encoding="utf-8")
+    from .gui import read_settings, write_settings
+    data = read_settings(book.base)
+    secs = data.get("sections")
+    secs = dict(secs) if isinstance(secs, dict) else {}
+    cur = secs.get("dramatis_personae")
+    cur = dict(cur) if isinstance(cur, dict) else {}
+    cur["file"] = "back/dramatis-personae.md"
+    cur["enabled"] = True                     # turn the page on
+    secs["dramatis_personae"] = cur
+    data["sections"] = secs
+    write_settings(book.base, data)
+    return {"rel": "back/dramatis-personae.md", "added": len(chosen), "created": True}
