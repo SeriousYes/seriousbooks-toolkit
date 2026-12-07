@@ -18,9 +18,11 @@ from pathlib import Path
 from .config import Book
 from .convert import Chapter, find_files, load_chapter, load_chapters
 from . import grok as _grok
-from .grok import (DEFAULT_MODEL, DEFAULT_TIMEOUT, GrokError, NO_KEY_MSG, POOL_SIZE,
-                   SYNTHESIS_BATCH, api_timeout, continuity_timeout_message, is_timeout,
-                   parse_reply, report_cache_use, report_summarizing, safe_print)
+from .grok import (CONTINUITY_MAX_TOKENS, CONTINUITY_POOL, CONTINUITY_PROMPT_VERSION,
+                   DEFAULT_MODEL, DEFAULT_TIMEOUT, GrokError, NO_KEY_MSG, POOL_SIZE,
+                   SYNTHESIS_BATCH, api_timeout, continuity_model, continuity_timeout_message,
+                   is_timeout, parse_reply, report_cache_use, report_summarizing, safe_print)
+from . import progress as jobprog
 
 LOCAL = ("repeats", "phrases", "aiisms")
 GROK = ("timeline", "plot")
@@ -194,6 +196,47 @@ def _format_digest(i: int, c: Chapter, digest) -> str:
     return f"Chapter {i} ({c.title}): " + json.dumps(digest, ensure_ascii=False)
 
 
+def _continuity_cache_key(model: str, head: str, ask: list[str], digests: list[str], ref: str) -> str:
+    h = hashlib.sha256()
+    h.update(CONTINUITY_PROMPT_VERSION.encode())
+    h.update(b"\0")
+    h.update(model.encode())
+    h.update(b"\0")
+    h.update(head.encode("utf-8", errors="replace"))
+    h.update(b"\0")
+    h.update("\n".join(ask).encode("utf-8", errors="replace"))
+    h.update(b"\0")
+    h.update("\n".join(digests).encode("utf-8", errors="replace"))
+    h.update(b"\0")
+    h.update((ref or "").encode("utf-8", errors="replace"))
+    return h.hexdigest()
+
+
+def load_cached_continuity(book: Book, model: str, head: str, ask: list[str],
+                           digests: list[str], ref: str):
+    p = digest_cache_dir(book) / f"cont-{_continuity_cache_key(model, head, ask, digests, ref)}.json"
+    if not p.is_file():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(data, dict) or "result" not in data or not isinstance(data["result"], dict):
+        return None
+    return data["result"]
+
+
+def save_cached_continuity(book: Book, model: str, head: str, ask: list[str],
+                           digests: list[str], ref: str, result: dict) -> None:
+    d = digest_cache_dir(book)
+    d.mkdir(parents=True, exist_ok=True)
+    p = d / f"cont-{_continuity_cache_key(model, head, ask, digests, ref)}.json"
+    tmp = p.with_suffix(".tmp")
+    tmp.write_text(json.dumps({"v": CONTINUITY_PROMPT_VERSION, "model": model, "result": result},
+                              ensure_ascii=False), encoding="utf-8")
+    tmp.replace(p)
+
+
 def _invoke(call, messages, model, key, **kwargs):
     try:
         return call(messages, model, key, **kwargs)
@@ -202,7 +245,7 @@ def _invoke(call, messages, model, key, **kwargs):
 
 
 def _ask(call, key, model, system, user, task: str = "review", timeout: int | None = None,
-         stream: bool = False, retries: int | None = None) -> dict:
+         stream: bool = False, retries: int | None = None, max_tokens: int | None = None) -> dict:
     kw: dict = {"task": task}
     if timeout is not None:
         kw["timeout"] = timeout
@@ -210,25 +253,31 @@ def _ask(call, key, model, system, user, task: str = "review", timeout: int | No
         kw["stream"] = True
     if retries is not None:
         kw["retries"] = retries
+    if max_tokens is not None:
+        kw["max_tokens"] = max_tokens
     return parse_reply(_invoke(call, [{"role": "system", "content": system},
                                       {"role": "user", "content": user}], model, key, **kw))
 
 
 def _continuity_prompt(digests: list[str], ref: str, ask: list[str], head: str) -> str:
-    return (head + ". Find problems. Return JSON with keys:\n" + "\n".join(ask)
-            + "\nUse [] when nothing is wrong. Cite chapter numbers.\n\n"
+    return (head + ". List only real problems, not style notes. Return compact JSON with keys:\n"
+            + "\n".join(ask)
+            + "\nUse [] when nothing is wrong. Cite chapter numbers. "
+            "Keep each issue and suggestion to one short sentence.\n\n"
             + "\n".join(digests) + (f"\n\nREFERENCE NOTES:\n{ref}" if ref else ""))
 
 
 def _continuity_or_timeout(call, key, model, sys1, user, task: str, timeout: int) -> dict:
     try:
         try:
-            return _ask(call, key, model, sys1, user, task=task, timeout=timeout, stream=True, retries=0)
+            return _ask(call, key, model, sys1, user, task=task, timeout=timeout, stream=True,
+                        retries=0, max_tokens=CONTINUITY_MAX_TOKENS)
         except GrokError as e:
             if is_timeout(e) or not _skippable(e):
                 raise
             safe_print("Grok sent back an empty or unreadable answer; asking once more...")
-            return _ask(call, key, model, sys1, user, task=task, timeout=timeout, stream=True, retries=0)
+            return _ask(call, key, model, sys1, user, task=task, timeout=timeout, stream=True,
+                        retries=0, max_tokens=CONTINUITY_MAX_TOKENS)
     except Exception as e:
         if is_timeout(e):
             waited = getattr(e, "waited", None) or timeout
@@ -274,6 +323,7 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=None,
     if not key:
         raise GrokError(NO_KEY_MSG)
     model = model or book.grok_model or os.environ.get("XAI_MODEL") or DEFAULT_MODEL
+    syn_model = continuity_model(book, model)
     if fresh:
         clear_digest_cache(book)
         safe_print("Ignoring saved chapter summaries...")
@@ -282,10 +332,17 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=None,
     safe_print(f"Asking Grok to read {n} chapter{'s' if n != 1 else ''} (this can take a few minutes)...")
     cached_n = sum(1 for c in chs if load_cached_digest(book, c, model) is not None)
     report_cache_use(cached_n, n)
+    jobprog.set_phase("Summarizing chapters", [
+        {"id": f"ch-{i}", "label": f"Chapter {i}: {c.title}", "kind": "chapter",
+         "state": "done" if load_cached_digest(book, c, model) is not None else "waiting",
+         "expected": jobprog.expected("review-digest")}
+        for i, c in enumerate(chs, 1)
+    ])
 
     def digest_one(i: int, c: Chapter) -> str:
         cached = load_cached_digest(book, c, model)
         if cached is not None:
+            jobprog.set_state(f"ch-{i}", "done")
             safe_print(f"Reading chapter {i} of {n}: {c.title} (saved summary)...")
             return _format_digest(i, c, cached)
         report_summarizing(i, n)
@@ -295,19 +352,21 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=None,
                   f"'when' is any time cue in the text (day, hour, season, 'two days later'). Keep it under 15 items each.\n\n"
                   + _digest_payload(c))
         last = None
-        for attempt in (1, 2):
-            try:
-                d = _ask(call, key, model, sys1, prompt, task="review-digest", timeout=DEFAULT_TIMEOUT)
-            except GrokError as e:
-                # A key/permission problem or timeout affects every chapter: stop. An empty or
-                # unreadable answer for one chapter: try once more, then skip just that chapter.
-                if is_timeout(e) or not _skippable(e):
-                    raise
-                last = e
-                continue
-            if isinstance(d, dict):
-                save_cached_digest(book, c, model, d)
-            return _format_digest(i, c, d)
+        with jobprog.track(f"ch-{i}", expected=jobprog.expected("review-digest")):
+            for attempt in (1, 2):
+                try:
+                    d = _ask(call, key, model, sys1, prompt, task="review-digest", timeout=DEFAULT_TIMEOUT)
+                except GrokError as e:
+                    # A key/permission problem or timeout affects every chapter: stop. An empty or
+                    # unreadable answer for one chapter: try once more, then skip just that chapter.
+                    if is_timeout(e) or not _skippable(e):
+                        raise
+                    last = e
+                    continue
+                if isinstance(d, dict):
+                    save_cached_digest(book, c, model, d)
+                return _format_digest(i, c, d)
+            jobprog.set_state(f"ch-{i}", "skipped")
         skipped.append((i, c.title, _short_reason(last)))
         safe_print(f"Grok could not summarize chapter {i} ({c.title}); skipping it and going on.")
         return f"Chapter {i} ({c.title}): (no summary; Grok could not read this chapter)"
@@ -334,31 +393,111 @@ def grok_review(book: Book, chs: list[Chapter], checks: set[str], call=None,
         ask.append('"plot": [{"chapters": [int], "issue": str, "suggestion": str}]  (plot holes, contradictions of fact, '
                    "dropped threads, mismatches with the reference notes)")
     syn_timeout = api_timeout(book)
+    if syn_model != model:
+        safe_print(f"Continuity check uses {syn_model}.")
     head = ("Digests of each chapter follow"
             + (", then the author's reference notes (world bible, dramatis personae, outline)" if ref else ""))
     if n <= SYNTHESIS_BATCH:
-        safe_print("Checking continuity...")
-        res = _continuity_or_timeout(call, key, model, sys1,
-                                     _continuity_prompt(digests, ref, ask, head),
-                                     "review-continuity", syn_timeout)
+        user = _continuity_prompt(digests, ref, ask, head)
+        cached = load_cached_continuity(book, syn_model, head, ask, digests, ref)
+        jobprog.set_phase("Checking continuity", [
+            {"id": "continuity", "label": "Checking continuity", "kind": "batch",
+             "state": "done" if cached is not None else "waiting",
+             "expected": jobprog.expected("review-continuity")}
+        ])
+        if cached is not None:
+            safe_print("Using a saved continuity result...")
+            res = cached
+        else:
+            safe_print("Checking continuity...")
+            with jobprog.track("continuity", expected=jobprog.expected("review-continuity")):
+                res = _continuity_or_timeout(call, key, syn_model, sys1, user, "review-continuity", syn_timeout)
+            save_cached_continuity(book, syn_model, head, ask, digests, ref, res)
     else:
-        batch_results = []
-        for start in range(0, n, SYNTHESIS_BATCH):
-            end = min(start + SYNTHESIS_BATCH, n)
-            safe_print(f"Checking continuity (chapters {start + 1}-{end} of {n})...")
+        ranges = [(start, min(start + SYNTHESIS_BATCH, n)) for start in range(0, n, SYNTHESIS_BATCH)]
+        n_batches = len(ranges)
+        parts: list[dict | None] = [None] * n_batches
+        prompts: list[tuple[str, str, list[str]]] = []
+        for start, end in ranges:
             part_head = (f"Digests of chapters {start + 1}-{end} of {n} follow"
                          + (", then the author's reference notes" if ref else ""))
-            part = _continuity_or_timeout(call, key, model, sys1,
-                                          _continuity_prompt(digests[start:end], ref, ask, part_head),
-                                          "review-continuity", syn_timeout)
-            batch_results.append(f"Chapters {start + 1}-{end}: " + json.dumps(part, ensure_ascii=False))
+            part_digests = digests[start:end]
+            user = _continuity_prompt(part_digests, ref, ask, part_head)
+            prompts.append((part_head, user, part_digests))
+        cached_n = 0
+        todo: list[int] = []
+        for i, (part_head, user, part_digests) in enumerate(prompts):
+            cached = load_cached_continuity(book, syn_model, part_head, ask, part_digests, ref)
+            if cached is not None:
+                parts[i] = cached
+                cached_n += 1
+            else:
+                todo.append(i)
+        if cached_n:
+            safe_print(f"Using saved continuity results for {cached_n} of {n_batches} batches")
+        jobprog.set_phase("Checking continuity", [
+            {"id": f"batch-{i + 1}",
+             "label": f"Chapters {ranges[i][0] + 1}-{ranges[i][1]}",
+             "kind": "batch",
+             "state": "done" if i not in todo else "waiting",
+             "expected": jobprog.expected("review-continuity")}
+            for i in range(n_batches)
+        ] + [{"id": "merge", "label": "Combining the checks", "kind": "step",
+              "state": "waiting", "expected": jobprog.expected("review-merge")}])
+        if todo:
+            if len(todo) == 1:
+                start, end = ranges[todo[0]]
+                safe_print(f"Checking continuity (chapters {start + 1}-{end} of {n})...")
+            else:
+                lo, hi = todo[0] + 1, todo[-1] + 1
+                if todo == list(range(todo[0], todo[-1] + 1)):
+                    label = f"{lo}-{hi}"
+                else:
+                    label = ", ".join(str(i + 1) for i in todo)
+                safe_print(f"Checking continuity, batches {label} of {n_batches} running")
+
+            def run_batch(i: int) -> tuple[int, dict]:
+                start, end = ranges[i]
+                part_head, user, part_digests = prompts[i]
+                with jobprog.track(f"batch-{i + 1}", expected=jobprog.expected("review-continuity")):
+                    part = _continuity_or_timeout(call, key, syn_model, sys1, user,
+                                                  "review-continuity", syn_timeout)
+                save_cached_continuity(book, syn_model, part_head, ask, part_digests, ref, part)
+                return i, part
+
+            workers = max(1, min(CONTINUITY_POOL, len(todo), POOL_SIZE))
+            with ThreadPoolExecutor(max_workers=workers) as pool:
+                futs = {pool.submit(run_batch, i): i for i in todo}
+                try:
+                    for fut in as_completed(futs):
+                        i, part = fut.result()
+                        parts[i] = part
+                        start, end = ranges[i]
+                        safe_print(f"Finished continuity batch {i + 1} of {n_batches} "
+                                   f"(chapters {start + 1}-{end}).")
+                except Exception:
+                    for fut in futs:
+                        fut.cancel()
+                    raise
+        batch_results = [
+            f"Chapters {start + 1}-{end}: " + json.dumps(part, ensure_ascii=False)
+            for (start, end), part in zip(ranges, parts)
+        ]
         safe_print("Combining the continuity checks...")
         merge_head = ("These are continuity findings from batches of chapters. Merge them into one JSON with the same keys. "
                       "Deduplicate the same issue")
-        res = _continuity_or_timeout(call, key, model, sys1,
-                                     _continuity_prompt(batch_results, ref, ask, merge_head),
-                                     "review-merge", syn_timeout)
-    out = _render_grok_sections(res, checks, model, ref)
+        merge_cached = load_cached_continuity(book, syn_model, merge_head, ask, batch_results, ref)
+        if merge_cached is not None:
+            jobprog.set_state("merge", "done")
+            safe_print("Using a saved combined continuity result...")
+            res = merge_cached
+        else:
+            with jobprog.track("merge", expected=jobprog.expected("review-merge")):
+                res = _continuity_or_timeout(call, key, syn_model, sys1,
+                                             _continuity_prompt(batch_results, ref, ask, merge_head),
+                                             "review-merge", syn_timeout)
+            save_cached_continuity(book, syn_model, merge_head, ask, batch_results, ref, res)
+    out = _render_grok_sections(res, checks, syn_model, ref)
     if skipped:
         lines = ["## Chapters Grok could not read", "",
                  "Grok gave an empty or unreadable answer for these chapters twice, so the continuity check "

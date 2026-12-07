@@ -27,6 +27,19 @@ POOL_SIZE = 4  # concurrent chapter digest calls
 PROGRESS_EVERY = 30  # seconds between progress lines on streamed calls
 monotonic = time.monotonic  # patchable in tests
 SYNTHESIS_BATCH = 12  # chapters per continuity batch before a merge
+CONTINUITY_POOL = 3  # concurrent continuity batch calls (the merge still runs after)
+CONTINUITY_MAX_TOKENS = 4096  # cap continuity/merge replies; findings stay short
+CONTINUITY_PROMPT_VERSION = "2"  # bump when the continuity prompt or schema changes
+
+# Text models listed at https://docs.x.ai/docs/models (not image, video, or voice).
+GROK_TEXT_MODELS = (
+    "grok-4.7",
+    "grok-4.6",
+    "grok-4.5",
+    "grok-4.3",
+    "grok-4.20-0309-reasoning",
+    "grok-4.20-0309-non-reasoning",
+)
 
 NO_KEY_MSG = ("XAI_API_KEY is not set, so the Grok feature is skipped.\n"
               "Get a key at https://console.x.ai, then set the XAI_API_KEY environment variable.\n"
@@ -191,6 +204,18 @@ def api_timeout(book: Book | None = None, default: int = DEFAULT_SYNTHESIS_TIMEO
                 raw = grok_cfg.get("timeout")
         if raw is not None and raw != "":
             return _as_timeout(raw, default)
+    return default
+
+
+def continuity_model(book: Book | None, default: str) -> str:
+    """Optional `grok.continuity_model` in book.yaml; otherwise `default` (usually grok-4.7)."""
+    if book is None:
+        return default
+    grok_cfg = (book.data or {}).get("grok")
+    if isinstance(grok_cfg, dict):
+        raw = str(grok_cfg.get("continuity_model") or "").strip()
+        if raw:
+            return raw
     return default
 
 
@@ -375,10 +400,13 @@ def build_messages(book: Book, excerpt: str) -> list[dict]:
 
 def call_api(messages: list[dict], model: str, api_key: str, base_url: str = BASE_URL,
              timeout: int = DEFAULT_TIMEOUT, retries: int = RETRIES, task: str = "chat",
-             stream: bool = False, progress_every: int | None = None) -> str:
+             stream: bool = False, progress_every: int | None = None,
+             max_tokens: int | None = None) -> str:
     payload = {"model": model, "messages": messages, "temperature": 0.4}
     if stream:
         payload["stream"] = True
+    if max_tokens:
+        payload["max_tokens"] = int(max_tokens)
     req = urllib.request.Request(
         base_url.rstrip("/") + "/chat/completions",
         data=json.dumps(payload).encode(),
@@ -400,7 +428,11 @@ def call_api(messages: list[dict], model: str, api_key: str, base_url: str = BAS
             with _urlopen(req, timeout=timeout, retries=retries) as r:
                 status = getattr(r, "status", None) or getattr(r, "code", None) or 200
                 if stream:
-                    out = _read_sse(r, on_chars=lambda n: chars.update(n=n))
+                    def _on_chars(n):
+                        chars.update(n=n)
+                        from . import progress as jobprog
+                        jobprog.note_chars(n)
+                    out = _read_sse(r, on_chars=_on_chars)
                     meta["chars"] = len(out)
                     return out
                 body = json.load(r)
@@ -633,13 +665,23 @@ def _draft_digests(book: Book, chapters, model: str, call, key) -> tuple[list[st
     cached = sum(1 for d in held if d is not None)
     if cached:
         report_cache_use(cached, n)
+    from . import progress as jobprog
+    jobprog.set_phase("Summarizing chapters", [
+        {"id": "ch-%s" % i, "label": "Chapter %s: %s" % (i, c.title), "kind": "chapter",
+         "state": "done" if d is not None else "waiting",
+         "expected": jobprog.expected("review-digest")}
+        for i, (c, d) in enumerate(zip(chapters, held), 1)
+    ])
     texts: list[str] = []
     for i, (c, d) in enumerate(zip(chapters, held), 1):
         if d is None:
             report_summarizing(i, n)
-            d = _summarize_one(book, i, c, model, call, key)
+            with jobprog.track("ch-%s" % i, expected=jobprog.expected("review-digest")):
+                d = _summarize_one(book, i, c, model, call, key)
             if isinstance(d, dict):
                 rv.save_cached_digest(book, c, model, d)
+        else:
+            jobprog.set_state("ch-%s" % i, "done")
         texts.append(rv._format_digest(i, c, d if isinstance(d, dict) else {}))
     return texts, cached
 
@@ -751,17 +793,27 @@ def _run_draft(book: Book, task: str, out_path: str, model: str | None, call) ->
     saved = cached > 0 or kind == "summaries"
     label = DRAFT_STEP[task]
     n = len(digests or [])
+    from . import progress as jobprog
     if digests is not None and n > SYNTHESIS_BATCH:
         batch_starts = list(range(0, n, SYNTHESIS_BATCH))
         steps = len(batch_starts) + 1
+        jobprog.set_phase(label, [
+            {"id": "draft-%s" % i, "label": "%s, step %s of %s" % (label, i, steps),
+             "kind": "batch", "state": "waiting",
+             "expected": jobprog.expected(task)}
+            for i, start in enumerate(batch_starts, 1)
+        ] + [{"id": "draft-merge", "label": "%s, step %s of %s" % (label, steps, steps),
+              "kind": "step", "state": "waiting",
+              "expected": jobprog.expected(task + "-merge")}])
         parts: list[dict] = []
         for i, start in enumerate(batch_starts, 1):
             end = min(start + SYNTHESIS_BATCH, n)
             report_step(label, i, steps)
             msgs = _draft_messages(book, task, "\n".join(digests[start:end]), titles,
                                    batch=(start + 1, end, n))
-            parts.append(_ask_draft(call, msgs, model, key, task=task, timeout=timeout,
-                                    saved_summaries=saved))
+            with jobprog.track("draft-%s" % i, expected=jobprog.expected(task)):
+                parts.append(_ask_draft(call, msgs, model, key, task=task, timeout=timeout,
+                                        saved_summaries=saved))
         report_step(label, steps, steps)
         merge_body = "\n\n".join(
             f"Chapters {s + 1}-{min(s + SYNTHESIS_BATCH, n)}: " + json.dumps(part, ensure_ascii=False)
@@ -769,24 +821,31 @@ def _run_draft(book: Book, task: str, out_path: str, model: str | None, call) ->
         )
         msgs = _draft_messages(book, task, body, titles, merge_parts=merge_body)
         try:
-            data = _ask_draft(call, msgs, model, key, task=f"{task}-merge", timeout=timeout,
-                              saved_summaries=saved)
+            with jobprog.track("draft-merge", expected=jobprog.expected(task + "-merge")):
+                data = _ask_draft(call, msgs, model, key, task=f"{task}-merge", timeout=timeout,
+                                  saved_summaries=saved)
             # Keep batch chapter lists if the merge drops them.
             if task == "synopsis" and not data.get("chapters"):
                 data = _merge_draft(task, parts + [data])
             elif task == "bible":
                 data = _merge_draft(task, parts + [data])
         except Exception:
+            jobprog.set_state("draft-merge", "done")
             data = _merge_draft(task, parts)
     else:
         report_step(label, 1, 1)
+        jobprog.set_phase(label, [
+            {"id": "draft-1", "label": label, "kind": "step", "state": "waiting",
+             "expected": jobprog.expected(task)}
+        ])
         if task == "listing" and kind == "manuscript":
             msgs = build_messages(book, body)
         elif kind == "manuscript" and task != "listing":
             msgs = task_messages(book, task, body, titles)
         else:
             msgs = _draft_messages(book, task, body, titles)
-        data = _ask_draft(call, msgs, model, key, task=task, timeout=timeout, saved_summaries=saved)
+        with jobprog.track("draft-1", expected=jobprog.expected(task)):
+            data = _ask_draft(call, msgs, model, key, task=task, timeout=timeout, saved_summaries=saved)
     text = render(book, data, model) if task == "listing" else render_task(book, task, data, model)
     out = out_path
     parent = os.path.dirname(os.path.abspath(out))

@@ -5,6 +5,7 @@ The API is always mocked; no key is real and no manuscript text from a real book
 from __future__ import annotations
 
 import json
+import threading
 import time
 import urllib.error
 
@@ -45,19 +46,21 @@ def test_digest_cache_skips_unchanged_chapters(book, monkeypatch, capsys):
     # cache files must not store chapter body text
     for p in cache.glob("*.json"):
         raw = p.read_text(encoding="utf-8")
-        assert "Lamp" not in raw or "digest" in raw
-        data = json.loads(raw)
-        assert "digest" in data and "events" in data["digest"]
         assert book.chapters_dir.joinpath("01_the_lamp_goes_out.md").read_text() not in raw
+        data = json.loads(raw)
+        if p.name.startswith("cont-"):
+            assert "result" in data
+            continue
+        assert "digest" in data and "events" in data["digest"]
 
     calls.clear()
     text2, notes2 = review.run_review(book, {"timeline", "plot"}, call=fake)
     assert notes2 == [] and "A timing slip" in text2
-    assert len(calls) == 1  # only the continuity call
-    assert "Digests of each chapter" in calls[0]
+    assert calls == []  # chapter summaries and the continuity result are reused
     out = capsys.readouterr().out
     assert "saved summary" in out
     assert "Using saved summaries for 3 of 3 chapters" in out
+    assert "Using a saved continuity result" in out
 
 
 def test_fresh_clears_cache_and_redoes_digests(book, monkeypatch, capsys):
@@ -295,3 +298,80 @@ def test_safe_print_lines_never_run_together(capsys):
     for t in ts: t.join()
     lines = capsys.readouterr().out.splitlines()
     assert len(lines) == 200 and all(l.startswith("line ") and l.count("line") == 1 for l in lines)
+
+
+def test_continuity_batches_run_concurrently_and_merge_in_order(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XAI_API_KEY", "test-key-not-real")
+    book = _long_book(tmp_path, 25)
+    lock = threading.Lock()
+    active = {"n": 0, "max": 0}
+    merge_prompt = []
+
+    def fake(messages, model, key, **kw):
+        content = messages[1]["content"]
+        if content.startswith("Chapter"):
+            return _digest_reply(messages)
+        if "These are continuity findings" in content:
+            merge_prompt.append(content)
+            return json.dumps({"timeline": [{"chapters": [1, 13], "issue": "Merged timing slip",
+                                             "suggestion": "Add a night"}], "plot": []})
+        with lock:
+            active["n"] += 1
+            active["max"] = max(active["max"], active["n"])
+        time.sleep(0.2)
+        with lock:
+            active["n"] -= 1
+        return _digest_reply(messages)
+
+    text, notes = review.run_review(book, {"timeline", "plot"}, call=fake)
+    assert notes == [] and "Merged timing slip" in text
+    assert active["max"] >= 2
+    out = capsys.readouterr().out
+    assert "Checking continuity, batches 1-3 of 3 running" in out
+    assert "Finished continuity batch 1 of 3" in out
+    assert "Finished continuity batch 3 of 3" in out
+    assert merge_prompt
+    mp = merge_prompt[0]
+    i1, i13, i25 = mp.find("Chapters 1-12"), mp.find("Chapters 13-24"), mp.find("Chapters 25-25")
+    assert 0 <= i1 < i13 < i25
+
+
+def test_continuity_batch_cache_skips_unchanged_batches(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XAI_API_KEY", "test-key-not-real")
+    book = _long_book(tmp_path, 13)
+    calls = []
+
+    def fake(messages, model, key, **kw):
+        calls.append(kw.get("task"))
+        return _digest_reply(messages)
+
+    text, notes = review.run_review(book, {"timeline", "plot"}, call=fake)
+    assert notes == [] and "Merged timing slip" in text
+    assert calls.count("review-continuity") == 2 and calls.count("review-merge") == 1
+    calls.clear()
+    text2, notes2 = review.run_review(book, {"timeline", "plot"}, call=fake)
+    assert notes2 == [] and "Merged timing slip" in text2
+    assert calls.count("review-digest") == 0
+    assert calls.count("review-continuity") == 0
+    assert calls.count("review-merge") == 0
+    out = capsys.readouterr().out
+    assert "Using saved continuity results for 2 of 2 batches" in out
+    assert "Using a saved combined continuity result" in out
+
+
+def test_continuity_model_and_max_tokens(tmp_path, monkeypatch, capsys):
+    monkeypatch.setenv("XAI_API_KEY", "test-key-not-real")
+    book = _long_book(tmp_path, 13)
+    book.data["grok"] = {"continuity_model": "grok-4.3"}
+    seen = []
+
+    def fake(messages, model, key, **kw):
+        seen.append((kw.get("task"), model, kw.get("max_tokens"), kw.get("stream")))
+        return _digest_reply(messages)
+
+    review.run_review(book, {"timeline", "plot"}, call=fake, model="grok-4.7")
+    dig = [s for s in seen if s[0] == "review-digest"]
+    syn = [s for s in seen if s[0] in {"review-continuity", "review-merge"}]
+    assert dig and all(s[1] == "grok-4.7" for s in dig)
+    assert syn and all(s[1] == "grok-4.3" and s[2] == 4096 and s[3] is True for s in syn)
+    assert "Continuity check uses grok-4.3" in capsys.readouterr().out

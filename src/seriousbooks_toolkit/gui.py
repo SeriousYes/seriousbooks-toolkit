@@ -306,6 +306,27 @@ def run_cli(argv: list[str], log: JobLog | None = None) -> dict:
     return {"code": code, "log": buf.getvalue()}
 
 
+
+_JOB_PHASE = {
+    "build": "Building the EPUB",
+    "review": "Draft review",
+    "grok": "Writing with Grok",
+    "cover": "Working on the cover",
+    "cover generate": "Working on the cover",
+    "check": "Checking the book",
+    "kdp": "Checking for KDP",
+}
+
+
+def _job_phase(name: str, argv: list[str] | None = None) -> tuple[str, list[dict]]:
+    label = _JOB_PHASE.get(name or "")
+    if not label:
+        label = (name or "Working").replace("-", " ")
+        label = label[:1].upper() + label[1:] if label else "Working"
+    item = {"id": "job", "label": label, "kind": "step", "state": "running"}
+    return label, [item]
+
+
 def start_job(fn, *, name: str, argv: list[str] | None = None, book: str = "",
               files_root: Path | str | None = None) -> str:
     """Run fn() in a background thread with stdout captured. fn() -> (code, result|None).
@@ -320,9 +341,11 @@ def start_job(fn, *, name: str, argv: list[str] | None = None, book: str = "",
             label = (busy.get("name") or "a task").replace("-", " ")
             raise ConfigError(f"Another task is still running ({label}). Try again when it finishes.")
         job_id = secrets.token_urlsafe(12)
+        from .progress import JobProgress
+        prog = JobProgress()
         job = {"id": job_id, "log": log, "code": None, "done": False, "result": None,
                "files_root": Path(files_root) if files_root else None, "error": None, "name": name,
-               "files_before": {}}
+               "files_before": {}, "progress": prog}
         if job["files_root"]:
             try:
                 from .status import list_output_files
@@ -334,9 +357,15 @@ def start_job(fn, *, name: str, argv: list[str] | None = None, book: str = "",
         for k in done_ids[:-_MAX_JOBS]:
             _JOBS.pop(k, None)
 
+    from . import progress as jobprog
+    jobprog.bind(prog)
+    jobprog.set_phase(*_job_phase(name, argv))
+
     def work():
         from . import diaglog
         from .grok import explain_error
+        from . import progress as jobprog
+        jobprog.bind(prog)
         _ensure_stdio()
         t0 = time.monotonic()
         diaglog.job_start(name, argv, book=book or (diaglog.argv_book(argv) if argv else ""))
@@ -365,6 +394,12 @@ def start_job(fn, *, name: str, argv: list[str] | None = None, book: str = "",
             job["code"] = 1
             job["error"] = explain_error(e)
         finally:
+            try:
+                leftover = "done" if job.get("code") == 0 else "failed"
+                prog.finish_remaining(leftover)
+            except Exception:
+                pass
+            jobprog.unbind(prog)
             job["done"] = True
             diaglog.job_end(job.get("code"), time.monotonic() - t0, err=job.get("error") or "")
             _on_job_finished()
@@ -397,6 +432,12 @@ def job_snapshot(job_id: str) -> dict | None:
         out = {"job": job_id, "running": not job["done"], "done": job["done"],
                "code": job["code"], "log": log, "error": job.get("error"),
                "name": job.get("name") or ""}
+        prog = job.get("progress")
+        if prog is not None:
+            try:
+                out["progress"] = prog.snapshot()
+            except Exception:
+                out["progress"] = None
         if job["done"]:
             out["files"] = _list_job_files(job.get("files_root"))
             root = job.get("files_root")
@@ -453,6 +494,7 @@ def wait_job(job_id: str, timeout: float = 60.0) -> dict:
 
 def schema() -> dict:
     from . import cover as cv
+    from .grok import DEFAULT_MODEL, GROK_TEXT_MODELS
     from .typography import BUNDLED, THEMES
     import os
     return {"sections": DEFAULT_ORDER, "licenses": {k: v[0] for k, v in pr.LICENSES.items()}, "levels": {k: v[0] for k, v in LEVELS.items()},
@@ -462,6 +504,7 @@ def schema() -> dict:
             "cover_fonts": {k: v["name"] for k, v in BUNDLED.items()},
             "stores": {k: v["label"] for k, v in __import__("seriousbooks_toolkit.stores", fromlist=["STORES"]).STORES.items()},
             "has_xai_key": cv.has_xai_key(), "xai_image_model": cv.IMAGE_MODEL, "xai_image_docs": cv.IMAGE_DOCS,
+            "grok_default_model": DEFAULT_MODEL, "grok_text_models": list(GROK_TEXT_MODELS),
             "home": str(pr.toolkit_home()), "sep": os.sep, "default_master": str(pr.toolkit_home() / "_master")}
 
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.11
+
+- Grok review: the continuity check (the slow last step on a long book) now runs up to three batches at the same time, and saves each batch's result (and the combined result) next to the chapter summaries, so a rerun skips batches whose chapters have not changed. The Output log says when batches are running together, for example "Checking continuity, batches 1-3 of 3 running". The prompt asks for compact findings, and replies are capped so they cannot run on. You can set a different model just for this step with `grok.continuity_model` in book.yaml, or under Book settings; the default is unchanged (the same model as the rest of the review).
+- Jobs now show a progress panel above the Output log: an overall bar with a percent and the time elapsed, a compact grid of cells for chapter summaries, and a small bar for each continuity batch (or Grok draft step) that fills as characters arrive. Cached work is marked done, and skipped or failed items are labeled, not just colored. The text log is still there and can be collapsed.
+
 ## 0.13.10
 
 - Files list: skip any path with a dot-named segment (`.grok-cache`, `.chapter-backups`, `.gitkeep`) and `*.bak` files, and show paths with forward slashes so labels and download links stay intact on Windows. Newest first, as before.

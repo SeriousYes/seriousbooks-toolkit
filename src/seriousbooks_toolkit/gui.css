@@ -389,6 +389,74 @@ tbody tr:hover { background: var(--row-hover); }
 }
 .log-dock #log { padding: 0 1.25rem 1rem; }
 .log-dock.collapsed #log { display: none; }
+
+/* Job progress panel (above the collapsible output log) */
+.job-progress { padding: 0.75rem 1.25rem 0.65rem; border-bottom: 1px solid var(--border); }
+.job-progress[hidden] { display: none !important; }
+.job-progress-head {
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.4rem 0.9rem;
+  align-items: baseline; margin-bottom: 0.45rem;
+}
+.job-progress-head strong { font-size: 0.95rem; }
+.job-progress-meta { color: var(--muted); font-size: 0.85rem; }
+.job-progress-bar {
+  height: 0.55rem; background: var(--code-bg); border-radius: 99px; overflow: hidden;
+  border: 1px solid var(--border);
+}
+.job-progress-bar > span {
+  display: block; height: 100%; width: 0; background: var(--accent);
+  border-radius: 99px; transition: width .25s ease;
+}
+.job-progress-legend {
+  display: flex; flex-wrap: wrap; gap: 0.55rem 0.9rem;
+  margin: 0.45rem 0 0; font-size: 0.78rem; color: var(--muted);
+}
+.job-progress-legend i {
+  display: inline-block; width: 0.7rem; height: 0.7rem; border-radius: 2px;
+  vertical-align: -0.1rem; margin-right: 0.28rem;
+}
+.job-progress-legend i.is-waiting { background: var(--border); }
+.job-progress-legend i.is-running { background: var(--accent); }
+.job-progress-legend i.is-done { background: var(--ok); }
+.job-progress-legend i.is-skipped { background: var(--warn); }
+.job-progress-legend i.is-failed { background: var(--danger); }
+.job-progress-grid {
+  display: flex; flex-wrap: wrap; gap: 0.28rem; margin: 0.65rem 0 0.15rem;
+}
+.job-progress-cell {
+  width: 1.05rem; height: 1.05rem; border-radius: 3px;
+  background: var(--border); border: 1px solid transparent;
+}
+.job-progress-cell.is-waiting { background: var(--border); }
+.job-progress-cell.is-running { background: var(--accent); animation: job-pulse 1.2s ease-in-out infinite; }
+.job-progress-cell.is-done { background: var(--ok); }
+.job-progress-cell.is-skipped { background: var(--warn); }
+.job-progress-cell.is-failed { background: var(--danger); }
+.job-progress-rows { display: grid; gap: 0.45rem; margin-top: 0.7rem; }
+.job-progress-row {
+  display: grid; grid-template-columns: minmax(8rem, 1.2fr) minmax(5rem, 2fr) auto;
+  gap: 0.5rem 0.7rem; align-items: center; font-size: 0.85rem;
+}
+.job-progress-row .bar {
+  height: 0.45rem; background: var(--code-bg); border-radius: 99px; overflow: hidden;
+  border: 1px solid var(--border);
+}
+.job-progress-row .bar > span {
+  display: block; height: 100%; width: 0; background: var(--accent);
+  border-radius: 99px; transition: width .25s ease;
+}
+.job-progress-row.is-done .bar > span { background: var(--ok); }
+.job-progress-row.is-skipped .bar > span { background: var(--warn); }
+.job-progress-row.is-failed .bar > span { background: var(--danger); }
+.job-progress-row.is-waiting .bar > span { background: var(--border); }
+.job-progress-row .state { color: var(--muted); font-size: 0.78rem; white-space: nowrap; }
+.job-progress-row.is-failed .state { color: var(--danger); }
+.job-progress-row.is-running .state { color: var(--accent); }
+@keyframes job-pulse { 50% { opacity: 0.55; } }
+@media (max-width: 800px) {
+  .job-progress-row { grid-template-columns: 1fr auto; }
+  .job-progress-row .bar { grid-column: 1 / -1; }
+}
 #logtext, pre.log, .log-panel {
   font-family: var(--mono); font-size: 0.82rem; line-height: 1.45;
   background: var(--code-bg); color: var(--code-fg);

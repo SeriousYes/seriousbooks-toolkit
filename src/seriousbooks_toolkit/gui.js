@@ -97,13 +97,105 @@ async function quitApp() {
   showGonePage(waiting);
 }
 
+function formatJobElapsed(s) {
+  s = Math.max(0, Math.round(Number(s) || 0));
+  if (s < 60) return s + "s";
+  const m = Math.floor(s / 60), r = s % 60;
+  if (m < 60) return r ? (m + "m" + r + "s") : (m + "m");
+  return Math.floor(m / 60) + "h" + (m % 60) + "m";
+}
+
+function jobItemFill(it) {
+  const st = (it && it.state) || "waiting";
+  if (st === "done" || st === "skipped" || st === "failed") return 100;
+  if (st === "running") {
+    const exp = Number(it.expected) || 0, chars = Number(it.chars) || 0;
+    if (exp > 0 && chars > 0) return Math.min(95, Math.round(100 * chars / exp));
+    return 5;
+  }
+  return 0;
+}
+
+function jobStateLabel(st) {
+  return ({ waiting: "waiting", running: "running", done: "done", skipped: "skipped", failed: "failed" })[st] || st || "waiting";
+}
+
+function renderJobProgress(p) {
+  const box = $("#job-progress");
+  if (!box) return;
+  if (!p || !p.total) {
+    box.hidden = true;
+    box.innerHTML = "";
+    box.removeAttribute("aria-busy");
+    return;
+  }
+  const items = p.items || [];
+  const chapters = items.filter(it => it.kind === "chapter");
+  const rows = items.filter(it => it.kind !== "chapter");
+  const percent = Math.max(0, Math.min(100, Number(p.percent) || 0));
+  const done = Number(p.done) || 0;
+  const total = Number(p.total) || 0;
+  const phase = p.phase || "Working";
+  const elapsed = formatJobElapsed(p.elapsed);
+  const running = items.some(it => it.state === "running");
+  const used = {};
+  items.forEach(it => { used[it.state] = true; });
+  const legendBits = ["waiting", "running", "done", "skipped", "failed"]
+    .filter(st => used[st])
+    .map(st => `<span><i class="is-${esc(st)}" aria-hidden="true"></i>${esc(jobStateLabel(st))}</span>`)
+    .join("");
+  let html = `<div class="job-progress-head">
+    <strong id="job-progress-label">${esc(phase)}</strong>
+    <span class="job-progress-meta">${esc(String(done))} of ${esc(String(total))} done · ${esc(String(percent))}% · ${esc(elapsed)}</span>
+  </div>
+  <div class="job-progress-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100"
+       aria-valuenow="${percent}" aria-labelledby="job-progress-label">
+    <span style="width:${percent}%"></span>
+  </div>
+  <div class="job-progress-legend">${legendBits}</div>`;
+  if (chapters.length) {
+    html += `<div class="job-progress-grid" role="list" aria-label="Chapter summaries">`;
+    chapters.forEach(it => {
+      const st = jobStateLabel(it.state);
+      const label = (it.label || "Chapter") + ", " + st;
+      html += `<span class="job-progress-cell is-${esc(it.state || "waiting")}" role="listitem" title="${esc(label)}" aria-label="${esc(label)}"></span>`;
+    });
+    html += `</div>`;
+  }
+  if (rows.length) {
+    html += `<div class="job-progress-rows">`;
+    rows.forEach(it => {
+      const st = jobStateLabel(it.state);
+      const fill = jobItemFill(it);
+      let detail = st;
+      if (it.state === "running" && it.chars) detail = st + " · " + Number(it.chars).toLocaleString() + " characters";
+      else if ((it.state === "done" || it.state === "failed") && it.chars) detail = st + " · " + Number(it.chars).toLocaleString() + " characters";
+      if (it.elapsed && (it.state === "running" || it.state === "done" || it.state === "failed")) {
+        detail += " · " + formatJobElapsed(it.elapsed);
+      }
+      html += `<div class="job-progress-row is-${esc(it.state || "waiting")}">
+        <span>${esc(it.label || "Step")}</span>
+        <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${fill}"
+             aria-label="${esc((it.label || "Step") + ", " + detail)}"><span style="width:${fill}%"></span></div>
+        <span class="state">${esc(detail)}</span>
+      </div>`;
+    });
+    html += `</div>`;
+  }
+  box.innerHTML = html;
+  box.hidden = false;
+  box.setAttribute("aria-busy", running ? "true" : "false");
+}
+
 async function watchJob(start, onLog) {
   if (start && start.error && !start.job) throw new Error(start.error);
   if (!start || !start.job) return start || {};
   const id = start.job;
+  if (start.progress) renderJobProgress(start.progress);
   for (;;) {
     const r = await api("/api/job?id=" + encodeURIComponent(id));
     if (onLog) onLog(r.log || "Running...");
+    renderJobProgress(r.progress);
     if (r.done) return r;
     await new Promise(res => setTimeout(res, 300));
   }
@@ -1425,6 +1517,16 @@ const VIEWS = {
           ${field("ai_note", "Note", ai.note, { area: true, rows: 3 })}
           <p class="hint" style="margin-left:0">Turn the page on or off with the AI usage row in Front matter above.</p>
         </fieldset>
+        <fieldset><legend>Grok (optional)</legend>
+          ${fieldSelect("continuity_model", "Continuity model", sel("continuity_model", (() => {
+            const models = { "": "Same as the review model (" + (SCH.grok_default_model || "grok-4.7") + ")" };
+            (SCH.grok_text_models || []).forEach(m => { models[m] = m; });
+            const cur = (d.grok || {}).continuity_model;
+            if (cur && !(cur in models)) models[cur] = cur;
+            return models;
+          })(), (d.grok || {}).continuity_model || ""))}
+          <p class="hint" style="margin-left:0">Leave blank to use the same model as the rest of the review. The names in the list come from <a href="https://docs.x.ai/docs/models" target="_blank" rel="noopener">docs.x.ai</a>. This applies only to the continuity step of a Grok review, not to chapter summaries or drafts.</p>
+        </fieldset>
         <div class="save-bar"><button class="btn primary" type="submit">Save settings</button></div>
       </form>`;
     $("#sf").onsubmit = async e => {
@@ -1443,6 +1545,10 @@ const VIEWS = {
       const aiOut = { ...(o.ai_disclosure || {}), level: v("ai_level") || undefined, uses: vals("ai_uses"), contributions: vals("ai_contrib"), tools: v("ai_tools") ? v("ai_tools").split(",").map(s => s.trim()) : [], note: v("ai_note") || undefined };
       Object.keys(aiOut).forEach(k => (aiOut[k] === undefined || (Array.isArray(aiOut[k]) && !aiOut[k].length)) && delete aiOut[k]);
       if (Object.keys(aiOut).length) o.ai_disclosure = aiOut; else delete o.ai_disclosure;
+      const grokOut = { ...(o.grok || {}) };
+      if (v("continuity_model")) grokOut.continuity_model = v("continuity_model");
+      else delete grokOut.continuity_model;
+      if (Object.keys(grokOut).length) o.grok = grokOut; else delete o.grok;
       try { await api("/api/settings", { path: proj, data: o }); say("Settings saved."); }
       catch (er) { say("Not saved: " + er.message, "error"); }
     };
