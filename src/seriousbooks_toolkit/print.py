@@ -298,10 +298,19 @@ class Converter:
                 elif "sbx" in cls.split():
                     out.append(self.box(ch, cls))
                     first = True
+                elif "sbs" in cls.split():
+                    out += self.story(ch, cls)
+                    first = True
                 elif any(k in cls for k in ("letter", "stats", "sys", "sheet")):
                     style = st["letter"] if "letter" in cls else st["stats"]
                     for sub in ch:
-                        out.append(Paragraph(inline(sub), style))
+                        sc = sub.get("class") or ""
+                        if "sbs-date" in sc or "sbs-signed" in sc:
+                            sty = ParagraphStyle("sbs_r", parent=style, alignment=2, spaceBefore=4 if "signed" in sc else 0)
+                            txt = ("\u2014 " if "signed" in sc else "") + inline(sub)
+                            out.append(Paragraph(txt, sty))
+                        else:
+                            out.append(Paragraph(inline(sub), style))
                     first = True
                 else:
                     out += self.walk(ch, center, skip_h1)
@@ -411,6 +420,74 @@ class Converter:
             tbl = outer
         gap = base.leading * 0.5
         return KeepTogether([Spacer(1, gap), tbl, Spacer(1, gap)])
+
+    def story(self, el, cls: str):
+        """Text messages (rounded outlines, sender names) and signs (framed, centred) for the paperback."""
+        from reportlab.lib import colors
+        base = self.st["p0"]
+        size = base.fontSize * 0.92
+        common = dict(parent=base, fontSize=size, leading=size * 1.3, firstLineIndent=0, spaceAfter=0, spaceBefore=0)
+        gap = base.leading * 0.5
+        if "sbs-chat" in cls:
+            left = ParagraphStyle("sbs_l", **{**common, "alignment": 0})
+            mid = ParagraphStyle("sbs_c", **{**common, "alignment": 1, "fontName": "Body-Italic", "fontSize": size * 0.9})
+            head = ParagraphStyle("sbs_h", **{**common, "alignment": 1, "fontName": "Body-Bold"})
+            items = []
+            for ch in el:
+                c = ch.get("class") or ""
+                if "sbs-title" in c:
+                    items.append(Paragraph(inline(ch), head))
+                elif "sbs-note" in c:
+                    items.append(Spacer(1, 2))
+                    items.append(Paragraph(inline(ch), mid))
+                    items.append(Spacer(1, 2))
+                elif "sbs-bubble" in c:
+                    right = "sbs-r" in c.split()
+                    who = ch.find(f".//{{{XHTML}}}span[@class='sbs-who']")
+                    txt = ch.find(f".//{{{XHTML}}}span[@class='sbs-txt']")
+                    when = ch.find(f".//{{{XHTML}}}span[@class='sbs-time']")
+                    label = escape("".join(who.itertext())) if who is not None else ""
+                    tail = f" <i>{escape(''.join(when.itertext()))}</i>" if when is not None else ""
+                    t = Table([[Paragraph(f"<b>{label}</b> " + (inline(txt) if txt is not None else "") + tail, left)]],
+                              colWidths=[self.w * 0.72], hAlign="RIGHT" if right else "LEFT")
+                    style = [("BOX", (0, 0), (-1, -1), 1.4 if right else 0.7, colors.black), ("LEFTPADDING", (0, 0), (-1, -1), 6),
+                             ("RIGHTPADDING", (0, 0), (-1, -1), 6), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 4)]
+                    try:
+                        style.append(("ROUNDEDCORNERS", [6, 6, 6, 6]))
+                    except Exception:
+                        pass
+                    t.setStyle(TableStyle(style))
+                    items += [t, Spacer(1, 3)]
+            block = [Spacer(1, gap)] + items + [Spacer(1, gap)]
+            return [KeepTogether(block)] if len(items) <= 14 else block
+        style = next((c[6:] for c in cls.split() if c.startswith("sbs-s-")), "double")
+        mid = ParagraphStyle("sbs_sc", **{**common, "alignment": 1, "fontName": "Body-Bold"})
+        head = ParagraphStyle("sbs_sh", **{**common, "alignment": 1, "fontName": "Body-Bold", "fontSize": size * 1.1, "leading": size * 1.5})
+        rows, rules = [], []
+        for ch in el:
+            t, c = _local(ch), (ch.get("class") or "")
+            if t == "hr":
+                rows.append([Spacer(1, 1)])
+                rules.append(("LINEBELOW", (0, len(rows) - 1), (0, len(rows) - 1), 0.5, colors.black))
+            else:
+                rows.append([Paragraph(inline(ch), head if "sbs-head" in c else mid)])
+        rows = rows or [[Paragraph("&nbsp;", mid)]]
+        total = self.w * 0.7
+        tbl = Table(rows, colWidths=[total], hAlign="CENTER")
+        cmds = [("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("LEFTPADDING", (0, 0), (-1, -1), 8),
+                ("RIGHTPADDING", (0, 0), (-1, -1), 8)] + rules
+        if style == "plain":
+            cmds += [("LINEABOVE", (0, 0), (-1, 0), 0.8, colors.black), ("LINEBELOW", (0, -1), (-1, -1), 0.8, colors.black)]
+        elif style == "double":
+            cmds += [("BOX", (0, 0), (-1, -1), 0.6, colors.black)]
+        else:
+            cmds += [("BOX", (0, 0), (-1, -1), 0.8, colors.black, None, (3, 2) if style == "console" else None)]
+        tbl.setStyle(TableStyle(cmds))
+        if style == "double":
+            tbl = Table([[tbl]], colWidths=[total + 6], hAlign="CENTER")
+            tbl.setStyle(TableStyle([("BOX", (0, 0), (-1, -1), 1.6, colors.black), ("LEFTPADDING", (0, 0), (-1, -1), 2),
+                                     ("RIGHTPADDING", (0, 0), (-1, -1), 2), ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
+        return [KeepTogether([Spacer(1, gap), tbl, Spacer(1, gap)])]
 
     def fig(self, el) -> list:
         out = []

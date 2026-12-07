@@ -721,6 +721,8 @@ def build_epub(book: Book, output: str | Path | None = None, edition: str = "rea
     fonts = []
     from .statbox import box_css
     css += "\n" + box_css(book.box_style)
+    from .storyblocks import story_css
+    css += "\n" + story_css()
     if bld.typo:
         from .typography import epub_css, font_files
         css += "\n" + epub_css(bld.typo)

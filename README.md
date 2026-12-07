@@ -456,6 +456,35 @@ events:                        # story moments for the timeline
 
 The GUI has a **Codex** page with search, a per-entry chapter list with an **Edit chapter** button, a timeline and exports (`output/codex.md`, `output/codex.csv`). `--import-bible` adds characters and places from `output/grok-bible.md` or `dramatis_personae` without overwriting your entries. See the [User Guide](docs/USER-GUIDE.md#codex-names-places-and-a-timeline).
 
+## Story blocks
+
+Fenced blocks for things that are not plain narration, drawn the right way for each destination (see the [User Guide](docs/USER-GUIDE.md#story-blocks-texts-letters-and-signs)):
+
+````
+```chat Wren and Hobb            (also sms, texts, dm)
+Wren: Did you do this?
+Hobb (8:14 pm): No.             # (time) is a small stamp
+[8:15 pm]                       # a line in [brackets] is a centred note
+Wren: Which gull?               # add me=Wren after chat to put Wren on the right
+```
+
+```letter Tuesday evening        (also note, memo, email, text; the words after it are a date line)
+Dear Hobb,
+
+The lamp is out.
+
+-- Wren                         # a last paragraph starting with -- is the signature
+```
+
+```sign Lamp Room Rules          (also inscription, plaque, banner, engraving; style=box|double|console|plain)
+NO LANTERNS PAST THE SECOND STEP
+---
+By order of the Harbor Board
+```
+````
+
+EPUB and paperback use outlines only (no forced colours: e-ink and dark-mode safe; each message names its sender). Royal Road gets tables with inline colours and a block quote for letters (the preview shows nothing removed); AO3, Substack and Patreon get a block quote; plain-text sites get simple lines. Works in `.md`, `.txt` and `.docx` chapters, and in the editor's insert menu.
+
 ## LitRPG boxes
 
 Write system messages, status windows, quests, level-ups, skills and items as a fenced block in a Markdown or `.txt` chapter:

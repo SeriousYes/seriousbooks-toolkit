@@ -4,6 +4,27 @@ Wren found the log on the narrow desk, open to a page that was dated tomorrow.
 
 She read the entry twice. It was in Old Hobb's blocky hand, and it said only: Do not relight until the gull asks.
 
+Tucked into the log was a note, folded small.
+
+```note Left on the desk
+Wren,
+
+If the lamp is dark when you read this, do not climb down to look for me. I am not lost. I am listening.
+
+-- Hobb
+```
+
+She had one bar of signal on the old radio-phone, and she used it.
+
+```chat Wren and Hobb
+Wren: The lamp is out. Did you do this?
+Hobb (8:14 pm): No.
+Hobb: Do not relight until the gull asks.
+[8:15 pm]
+Wren: Which gull?
+Hobb: You will know.
+```
+
 Wren looked at the window. On the sill, a very large herring gull looked back at her with the flat confidence of a creature that had never once been told no.
 
 * * *

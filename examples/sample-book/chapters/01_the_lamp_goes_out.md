@@ -20,6 +20,14 @@ Light remaining: 0 of 1
 Suggested action: Do not panic
 ```
 
+Above the door, someone had painted a sign so long ago that the gulls had started to respect it.
+
+```sign Lamp Room Rules
+NO LANTERNS PAST THE SECOND STEP
+---
+By order of the Marrow Bay Harbor Board
+```
+
 Wren read the little brass plate on the lamp's housing, which had never once been wrong. Then she did what the plate suggested, which was nothing at all, loudly.
 
 ```quest Relight the Lamp

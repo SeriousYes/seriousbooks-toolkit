@@ -48,30 +48,27 @@ def sb_html(marker: str) -> str:
 
 
 # ```kind Title ... ``` (or ::: kind Title ... :::) blocks: in-world letters and LitRPG boxes
-LETTER_WORDS = ("letter", "text")
 FENCE_RE = re.compile(r"(?ms)^(```|:::)[ \t]*([A-Za-z0-9_-]*)([^\n]*)\n(.*?)^\1[ \t]*$")
 
 
 def _is_box_word(word: str) -> bool:
-    from . import statbox
-    return bool(statbox.kind_of(word))
+    from . import statbox, storyblocks
+    return bool(statbox.kind_of(word) or storyblocks.kind_of(word))
 
 
 def format_fence(kind: str, text: str, info: str = "") -> str:
-    """Styled HTML for LitRPG boxes (system, stats, quest, levelup, skill, item) and in-world letters/texts."""
-    from . import statbox
-    if kind == "letter" or (kind or "").lower() in LETTER_WORDS:
-        paras = [p.strip() for p in re.split(r"\n\s*\n", text.strip()) if p.strip()] or [text.strip()]
-        inner = "".join(f"<p>{esc(' '.join(p.splitlines()))}</p>" for p in paras)
-        return f'<div class="letter">{inner}</div>'
+    """Styled HTML for LitRPG boxes (system, stats, quest, levelup, skill, item) and story blocks
+    (chat/sms, letter/note, sign/inscription)."""
+    from . import statbox, storyblocks
+    if storyblocks.kind_of(kind) and not statbox.kind_of(kind):
+        return storyblocks.to_epub_html(storyblocks.parse_story(kind, info, text))
     return statbox.to_epub_html(statbox.parse_box(statbox.kind_of(kind) or "system", info, text))
 
 
 def fence_to_html(m: re.Match) -> str | None:
     """HTML for a fence match, or None when it is not one of ours (an ordinary code fence)."""
-    from . import statbox
     word = m.group(2) or ""
-    if word.lower() in LETTER_WORDS or statbox.kind_of(word):
+    if _is_box_word(word):
         return format_fence(word, m.group(4), m.group(3))
     return None
 
@@ -99,7 +96,7 @@ def put_fences(h: str, fences: list[str]) -> str:
 def md_block(src: str, scene_break: str = "* * *") -> str:
     """Markdown to XHTML fragment. A line of *** / --- / * * * becomes a scene break.
 
-    Fenced blocks tagged letter/text or a LitRPG kind (system, stats, quest, levelup, skill, item)
+    Fenced blocks tagged with a story kind (chat, letter, sign) or a LitRPG kind (system, stats, quest, levelup, skill, item)
     become styled boxes (not <pre><code>). ``:::`` works the same as three backticks.
     """
     src, fences = extract_fences(src.replace("\r\n", "\n"))
@@ -149,7 +146,7 @@ def _docx(p: Path, sb: str) -> Chapter:
                 box_lines.extend(para.text.splitlines() or [""])
             continue
         mo = re.match(r"^(```|:::)[ \t]*([A-Za-z0-9_-]+)(.*)$", text)
-        if mo and (mo.group(2).lower() in LETTER_WORDS or _is_box_word(mo.group(2))):
+        if mo and _is_box_word(mo.group(2)):
             box_lines, box_open = [], mo
             continue
         if not text:

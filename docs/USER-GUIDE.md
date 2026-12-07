@@ -18,6 +18,7 @@ The screenshots use the toolkit's invented sample book, *The Lighthouse at Marro
 - [Preview](#preview)
 - [Build & tools](#build--tools)
 - [Codex: names, places and a timeline](#codex-names-places-and-a-timeline)
+- [Story blocks: texts, letters and signs](#story-blocks-texts-letters-and-signs)
 - [Grok features (optional)](#grok-features-optional)
 - [LitRPG boxes](#litrpg-boxes)
 - [Serial](#serial)
@@ -105,7 +106,7 @@ Open **Chapters** in the sidebar to see every chapter, its word count, and a but
 
 ![The in-toolkit chapter editor, with the sample chapter text, a word count, and Save and Cancel](images/chapter-editor.png)
 
-Above the editor, **Insert a LitRPG box** adds a ready-made box (system message, stat sheet, quest, level up, skill or item) where your cursor is. See [LitRPG boxes](#litrpg-boxes).
+Above the editor, **Insert a LitRPG box or story block** adds a ready-made sample (a LitRPG box, text messages, a letter or a sign) where your cursor is. See [LitRPG boxes](#litrpg-boxes) and [Story blocks](#story-blocks-texts-letters-and-signs).
 
 **Save** writes the chapter and keeps a backup (the last few backups are kept automatically). If you click **Cancel** with unsaved changes, you are asked to confirm. The word count on this page uses the same rule as the rest of the toolkit: body text only.
 
@@ -207,6 +208,70 @@ Long books and serials need a list of who and what is where. **Codex** (in the l
 
 From a terminal: `seriousbooks codex book.yaml` lists names, `seriousbooks codex book.yaml hobb` shows every chapter where a name appears, and `--type place`, `--export`, `--import-bible`, `--ignore NAME`, `--merge SPELLING NAME` and `--event 3:Title` do the rest.
 
+## Story blocks: texts, letters and signs
+
+Stories have more than narration: text messages, letters and notes, and signs. Write each one as a simple block and the toolkit draws it properly in the eBook, the paperback, Royal Road and other sites. You never touch HTML. In the chapter editor, pick one next to **Insert a LitRPG box or story block** and press **Insert** to get a sample to change.
+
+![The chapter editor with the insert menu offering LitRPG boxes and story blocks](images/story-editor-menu.png)
+
+Like LitRPG boxes, a story block starts with three backticks and a word, and ends with three backticks (`:::` works too).
+
+**Text messages.** The word is `chat` (or `sms`, `texts`, `dm`). Write `Name: message` lines.
+
+````
+```chat Wren and Hobb
+Wren: The lamp is out. Did you do this?
+Hobb (8:14 pm): No.
+Hobb: Do not relight until the gull asks.
+[8:15 pm]
+Wren: Which gull?
+```
+````
+
+- The words after `chat` are a heading. A line in square brackets, like `[8:15 pm]`, is a note in the middle ("two hours later").
+- Text in brackets after a name, like `(8:14 pm)`, is a small time stamp.
+- A line with no name continues the last sender.
+- The first person is on the left and the second on the right. To choose, add `me=Wren`: that person's messages go on the right. For a name with a space, write `me="Mira Vance"`.
+- Every message shows its sender's name in words, so it still makes sense for a screen reader and in black and white.
+
+**Letters and notes.** The word is `letter` (or `note`, `memo`, `email`). Words after it are a date line. Separate paragraphs with a blank line. A last paragraph that starts with `--` is the signature.
+
+````
+```letter Tuesday evening
+Dear Hobb,
+
+The lamp is out.
+
+-- Wren
+```
+````
+
+**Signs and inscriptions.** The word is `sign` (or `inscription`, `plaque`, `banner`, `engraving`). Each line is centred in a frame. `---` draws a line. Add `style=box`, `double`, `console` or `plain` after the word to change the frame.
+
+````
+```sign Lamp Room Rules
+NO LANTERNS PAST THE SECOND STEP
+---
+By order of the Marrow Bay Harbor Board
+```
+````
+
+![A chapter in a dark-mode reader, with a letter, and a text conversation drawn as outlined bubbles](images/story-epub-2-dark.png)
+
+**Where each one goes.**
+
+| Place | What you get |
+|---|---|
+| eBook (EPUB) | Outlines only, no colours of their own, so they work on e-ink, sepia and dark mode. |
+| Paperback PDF | Rounded outlines for messages, an indented letter, a framed sign. |
+| Royal Road | A small table with its own colours for messages and signs, a block quote for letters. The preview shows "Nothing found" because nothing is removed by the cleaner. |
+| AO3, Substack, Patreon | A plain block quote with bold names. |
+| Scribble Hub, Wattpad and others | Simple lines such as `Wren: The lamp is out.` |
+
+![The Royal Road dark theme preview with a letter and a text conversation as coloured rows](images/story-rr-dark.png)
+
+Plain `letter` and `text` blocks from older versions keep working. A normal code block (for example one tagged `python`) is left alone.
+
 ## Grok features (optional)
 
 Grok is optional. Every Grok button works only if you have set an xAI API key. Without a key, the toolkit shows a clear message and skips those steps. Local reviews, builds, covers, and typographic templates still work.
@@ -291,7 +356,7 @@ You have accepted the quest.
 
 ![A chapter in the toolkit editor with the Insert a LitRPG box menu above it](images/chapter-editor-box.png)
 
-In the chapter editor, pick a kind next to **Insert a LitRPG box** and click **Insert box**. A sample box appears at your cursor, ready to edit.
+In the chapter editor, pick a kind next to **Insert a LitRPG box or story block** and click **Insert**. A sample box appears at your cursor, ready to edit.
 
 ### How a box looks
 

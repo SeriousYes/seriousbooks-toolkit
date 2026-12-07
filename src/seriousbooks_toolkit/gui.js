@@ -2350,15 +2350,20 @@ const BOX_SNIPPETS = {
   levelup: "```levelup\nLevel Up!\nYou have reached Level 2.\nStrength: +1\n```",
   skill: "```skill\nSkill Name\nRank: Novice\nEffect: What it does\n```",
   item: "```item\nItem Name\nRarity: Common\nEffect: What it does\n```",
+  chat: "```chat Alex and Sam\nAlex: Are you there?\nSam (9:41 pm): Always.\n[9:42 pm]\nAlex: Good. Bring the keys.\n```",
+  letter: "```letter Tuesday evening\nDear Sam,\n\nThe first paragraph of the letter.\n\n-- Alex\n```",
+  sign: "```sign Sign Title\nWORDS ON THE SIGN\n---\nSmaller line underneath\n```",
 };
 const BOX_LABELS = { system: "System message", stats: "Stat sheet", quest: "Quest", levelup: "Level up", skill: "Skill", item: "Item" };
+const STORY_LABELS = { chat: "Text messages (chat)", letter: "Letter or note", sign: "Sign or inscription" };
 
 function boxToolbarHtml() {
-  return `<div class="box-toolbar" role="group" aria-label="Insert a LitRPG box">
-    <label for="box-kind">Insert a LitRPG box</label>
-    <select id="box-kind">${Object.entries(BOX_LABELS).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select>
-    <button type="button" class="btn secondary" id="box-insert">Insert box</button>
-    <span class="dash-note">Title on the first line, then Key: Value lines. See the User Guide.</span>
+  const opts = (o) => Object.entries(o).map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("");
+  return `<div class="box-toolbar" role="group" aria-label="Insert a LitRPG box or story block">
+    <label for="box-kind">Insert a LitRPG box or story block</label>
+    <select id="box-kind"><optgroup label="LitRPG boxes">${opts(BOX_LABELS)}</optgroup><optgroup label="Story blocks">${opts(STORY_LABELS)}</optgroup></select>
+    <button type="button" class="btn secondary" id="box-insert">Insert</button>
+    <span class="dash-note">A sample appears at your cursor; change the words. See the User Guide.</span>
   </div>`;
 }
 
