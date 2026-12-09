@@ -11,6 +11,16 @@ body:
         Please **do not attach unpublished manuscripts, personal data, or secrets**.
         A tiny invented sample (a short chapter and a trimmed `book.yaml`) is enough
         for us to reproduce the problem.
+
+        Just want to say hi or ask a question? The
+        [Discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions) are a friendly place for that.
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: A short summary of the problem.
+    validations:
+      required: true
   - type: textarea
     id: steps
     attributes:
@@ -49,7 +59,7 @@ body:
     attributes:
       label: Toolkit version
       description: Run `seriousbooks --version` and paste the result.
-      placeholder: SeriousBooks Toolkit 0.4.0
+      placeholder: SeriousBooks Toolkit 0.15.1
     validations:
       required: true
   - type: textarea
@@ -63,7 +73,18 @@ body:
         or manuscript text, but please glance through it before attaching.
       placeholder: Paste the last 200 lines of seriousbooks.log here, or attach the file.
   - type: textarea
+    id: book_yaml
+    attributes:
+      label: book.yaml snippet (optional)
+      description: "The settings related to the problem. **Do not paste private text**: use made-up titles and names, and remove anything personal or unpublished."
+      render: yaml
+      placeholder: |
+        title: A Made-Up Title
+        author: Sam Example
+    validations:
+      required: false
+  - type: textarea
     id: sample
     attributes:
       label: Tiny sample (optional)
-      description: Invented content only. A short chapter and a trimmed book.yaml, or a description of the folder layout. Do not attach a real unpublished manuscript.
+      description: Invented content only. A short chapter, or a description of the folder layout. Do not attach a real unpublished manuscript.

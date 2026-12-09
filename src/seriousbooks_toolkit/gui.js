@@ -2948,6 +2948,10 @@ grok:
         <p>Step-by-step help for every page of the app: <a href="https://github.com/SeriousYes/seriousbooks-toolkit/wiki" target="_blank" rel="noopener noreferrer">github.com/SeriousYes/seriousbooks-toolkit/wiki</a></p>
       </div>
       <div class="card">
+        <h3>Say hi</h3>
+        <p>Using the toolkit? Say hello, ask a question or share an idea: <a href="https://github.com/SeriousYes/seriousbooks-toolkit/discussions" target="_blank" rel="noopener noreferrer">github.com/SeriousYes/seriousbooks-toolkit/discussions</a></p>
+      </div>
+      <div class="card">
         <h3>Updates</h3>
         <p id="upd-ver"></p>
         <label class="inline-check"><input type="checkbox" id="upd-on"> Tell me when a new version is out (checks GitHub once a day)</label>

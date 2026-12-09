@@ -1,5 +1,11 @@
 blank_issues_enabled: true
 contact_links:
+  - name: Say hi or ask a question (Discussions)
+    url: https://github.com/SeriousYes/seriousbooks-toolkit/discussions
+    about: Share what you're making, ask questions and suggest ideas.
+  - name: Help wiki
+    url: https://github.com/SeriousYes/seriousbooks-toolkit/wiki
+    about: Short help pages for every part of the app, with screenshots.
   - name: README and install steps
     url: https://github.com/SeriousYes/seriousbooks-toolkit#readme
     about: Start here for install, commands, and how the toolkit works.

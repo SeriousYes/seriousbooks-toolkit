@@ -9,6 +9,8 @@ A universal open-source author toolkit: draft checks to KDP-ready EPUB and print
 
 **Help wiki:** [github.com/SeriousYes/seriousbooks-toolkit/wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki) — short help pages for every part of the app, with screenshots.
 
+**Say hi:** [github.com/SeriousYes/seriousbooks-toolkit/discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions) — using the toolkit? Say hello, ask a question or share an idea.
+
 **User guide:** [docs/USER-GUIDE.md](docs/USER-GUIDE.md) — a walkthrough of the app for authors, with screenshots (Windows install, books, covers, Grok, Serial, and more).
 
 Source: [github.com/SeriousYes/seriousbooks-toolkit](https://github.com/SeriousYes/seriousbooks-toolkit).
@@ -669,6 +671,11 @@ Questions, feedback, bug reports and ideas for new features are welcome:
 - Bugs and feature requests: [github.com/SeriousYes/seriousbooks-toolkit/issues](https://github.com/SeriousYes/seriousbooks-toolkit/issues)
 - Email: [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com)
 - Help wiki: [github.com/SeriousYes/seriousbooks-toolkit/wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki)
+- Discussions: [github.com/SeriousYes/seriousbooks-toolkit/discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions)
+
+## Feedback
+
+Using SeriousBooks Toolkit? I'd love to hear from you. Say hi, share what you're making, ask a question or suggest an idea in the [Discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions). For bugs and feature requests, use the [issue tracker](https://github.com/SeriousYes/seriousbooks-toolkit/issues), where there are short forms for both. Please don't post unpublished manuscript text, API keys or personal data.
 
 ## License
 

@@ -8,6 +8,9 @@ body:
       value: |
         Describe the idea clearly. If you include an example, please use **invented
         sample content only** — no unpublished manuscripts, personal data, or secrets.
+
+        Rough ideas are welcome in the
+        [Discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions) too.
   - type: textarea
     id: problem
     attributes:
