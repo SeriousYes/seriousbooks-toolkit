@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Discord: links to the SeriousServer Discord ([https://discord.gg/JqnUaGYPZG](https://discord.gg/JqnUaGYPZG), with an EPUB Builder channel) in the README (badge, near the top, Contact and Feedback), the user guide (top and Contact), the GUI sidebar and About page (next to **Help wiki** and **Say hi**), the issue "choose a template" page, the PyPI project links (from the next release) and the wiki.
 - Feedback: GitHub Discussions are on, with a welcome post, [👋 Using SeriousBooks Toolkit? Say hi!](https://github.com/SeriousYes/seriousbooks-toolkit/discussions/1). A **Say hi** link to the Discussions is in the README (near the top, Contact, and a new **Feedback** section), on the GUI About page (a **Say hi** card next to **Help wiki**), in the sidebar (next to **Help wiki**), in the user guide and in the wiki. The issue forms gained a "What happened?" field and an optional `book.yaml` snippet field (with a no-private-text warning), and the "choose a template" page now links to the Discussions and the help wiki.
 
 ## 0.15.1

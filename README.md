@@ -4,12 +4,15 @@
 [![PyPI](https://img.shields.io/pypi/v/seriousbooks-toolkit.svg)](https://pypi.org/project/seriousbooks-toolkit/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/SeriousYes/seriousbooks-toolkit/blob/master/LICENSE)
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
+[![Discord](https://img.shields.io/badge/Discord-SeriousServer-5865F2?logo=discord&logoColor=white)](https://discord.gg/JqnUaGYPZG)
 
 A universal open-source author toolkit: draft checks to KDP-ready EPUB and print.
 
 **Help wiki:** [github.com/SeriousYes/seriousbooks-toolkit/wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki) — short help pages for every part of the app, with screenshots.
 
 **Say hi:** [github.com/SeriousYes/seriousbooks-toolkit/discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions) — using the toolkit? Say hello, ask a question or share an idea.
+
+**Discord:** [https://discord.gg/JqnUaGYPZG](https://discord.gg/JqnUaGYPZG) — join SeriousServer and chat in the EPUB Builder channel.
 
 **User guide:** [docs/USER-GUIDE.md](docs/USER-GUIDE.md) — a walkthrough of the app for authors, with screenshots (Windows install, books, covers, Grok, Serial, and more).
 
@@ -672,10 +675,11 @@ Questions, feedback, bug reports and ideas for new features are welcome:
 - Email: [seriousyes&#64;mail.grokbot.com](mailto:seriousyes@mail.grokbot.com)
 - Help wiki: [github.com/SeriousYes/seriousbooks-toolkit/wiki](https://github.com/SeriousYes/seriousbooks-toolkit/wiki)
 - Discussions: [github.com/SeriousYes/seriousbooks-toolkit/discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions)
+- Discord: [https://discord.gg/JqnUaGYPZG](https://discord.gg/JqnUaGYPZG) (SeriousServer)
 
 ## Feedback
 
-Using SeriousBooks Toolkit? I'd love to hear from you. Say hi, share what you're making, ask a question or suggest an idea in the [Discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions). For bugs and feature requests, use the [issue tracker](https://github.com/SeriousYes/seriousbooks-toolkit/issues), where there are short forms for both. Please don't post unpublished manuscript text, API keys or personal data.
+Using SeriousBooks Toolkit? I'd love to hear from you. Say hi, share what you're making, ask a question or suggest an idea in the [Discussions](https://github.com/SeriousYes/seriousbooks-toolkit/discussions), or chat on [Discord](https://discord.gg/JqnUaGYPZG) (SeriousServer). For bugs and feature requests, use the [issue tracker](https://github.com/SeriousYes/seriousbooks-toolkit/issues), where there are short forms for both. Please don't post unpublished manuscript text, API keys or personal data.
 
 ## License
 

@@ -6,6 +6,9 @@ contact_links:
   - name: Help wiki
     url: https://github.com/SeriousYes/seriousbooks-toolkit/wiki
     about: Short help pages for every part of the app, with screenshots.
+  - name: SeriousServer Discord
+    url: https://discord.gg/JqnUaGYPZG
+    about: Chat about the toolkit in the EPUB Builder channel on Discord.
   - name: README and install steps
     url: https://github.com/SeriousYes/seriousbooks-toolkit#readme
     about: Start here for install, commands, and how the toolkit works.

@@ -2952,6 +2952,10 @@ grok:
         <p>Using the toolkit? Say hello, ask a question or share an idea: <a href="https://github.com/SeriousYes/seriousbooks-toolkit/discussions" target="_blank" rel="noopener noreferrer">github.com/SeriousYes/seriousbooks-toolkit/discussions</a></p>
       </div>
       <div class="card">
+        <h3>Discord</h3>
+        <p>Join SeriousServer and chat in the EPUB Builder channel: <a href="https://discord.gg/JqnUaGYPZG" target="_blank" rel="noopener noreferrer">discord.gg/JqnUaGYPZG</a></p>
+      </div>
+      <div class="card">
         <h3>Updates</h3>
         <p id="upd-ver"></p>
         <label class="inline-check"><input type="checkbox" id="upd-on"> Tell me when a new version is out (checks GitHub once a day)</label>

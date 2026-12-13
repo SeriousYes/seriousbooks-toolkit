@@ -41,3 +41,19 @@ def test_say_hi_links_to_discussions():
     assert "<h3>Say hi</h3>" in about and DISCUSSIONS in about
     for f in ["README.md", "docs/USER-GUIDE.md"]:
         assert DISCUSSIONS in (ROOT / f).read_text(encoding="utf-8"), f
+
+
+DISCORD = "https://discord.gg/JqnUaGYPZG"
+
+
+def test_discord_links():
+    html = (ROOT / "src" / "seriousbooks_toolkit" / "gui.html").read_text(encoding="utf-8")
+    side = html[html.index('id="say-hi"'):]
+    m = re.search(r'<a class="btn ghost help-link" id="discord-link" href="' + re.escape(DISCORD) + r'"([^>]*)>Discord</a>', side)
+    assert m and 'target="_blank"' in m.group(1) and "noopener" in m.group(1)
+    js = (ROOT / "src" / "seriousbooks_toolkit" / "gui.js").read_text(encoding="utf-8")
+    about = js[js.index("  async about(m) {"):]
+    about = about[:about.index("\n  },")]
+    assert "<h3>Discord</h3>" in about and DISCORD in about
+    for f in ["README.md", "docs/USER-GUIDE.md", "pyproject.toml", ".github/ISSUE_TEMPLATE/config.yml"]:
+        assert DISCORD in (ROOT / f).read_text(encoding="utf-8"), f
