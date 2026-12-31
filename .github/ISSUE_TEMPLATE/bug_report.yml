@@ -59,7 +59,7 @@ body:
     attributes:
       label: Toolkit version
       description: Run `seriousbooks --version` and paste the result.
-      placeholder: SeriousBooks Toolkit 0.15.1
+      placeholder: SeriousBooks Toolkit 0.15.2
     validations:
       required: true
   - type: textarea
